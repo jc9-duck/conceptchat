@@ -2,7 +2,7 @@
 
 OpenChat is a public, open-source reference implementation for running a ChatGPT/Claude-style chat experience without depending on closed consumer AI products.
 
-**Status: proof of concept.** Working today: Google sign-in limited to one or two approved accounts, streamed chat with one model (NVIDIA Nemotron 3 Super 120B on Amazon Bedrock), a daily and monthly chat cap, and a backend for saving conversations that the app has no control for yet. The owner's copy is deployed; see [current status](#current-status). GitHub Actions checks pull requests but deploys nothing.
+**Status: proof of concept.** Working today: Google sign-in limited to one or two approved accounts, streamed chat with one model (NVIDIA Nemotron 3 Super 120B on Amazon Bedrock), a daily and monthly chat cap, and a backend for saving conversations. The app's Zero Data Retention toggle and saved list are in the code, not yet deployed. The owner's copy is deployed; see [current status](#current-status). GitHub Actions checks pull requests but deploys nothing.
 
 **Deploy your own:** use a domain you own, or none and the CloudFront address. Follow [Deploy your own copy](infra/README.md#deploy-your-own-copy).
 
@@ -40,7 +40,7 @@ The first release is intentionally bounded: responsive text chat for two approve
 | [Site](infra/README.md#static-frontend-f-12) on CloudFront (Free plan) with WAF, custom domain or CloudFront address | Deployed with a custom domain. The CloudFront address mode has not been deployed |
 | [Sign-in](infra/README.md#sign-in-f-13-f-14-cognito-with-google-two-approved-users) with Google through Cognito, with an allowlist | Deployed. Sign in with Apple is defined but off |
 | [API](src/api/README.md) and [streamed chat](infra/README.md#chat-f-29-f-30) with one [reviewed model](config/README.md) and a spending cap | Deployed |
-| [Saved conversations](infra/README.md#saved-conversations-139), one KMS key per user ([ADR 0001](docs/adr/0001-zero-data-retention.md)) | Backend deployed and [tested live](infra/README.md#live-smoke-test) on 2026-12-27. No UI yet |
+| [Saved conversations](infra/README.md#saved-conversations-139), one KMS key per user ([ADR 0001](docs/adr/0001-zero-data-retention.md)) | Backend deployed and [tested live](infra/README.md#live-smoke-test) on 2026-12-27. The [web UI](src/web/README.md#saving-and-zero-data-retention) is in the code, not yet deployed |
 | Markdown rendering, copy, regenerate, titles, model picker, deployment from GitHub Actions | Planned |
 
 [GitHub Issues](https://github.com/jc9-duck/openchat/issues) hold the current scope. The pull request checks are `bash .github/scripts/repository-checks.sh`, the [web](src/web/README.md#commands) and [API](src/api/README.md#commands) commands, and the [OpenTofu checks](infra/README.md#credential-free-checks).

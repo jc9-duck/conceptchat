@@ -57,6 +57,7 @@ export function createAuthSession(
   let expiresAt = 0
   let label = 'Signed in'
   let accessToken: string | undefined
+  let idToken: string | undefined
   let signingOut = false
 
   const setState = (next: AuthState) => {
@@ -79,6 +80,7 @@ export function createAuthSession(
   const signedOut = (notice?: Notice) => {
     stopTimer()
     accessToken = undefined
+    idToken = undefined
     // Every signed-out view lives at "/", so no URL can smuggle in a destination.
     if (window.location.pathname !== '/') window.history.replaceState(null, '', '/')
     setState({ status: 'signed-out', notice })
@@ -96,6 +98,7 @@ export function createAuthSession(
     const lifetime = (tokens.expires_in ?? 900) * 1000
     expiresAt = Date.now() + lifetime
     accessToken = tokens.access_token
+    idToken = tokens.id_token ?? idToken
     schedule(Math.max(lifetime - REFRESH_EARLY_MS, RETRY_MS))
     setState({ status: 'signed-in', user: { label } })
   }
@@ -222,6 +225,9 @@ export function createAuthSession(
 
     /** Held in memory only. Undefined unless signed in. */
     getAccessToken: () => accessToken,
+
+    /** As above. Sent only with saved-conversation requests (ADR 0001). */
+    getIdToken: () => idToken,
 
     subscribe: (listener: () => void) => {
       listeners.add(listener)

@@ -609,7 +609,7 @@ Set `chat_enabled = false` and apply. To stop it at once without applying, set t
 
 ## Saved conversations (#139)
 
-[`dev/conversations.tf`](dev/conversations.tf): one KMS key per user, a versioned S3 bucket with Object Lock, a DynamoDB table, a role that only a signed-in user's ID token can unlock, and one function behind [`/conversations`](../src/api/README.md#saved-conversations). Design and limits of the protection: [ADR 0001](../docs/adr/0001-zero-data-retention.md). Applied by the owner and [tested live](#live-smoke-test) on 2026-12-27. The app has no control for it yet.
+[`dev/conversations.tf`](dev/conversations.tf): one KMS key per user, a versioned S3 bucket with Object Lock, a DynamoDB table, a role that only a signed-in user's ID token can unlock, and one function behind [`/conversations`](../src/api/README.md#saved-conversations). Design and limits of the protection: [ADR 0001](../docs/adr/0001-zero-data-retention.md). Applied by the owner and [tested live](#live-smoke-test) on 2026-12-27. The web app's toggle and list are in the code and not recorded as deployed.
 
 ### Map the users to keys
 
@@ -668,6 +668,15 @@ It uses one person's tokens. "Another user" is a made-up ID and the other slot's
 **Live result, 2026-12-27.** On both APIs, the save, read, delete, administrator and signed-in session checks passed, so the `sub` condition on a key does apply to the call S3 makes. A separate run of forged and swapped tokens was refused except that an access token sent as the ID token got 503, not 401 (nothing was reachable). The token checks were then added to the script, and on the live API it failed the four cases that STS refuses, all with 503. The fix ([#143](https://github.com/jc9-duck/openchat/pull/143)) was then deployed and the updated script run again the same day: all 40 checks passed on both APIs. Two real users have not been tested.
 
 If saving fails with `failed`, check the key policy's `sub` condition and report it; do not loosen the policy.
+
+### Check the web app
+
+After publishing the site, check in the browser, with developer tools open on the Network tab:
+
+1. With Zero Data Retention On, chat. There is no request to `/conversations`, and a reload leaves nothing.
+2. Turn it Off. The status says **Saved.** only after the `PUT` succeeds. Reload, then open it from **Saved conversations** on this device and on a second one.
+3. Turn it On and confirm. It leaves the list on both devices. Repeat with **Delete** in the list.
+4. As the second mapped user, the list shows none of the first user's conversations.
 
 ### Teardown
 

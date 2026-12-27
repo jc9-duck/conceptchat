@@ -1,5 +1,5 @@
 /**
- * What to send with a new message. Nothing is stored on the server, so the
+ * What to send with a new message. The chat route reads nothing stored, so the
  * browser resends recent turns. These limits mirror the server's
  * (src/api/src/chat/limits.ts), which enforces them.
  */
@@ -29,9 +29,10 @@ export interface Turn {
  */
 export function recentTurns(messages: ChatMessage[], text: string): Turn[] {
   const turns: Turn[] = []
-  for (let i = 0; i + 1 < messages.length; i += 2) {
+  // A saved conversation leaves out empty replies, so pair by role, not place.
+  for (let i = 0; i + 1 < messages.length; i++) {
     const [asked, answered] = [messages[i], messages[i + 1]]
-    if (answered.text.trim() === '') continue
+    if (asked.role !== 'user' || answered.role !== 'assistant' || answered.text.trim() === '') continue
     turns.push(
       { role: 'user', content: asked.text.slice(0, MAX_USER_CHARS) },
       { role: 'assistant', content: answered.text.slice(0, MAX_ASSISTANT_CHARS) },

@@ -21,7 +21,7 @@ export function Composer() {
         <ComposerPrimitive.Cancel className="button">Stop</ComposerPrimitive.Cancel>
       </AuiIf>
       <p id="composer-hint" className="composer-hint">
-        Enter sends, Shift+Enter adds a line, up to 4,000 characters. Chats are not saved.
+        Enter sends, Shift+Enter adds a line, up to 4,000 characters.
       </p>
     </ComposerPrimitive.Root>
   )

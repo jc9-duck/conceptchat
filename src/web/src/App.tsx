@@ -1,12 +1,24 @@
 import { AssistantRuntimeProvider } from '@assistant-ui/react'
+import { useRef, useState } from 'react'
 import { ApiStatus } from './api/ApiStatus'
 import type { Account } from './auth/AuthGate'
 import { useChatRuntime } from './chat/useChatRuntime'
 import { ModelDisplay } from './components/ModelDisplay'
+import { Retention } from './components/Retention'
+import { SavedList } from './components/SavedList'
 import { Thread } from './components/Thread'
 
 export function App({ account, apiUrl }: { account: Account; apiUrl?: string | null }) {
-  const { runtime, newChat } = useChatRuntime(apiUrl, account.getAccessToken)
+  const { runtime, store, state, api } = useChatRuntime(apiUrl, account.getAccessToken, account.getIdToken)
+  const [listOpen, setListOpen] = useState(false)
+  const listButton = useRef<HTMLButtonElement>(null)
+  // The list stays open during a delete from it, so its outcome is always seen.
+  const [deleting, setDeleting] = useState<string | null>(null)
+  const closeList = () => {
+    if (deleting) return
+    setListOpen(false)
+    listButton.current?.focus()
+  }
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
@@ -16,7 +28,17 @@ export function App({ account, apiUrl }: { account: Account; apiUrl?: string | n
       <div className="app">
         <header className="header">
           <h1 className="brand">OpenChat</h1>
-          <button type="button" className="button" onClick={newChat}>
+          <button
+            type="button"
+            className="button"
+            ref={listButton}
+            aria-expanded={listOpen}
+            disabled={deleting !== null}
+            onClick={() => setListOpen((open) => !open)}
+          >
+            Saved conversations
+          </button>
+          <button type="button" className="button" disabled={state.busy !== null} onClick={store.newChat}>
             New chat
           </button>
           <div className="account">
@@ -26,13 +48,26 @@ export function App({ account, apiUrl }: { account: Account; apiUrl?: string | n
             </button>
           </div>
         </header>
-        <main className="main">
-          <div className="main-header">
-            <ModelDisplay />
-            {apiUrl && <ApiStatus apiUrl={apiUrl} getAccessToken={account.getAccessToken} />}
-          </div>
-          <Thread />
-        </main>
+        <div className={listOpen ? 'body body-with-list' : 'body'}>
+          {listOpen && (
+            <SavedList
+              api={api}
+              store={store}
+              state={state}
+              deleting={deleting}
+              setDeleting={setDeleting}
+              onClose={closeList}
+            />
+          )}
+          <main className="main">
+            <div className="main-header">
+              <ModelDisplay />
+              {apiUrl && <ApiStatus apiUrl={apiUrl} getAccessToken={account.getAccessToken} />}
+              <Retention store={store} state={state} />
+            </div>
+            <Thread />
+          </main>
+        </div>
       </div>
     </AssistantRuntimeProvider>
   )

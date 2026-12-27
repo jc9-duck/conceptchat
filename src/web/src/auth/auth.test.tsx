@@ -148,6 +148,7 @@ test('exchanges the callback code once and keeps only the refresh token', async 
   })
   expect({ ...sessionStorage }).toEqual({ [REFRESH_TOKEN_KEY]: 'refresh-2' })
   expect(sessions[0].getAccessToken()).toBe('access')
+  expect(sessions[0].getIdToken()?.split('.')).toHaveLength(3)
   expect(localStorage.length).toBe(0)
 })
 
@@ -277,6 +278,7 @@ test.each([
   expect(body(1).get('token')).toBe('refresh-2')
   expect(sessionStorage.length).toBe(0)
   expect(sessions[0].getAccessToken()).toBeUndefined()
+  expect(sessions[0].getIdToken()).toBeUndefined()
   expect(screen.queryByText(SHELL)).not.toBeInTheDocument()
   const url = new URL(navigate.mock.calls[0][0])
   expect(url.origin + url.pathname).toBe(`${config.loginUrl}/logout`)
