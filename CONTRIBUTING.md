@@ -34,7 +34,7 @@ Security vulnerabilities should be reported privately as described in [SECURITY.
   - `Closes #<issue-number>`.
 - Update documentation affected by the change in the same PR.
 - The `repository-checks` workflow runs `bash .github/scripts/repository-checks.sh` against the PR. Run its no-argument form locally for repository-wide conflict-marker and shell-syntax checks. It does not build, lint, typecheck, test, or validate infrastructure.
-- The `application-checks` workflow runs `npm ci`, lint, typecheck, tests, and the production build in `src/web`. Run the [same commands](src/web/README.md#commands) locally with Node.js 22 LTS.
+- The `application-checks` workflow runs `npm ci`, lint, typecheck, tests, and the build in `src/web` and `src/api`. Run the same [web](src/web/README.md#commands) and [API](src/api/README.md#commands) commands locally with Node.js 22 LTS.
 - The `opentofu-checks` workflow runs the [credential-free OpenTofu checks](infra/README.md#credential-free-checks) against the PR. It does not use AWS credentials and does not plan or apply.
 - Do not claim tests, builds, or deployments that were not run. The repository, application, and OpenTofu checks are the only automated gates; other verification may still require careful file review and issue-specific evidence.
 - Only Jeff, the repository owner, decides when a PR merges. Agents merge only on Jeff's instruction or approval (see [AGENTS.md](AGENTS.md)). Contributors must not merge their own work, and nobody should treat automated review as a substitute for owner review.

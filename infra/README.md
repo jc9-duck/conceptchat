@@ -1,6 +1,6 @@
 # OpenTofu configuration
 
-**Status:** the remote-state bucket has been bootstrapped. The `dev` root defines the static frontend (F-12), which the owner applied on 2026-12-22. The CloudFront Free plan with WAF was applied the same day. Cognito sign-in (F-13, F-14) has been applied. The browser sign-in and tighter CSP (F-15) were deployed on 2026-12-24. The base API (F-16, F-17) was applied and live-tested on 2026-12-25. Chat (F-29, F-30) was applied on 2026-12-26. The bootstrap steps below are needed only for a new account or a rebuild.
+**Status of the owner's deployment:** the state bucket, static frontend, sign-in, API, chat, and saved conversations have been applied (the last on 2026-12-27, before the [token fix](#live-smoke-test)). Dated records below describe that deployment. A new copy starts at [Deploy your own copy](#deploy-your-own-copy).
 
 | Directory | Purpose | State key |
 | --- | --- | --- |
@@ -16,7 +16,8 @@ Nothing here is tied to the original owner's domain or AWS account. Work from yo
 3. For sign-in and chat, set up [Google and the Cognito values](#sign-in-f-13-f-14-cognito-with-google-two-approved-users), and run the [checks before chat](#before-the-first-apply). Without `enable_cognito = true` you get only the static page, which says sign-in isn't set up.
 4. Run `bash infra/deploy.sh`, read the plan, and type `yes`.
 5. With Cognito on, run it **a second time**: the web build needs addresses that exist only after the first apply.
-6. Open the address from `tofu -chdir=infra/dev output -raw site_url`, and [subscribe to the alarms](#alarms-and-notification).
+6. To let someone save conversations, [map each user to a key](#map-the-users-to-keys) and deploy again. Two KMS keys are created, and [billed](../docs/cost.md#saved-conversations-139), with Cognito whether or not anyone is mapped.
+7. Open the address from `tofu -chdir=infra/dev output -raw site_url`, and [subscribe to the alarms](#alarms-and-notification).
 
 A first deployment of everything into an empty account, in one pass, has not been tried.
 
@@ -188,7 +189,7 @@ Also load the site in a browser and confirm the console shows no errors.
 
 ### Design decisions
 
-**Security.** The bucket is private (all public access blocked, ACLs disabled). Only this distribution, in this account, may read objects, and non-TLS requests are denied. CloudFront signs every origin request and redirects HTTP to HTTPS. It requires TLS 1.2 or later with a custom domain; on the CloudFront address the minimum is TLS 1.0 ([why](#choose-your-address)). Encryption at rest is SSE-S3; a KMS key would add a fixed charge to protect files that are public once served. Successful responses carry HSTS, `nosniff`, `X-Frame-Options: DENY`, a referrer policy, and a CSP that allows only the site's own scripts and styles and connections to itself and the Cognito login domain (F-15). The Free plan does not allow a custom response headers policy, so a CloudFront Function (`dev/functions/security-headers.js`) sets these values. CloudFront does not run it for origin errors (status 400 and above); those get the managed `SecurityHeadersPolicy`, which has no CSP and uses `X-Frame-Options: SAMEORIGIN`. The frontend has three public build-time settings and no secrets. No IAM users, roles, or keys are created.
+**Security.** The bucket is private (all public access blocked, ACLs disabled). Only this distribution, in this account, may read objects, and non-TLS requests are denied. CloudFront signs every origin request and redirects HTTP to HTTPS. It requires TLS 1.2 or later with a custom domain; on the CloudFront address the minimum is TLS 1.0 ([why](#choose-your-address)). Encryption at rest is SSE-S3; a KMS key would add a fixed charge to protect files that are public once served. Successful responses carry HSTS, `nosniff`, `X-Frame-Options: DENY`, a referrer policy, and a CSP that allows only the site's own scripts and styles and connections to itself, the Cognito login domain (F-15), and the live API. The Free plan does not allow a custom response headers policy, so a CloudFront Function (`dev/functions/security-headers.js`) sets these values. CloudFront does not run it for origin errors (status 400 and above); those get the managed `SecurityHeadersPolicy`, which has no CSP and uses `X-Frame-Options: SAMEORIGIN`. The frontend has [public build-time settings](../src/web/README.md#sign-in-settings) and no secrets. No IAM users, roles, or keys are created.
 
 **Logging.** CloudFront access logs are off: the site is static, and logs would store visitor IP addresses. The trade-off is no request-level record for investigating abuse. CloudTrail event history still records management changes.
 
@@ -276,7 +277,7 @@ source ~/.config/openchat/google-env.sh
 bash infra/deploy.sh   # plans the whole dev root and asks before applying
 ```
 
-For the first F-14 apply, expect these sign-in changes: 7 resources to add (log group, IAM role and policy, function, invoke permission, login domain, managed login style) and the user pool changed in place to add the trigger. **Stop if the plan replaces or destroys the user pool.**
+**Stop if a plan for an existing deployment replaces or destroys the user pool.**
 
 The session needs rights for `cognito-idp`, `lambda`, `logs`, and creating and passing the function's IAM role, in addition to the frontend rights below.
 
@@ -315,14 +316,14 @@ tofu -chdir=infra/dev init -backend-config=../backend.hcl
 After the change is merged:
 
 ```bash
-git switch main && git pull
+git switch main && git pull --ff-only
 export AWS_PROFILE=your-sso-profile
 aws sso login
 source ~/.config/openchat/google-env.sh
 bash infra/deploy.sh
 ```
 
-For the first F-15 deployment, expect the `security_headers` CloudFront function to change in place and the site files to be replaced. **Stop if the plan replaces or destroys the user pool or app client.**
+**Stop if a plan for an existing deployment replaces or destroys the user pool or app client.**
 
 1. `curl -sSI "$site/auth/callback"` ([`$site`](#checks-after-an-apply)) returns 200, and its `content-security-policy` names `script-src 'self'` and your login domain under `connect-src`.
 2. Repeat local steps 1 to 8 against your site. The browser console shows no Content Security Policy errors.
@@ -392,7 +393,7 @@ The app uses the code flow with PKCE (S256), `state`, and `nonce`, rotates refre
 
 ## Base API (F-16, F-17)
 
-`dev/api.tf` defines two Regional REST APIs from one definition: `openchat-dev-web` for the live site and `openchat-dev-local` for `http://localhost:5173`. Each allows only its own browser origin. They share three Lambda functions from [`src/api`](../src/api/README.md): `GET /health` (no authorization), `GET /me` (Cognito access token; returns only `sub`), and [`POST /chat`](#chat-f-29-f-30). They exist only with `enable_cognito = true`.
+`dev/api.tf` defines two Regional REST APIs from one definition: `openchat-dev-web` for the live site and `openchat-dev-local` for `http://localhost:5173`. Each allows only its own browser origin. They share the Lambda functions from [`src/api`](../src/api/README.md): `GET /health` (no authorization), `GET /me` (Cognito access token; returns only `sub`), [`POST /chat`](#chat-f-29-f-30), and [`/conversations`](#saved-conversations-139). They exist only with `enable_cognito = true`.
 
 **Applied on 2026-12-25.** See [what was verified](#verified-on-2026-12-25).
 
@@ -416,7 +417,7 @@ API Gateway writes logs with one IAM role **per account and Region**, set on the
 From a checkout of `main`, after merge:
 
 ```bash
-git switch main && git pull
+git switch main && git pull --ff-only
 export AWS_PROFILE=your-sso-profile
 aws sso login
 source ~/.config/openchat/google-env.sh
@@ -425,7 +426,7 @@ bash infra/deploy.sh
 
 The script builds the functions, plans, and applies only after you type `yes`. `bash infra/deploy.sh --yes` skips that question and applies whatever the plan says, including anything it destroys, so use it only for a change you have already planned or do not need to review. **Run it a second time** after the first API apply: the web build needs the API address, which exists only afterwards. The second plan should change only the site files.
 
-On the first run expect only additions (the two APIs and their parts, two functions with roles and log groups, the account role, four alarms, one SNS topic) plus the `security_headers` CloudFront function changed in place. **Stop if the plan replaces or destroys the user pool or app client.**
+**Stop if a plan for an existing deployment replaces or destroys the user pool or app client.**
 
 To run `tofu plan` directly instead, build first: `(cd src/api && npm ci && npm run build)`.
 
@@ -444,6 +445,7 @@ The session also needs rights for `apigateway`, `cloudwatch` alarms, `sns`, and 
 | `openchat-dev-chat-failures` | A chat fails, including partway through a reply (HTTP 200, so not a 5xx) |
 | `openchat-dev-chat-duration` | A chat runs for 45 seconds or more |
 | `openchat-dev-chat-volume` | 30 or more model calls in an hour |
+| `openchat-dev-conversations-errors` | The saved-conversations function crashes or times out |
 
 There is no API-wide latency alarm: a streamed reply lasts as long as the model writes, so every normal chat would trip it. Health latency is therefore not alarmed. `chat-failures` reads a metric from the `chat_failed:` log line, and `chat-volume` counts every call to this model in the account.
 
@@ -498,8 +500,8 @@ Not verified: sign-in from a local dev server, the browser console on the live p
 ### Security and reliability decisions
 
 - **Identity.** Access tokens only, `client_id` checked in the function, tenant from `sub`. No authorizer result cache and no API cache.
-- **Least privilege.** The health and identity roles may only write to their own log groups; the chat role may also invoke the one model and update the count table. Only its route on these two APIs may invoke it.
-- **Throttling.** Per method (`GET` and `OPTIONS` of each route): 2 requests a second (burst 10) live, 1 (burst 5) local. It bounds cost and load for everyone together, so heavy abuse of `/health` or the API can also throttle real use. There is no WAF on the API.
+- **Least privilege.** The health and identity roles may only write to their own log groups; the chat role may also invoke the one model and update the count table; the conversations function may only write its logs ([its data access](#saved-conversations-139) comes from the user). Only its routes on these two APIs may invoke each function.
+- **Throttling.** Per method (every method except `POST /chat`, which is [lower](#settings)): 2 requests a second (burst 10) live, 1 (burst 5) local. It bounds cost and load for everyone together, so heavy abuse of `/health` or the API can also throttle real use. There is no WAF on the API.
 - **Logging.** Access logs hold request ID, time, method, route, status, size, latency, and error type, for 14 days. No addresses, headers, query strings, or bodies. Execution logging and data tracing are off.
 - **Endpoints.** The default `execute-api` addresses are public; there is no custom API domain.
 - **Recovery.** To roll back, revert on `main` and run `deploy.sh`. To close the API quickly, set both throttle limits in `api.tf` to 0 and apply.
@@ -546,7 +548,7 @@ aws bedrock-runtime converse --region us-east-1 \
 
 ### Apply
 
-The first time, expect: the chat function, its log group, role and two policies; a DynamoDB table; `/chat` methods and integrations on both APIs; method throttle settings; a log metric filter; the new alarms. The `api-latency` alarm is destroyed, and each API gets a new deployment. **Stop if the plan destroys or replaces the user pool, app client, REST APIs, or CloudFront distribution.**
+**Stop if a plan for an existing deployment destroys or replaces the user pool, app client, REST APIs, or CloudFront distribution.**
 
 After merge, from `main`: `bash infra/deploy.sh` as [above](#deploy), which also publishes the new site.
 
@@ -607,7 +609,7 @@ Set `chat_enabled = false` and apply. To stop it at once without applying, set t
 
 ## Saved conversations (#139)
 
-[`dev/conversations.tf`](dev/conversations.tf): one KMS key per user, a versioned S3 bucket with Object Lock, a DynamoDB table, a role that only a signed-in user's ID token can unlock, and one function behind [`/conversations`](../src/api/README.md#saved-conversations). Design and limits of the protection: [ADR 0001](../docs/adr/0001-zero-data-retention.md). **Not yet applied or tested live.**
+[`dev/conversations.tf`](dev/conversations.tf): one KMS key per user, a versioned S3 bucket with Object Lock, a DynamoDB table, a role that only a signed-in user's ID token can unlock, and one function behind [`/conversations`](../src/api/README.md#saved-conversations). Design and limits of the protection: [ADR 0001](../docs/adr/0001-zero-data-retention.md). Applied by the owner and [tested live](#live-smoke-test) on 2026-12-27. The app has no control for it yet.
 
 ### Map the users to keys
 
@@ -636,7 +638,7 @@ source ~/.config/openchat/google-env.sh
 bash infra/deploy.sh
 ```
 
-Expect only additions: two KMS keys and aliases, the bucket and its settings, the table and its resource policy, an IAM OIDC provider, two roles, one function and log group, the `/conversations` routes on both APIs, one alarm, and four outputs; each API gets a new deployment. **Stop if the plan destroys or replaces the user pool, app client, REST APIs, or CloudFront distribution.**
+**Stop if a plan for an existing deployment destroys or replaces the user pool, app client, REST APIs, CloudFront distribution, KMS keys, or conversations bucket.**
 
 The session also needs rights for `kms`, `dynamodb`, and `iam:CreateOpenIDConnectProvider`.
 

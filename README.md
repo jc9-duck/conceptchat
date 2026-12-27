@@ -2,7 +2,7 @@
 
 OpenChat is a public, open-source reference implementation for running a ChatGPT/Claude-style chat experience without depending on closed consumer AI products.
 
-**Status: proof of concept.** The owner's copy is live, behind Google sign-in (F-15). A first streamed chat with one model, NVIDIA Nemotron 3 Super 120B through Amazon Bedrock, is deployed (F-29, F-30). Chats are not saved. Opt-in saving has a backend in the code (#139), not yet deployed and with no UI. Also deployed: remote state, the static frontend on the CloudFront Free plan with AWS WAF, Cognito with Google and a two-user allowlist (F-13, F-14), and a small authenticated API (F-16, F-17). The rest of the architecture below is planned. GitHub Actions workflows check pull requests (repository hygiene, web and API lint, typecheck, tests and build, and OpenTofu formatting and validity); there are no deployment pipelines.
+**Status: proof of concept.** Working today: Google sign-in limited to one or two approved accounts, streamed chat with one model (NVIDIA Nemotron 3 Super 120B on Amazon Bedrock), a daily and monthly chat cap, and a backend for saving conversations that the app has no control for yet. The owner's copy is deployed; see [current status](#current-status). GitHub Actions checks pull requests but deploys nothing.
 
 **Deploy your own:** use a domain you own, or none and the CloudFront address. Follow [Deploy your own copy](infra/README.md#deploy-your-own-copy).
 
@@ -14,7 +14,7 @@ npm ci
 npm run dev
 ```
 
-The chat shell requires sign-in, so a local run needs the three [public sign-in settings](src/web/README.md#sign-in-settings) and an approved account. Without them the app shows that sign-in isn't set up; tests run without them.
+The chat shell requires sign-in, so a local run needs the three [public sign-in settings](src/web/README.md#sign-in-settings) and an approved account, plus `VITE_API_URL` to chat. Without them the app shows that sign-in isn't set up; tests run without them.
 
 Chat is capped at 100 a day and 2,000 a month, which you can [change](infra/README.md#chat-f-29-f-30). See the [cost inventory](docs/cost.md).
 
@@ -28,27 +28,22 @@ OpenChat is an educational artifact, not a commercial competitor. It is intended
 - Multi-user isolation with Amazon Cognito and no application-managed passwords.
 - A concrete two-user encryption demonstration using separate AWS KMS customer-managed keys.
 - Infrastructure as code using open-source tooling.
-- A public delivery process using GitHub Projects, issues, pull requests, and AI-assisted OpenCode sessions with optional tester and QA review.
+- A public delivery process using GitHub Projects, issues, pull requests, and AI-assisted Claude Code and OpenCode sessions.
 - Small, reviewable, demonstrable feature increments, with decisions, trade-offs, and limitations documented along the way.
 
 The first release is intentionally bounded: responsive text chat for two approved demo identities, with classic chat behaviors such as stop, copy, automatic titles, and last-response regeneration. Native applications, arbitrary tools, file uploads, RAG, image generation, and public self-service registration are outside the initial MVP.
 
 ## Current status
 
-The repository is in its bootstrap phase:
+| Area | State |
+| --- | --- |
+| [Site](infra/README.md#static-frontend-f-12) on CloudFront (Free plan) with WAF, custom domain or CloudFront address | Deployed with a custom domain. The CloudFront address mode has not been deployed |
+| [Sign-in](infra/README.md#sign-in-f-13-f-14-cognito-with-google-two-approved-users) with Google through Cognito, with an allowlist | Deployed. Sign in with Apple is defined but off |
+| [API](src/api/README.md) and [streamed chat](infra/README.md#chat-f-29-f-30) with one [reviewed model](config/README.md) and a spending cap | Deployed |
+| [Saved conversations](infra/README.md#saved-conversations-139), one KMS key per user ([ADR 0001](docs/adr/0001-zero-data-retention.md)) | Backend deployed and tested on 2026-12-27; a [later fix](infra/README.md#live-smoke-test) is not recorded as deployed. No UI yet |
+| Markdown rendering, copy, regenerate, titles, model picker, deployment from GitHub Actions | Planned |
 
-- The approved product and delivery plan defines the initial architecture and backlog.
-- F-01 establishes this README, community files, repository guidance, and baseline ignore rules.
-- F-05 adds repository, application (Phase 2), and credential-free OpenTofu (Phase 3) PR checks. Deployment pipelines are delivered by later issues.
-- F-11 adds the [web shell](src/web/README.md).
-- F-12 adds the static frontend infrastructure to the `dev` root; the owner deployed it on 2026-12-22. A follow-up moved it to the CloudFront Free plan with WAF, applied the same day.
-- F-13 adds [Cognito configuration](infra/README.md#sign-in-f-13-f-14-cognito-with-google-two-approved-users) for Google sign-in (Apple is optional and deferred), applied by the owner. F-14 adds the two-user sign-up allowlist and the login domain, also applied.
-- F-15 adds [browser sign-in, sign-out, and session restore](src/web/README.md#authentication) and a tighter Content Security Policy. It is deployed.
-- F-16 and F-17 add the [base API](infra/README.md#base-api-f-16-f-17): a health route and a Cognito-protected identity route. Deployed and live-tested on 2026-12-25.
-- F-29 and F-30 add [streaming chat](infra/README.md#chat-f-29-f-30) with one [reviewed model](config/README.md) and a spending cap. Deployed on 2026-12-26.
-- F-19 to F-25 add the [backend for saving conversations](infra/README.md#saved-conversations-139): nothing is stored unless you choose to, and each user's data is locked to their own KMS key ([ADR 0001](docs/adr/0001-zero-data-retention.md)). Not yet deployed; the UI comes next.
-- F-03 adds the OpenTofu state bootstrap and `dev` root; see the [OpenTofu runbook](infra/README.md) for the manual steps and credential-free checks. The remote-state bucket has been bootstrapped.
-- The automated PR checks are `bash .github/scripts/repository-checks.sh`, the [web application commands](src/web/README.md#commands), and the OpenTofu checks in the [runbook](infra/README.md#credential-free-checks). None deploys anything; do not infer additional commands from the planned architecture.
+[GitHub Issues](https://github.com/jc9-duck/openchat/issues) hold the current scope. The pull request checks are `bash .github/scripts/repository-checks.sh`, the [web](src/web/README.md#commands) and [API](src/api/README.md#commands) commands, and the [OpenTofu checks](infra/README.md#credential-free-checks).
 
 ## Some setup is by hand
 
@@ -60,27 +55,27 @@ Infrastructure as code does not cover everything. Expect to do a few one-time st
 
 This is not a click-by-click guide, because these screens change. Follow each provider's current documentation, and see the [OpenTofu runbook](infra/README.md) for the values OpenChat needs.
 
-## Planned architecture
+## Architecture
 
-This is the target design, subject to verification and architecture decision records as implementation proceeds. It is **not** a description of running infrastructure.
+The diagram is the original target design. Much of it is now built (see [current status](#current-status)); Apple sign-in and delivery from GitHub Actions are not in use. For what is deployed, see the [as-implemented view](docs/architecture/README.md#as-implemented--verified-current-state).
 
 ![Target architecture diagram: browser and Apple/Google identity providers connect to planned AWS edge and identity services; API Gateway and Lambda reach private DynamoDB, S3 message storage, two demo KMS CMKs, and Bedrock. A GitHub Actions OIDC delivery boundary shows the planned deployment role and OpenTofu state. The browser receives no AWS credentials and has no direct access to DynamoDB, S3, KMS, or Bedrock.](docs/architecture/target.svg)
 
 *Target / planned — not deployed.* The diagram is a reviewed MVP design, not an inventory of running infrastructure. See the [architecture diagrams](docs/architecture/README.md) for editable sources, accessible text alternatives, icon-attribution notes, and the separate verified as-implemented view.
 
-| Area | Planned approach |
+| Area | Approach |
 | --- | --- |
 | Web client | React, Vite, TypeScript, and assistant-ui, with locally owned components |
 | API and compute | Amazon API Gateway REST API with response streaming to on-demand AWS Lambda functions running Node.js/TypeScript |
-| Identity | Cognito user pool with Apple and Google federation, authorization code flow with PKCE, and an allowlist for two approved demo identities |
+| Identity | Cognito user pool with Google federation (Apple optional and off), authorization code flow with PKCE, and an allowlist for two approved demo identities |
 | Data | Only for conversations a user chooses to save: DynamoDB entries and versioned, locked private S3 objects |
 | Encryption | A separate KMS key per user, usable only in that user's signed-in session; a user may bring their own |
-| Model access | Amazon Bedrock Converse/ConverseStream and a reviewed open-weight model catalog |
+| Model access | Amazon Bedrock ConverseStream with one reviewed open-weight model (a catalog is planned) |
 | Frontend hosting | Private S3 origin behind CloudFront with Origin Access Control and AWS WAF |
 | Infrastructure | OpenTofu with Terraform-compatible HCL |
-| Delivery | GitHub Actions using OIDC to AWS; no long-lived AWS access keys |
+| Delivery | By hand with `infra/deploy.sh`. Planned: GitHub Actions using OIDC to AWS |
 
-Important boundaries in the planned design:
+Important boundaries:
 
 - The app gives the browser no AWS credentials, and it has no direct access to DynamoDB, S3, KMS, or Bedrock. One accepted exception: a user could trade their own ID token for access to their own saved data ([ADR 0001](docs/adr/0001-zero-data-retention.md)).
 - The backend derives tenant identity from a validated Cognito token, never from a browser-supplied user ID.
