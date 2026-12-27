@@ -617,9 +617,22 @@ bash tests/live/conversations-smoke.sh "$(tofu -chdir=infra/dev output -raw api_
 bash tests/live/conversations-smoke.sh "$(tofu -chdir=infra/dev output -raw api_local_url)" http://localhost:5173
 ```
 
-It saves, lists, reads, updates, and deletes a made-up conversation. It also checks that your administrator session cannot read, write, or delete it, that your signed-in session cannot reach another user's key, folder, or entries, and that no version or entry is left.
+It saves, lists, reads, updates, and deletes a made-up conversation, and checks that no version or entry is left. It also tries to get in, and every attempt must be refused:
 
-If saving fails with `failed`, the KMS key condition on `sub` may not apply to the call S3 makes for you. That has not been tested. Report it; do not loosen the key policy.
+| Attempt | Expected |
+|---|---|
+| No token, or only one of the two; tokens swapped | 401 |
+| Access or ID token edited to another user, unsigned, or with a bad signature | 401 |
+| Access token sent as the ID token; save and delete with a forged ID token | 401, conversation unchanged |
+| Edited, unsigned, or badly signed ID token, or an access token, sent straight to AWS STS | `InvalidIdentityToken` |
+| Your administrator session reading, writing, or deleting the saved data, or using a user's key | `AccessDenied` |
+| Your signed-in session using the other key, or reaching another folder or other entries | `AccessDenied` |
+
+It uses one person's tokens. "Another user" is a made-up ID and the other slot's key, so it does not show that two real users are kept apart.
+
+**Live result, 2026-12-27.** On both APIs, the save, read, delete, administrator and signed-in session checks passed, so the `sub` condition on a key does apply to the call S3 makes. A separate run of forged and swapped tokens was refused except that an access token sent as the ID token got 503, not 401 (nothing was reachable). The token checks were then added to the script, and on the live API it failed the four cases that STS refuses, all with 503. The fix has not been deployed or re-run. Two real users have not been tested.
+
+If saving fails with `failed`, check the key policy's `sub` condition and report it; do not loosen the policy.
 
 ### Teardown
 

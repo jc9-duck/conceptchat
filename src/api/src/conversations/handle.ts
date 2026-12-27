@@ -73,7 +73,7 @@ async function userCredentials(deps: Deps, idToken: string): Promise<Credentials
     }
   } catch (error) {
     const name = (error as Error)?.name
-    if (name === 'ExpiredTokenException' || name === 'InvalidIdentityToken') throw new Refused(401, 'unauthorized')
+    if (name === 'ExpiredTokenException' || name === 'InvalidIdentityTokenException') throw new Refused(401, 'unauthorized')
     if (name === 'AccessDenied' || name === 'AccessDeniedException') throw new Refused(403, 'saving_unavailable')
     throw new Refused(503, 'unavailable')
   }
