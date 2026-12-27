@@ -7,6 +7,8 @@ export interface Account {
   onSignOut: () => void
   /** The current access token, for calls to the API only. */
   getAccessToken: () => string | undefined
+  /** The current ID token, which unlocks the user's own saved conversations. */
+  getIdToken: () => string | undefined
 }
 
 const NOTICES: Record<Notice, string> = {
@@ -46,6 +48,7 @@ function SessionGate({ session, children }: { session: AuthSession; children: (a
       label: state.user.label,
       onSignOut: () => void session.signOut(),
       getAccessToken: session.getAccessToken,
+      getIdToken: session.getIdToken,
     })
   }
 

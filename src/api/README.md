@@ -58,7 +58,7 @@ Order of work: check the caller, then whether chat is on, then the body; count t
 
 ## Saved conversations
 
-Infrastructure: [`conversations.tf`](../../infra/dev/conversations.tf). Design: [ADR 0001](../../docs/adr/0001-zero-data-retention.md). Nothing calls these routes yet; the UI is a later pass.
+Infrastructure: [`conversations.tf`](../../infra/dev/conversations.tf). Design: [ADR 0001](../../docs/adr/0001-zero-data-retention.md). The [web app](../web/README.md#saving-and-zero-data-retention) calls them only when a user turns Zero Data Retention off, opens the saved list, or deletes.
 
 Send the access token in `Authorization` and the ID token in `X-Id-Token`. The function trades the ID token for credentials limited to that user; its own role can reach no data.
 

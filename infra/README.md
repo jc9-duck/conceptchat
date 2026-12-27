@@ -574,7 +574,7 @@ Set `chat_enabled = false` and apply. To stop it at once without applying, set t
 
 ## Saved conversations (#139)
 
-[`dev/conversations.tf`](dev/conversations.tf): one KMS key per user, a versioned S3 bucket with Object Lock, a DynamoDB table, a role that only a signed-in user's ID token can unlock, and one function behind [`/conversations`](../src/api/README.md#saved-conversations). Design and limits of the protection: [ADR 0001](../docs/adr/0001-zero-data-retention.md). **Not yet applied or tested live.**
+[`dev/conversations.tf`](dev/conversations.tf): one KMS key per user, a versioned S3 bucket with Object Lock, a DynamoDB table, a role that only a signed-in user's ID token can unlock, and one function behind [`/conversations`](../src/api/README.md#saved-conversations). Design and limits of the protection: [ADR 0001](../docs/adr/0001-zero-data-retention.md). **Not yet applied or tested live.** The web app's toggle and list need these routes: apply and smoke-test the backend before publishing a site build that has them.
 
 ### Map the users to keys
 
@@ -618,6 +618,15 @@ bash tests/live/conversations-smoke.sh "$(tofu -chdir=infra/dev output -raw api_
 ```
 
 It saves, lists, reads, updates, and deletes a made-up conversation. It also checks that your administrator session cannot read, write, or delete it, that your signed-in session cannot reach another user's key, folder, or entries, and that no version or entry is left.
+
+### Check the web app
+
+After publishing the site, check in the browser, with developer tools open on the Network tab:
+
+1. With Zero Data Retention On, chat. There is no request to `/conversations`, and a reload leaves nothing.
+2. Turn it Off. The status says **Saved.** only after the `PUT` succeeds. Reload, then open it from **Saved conversations** on this device and on a second one.
+3. Turn it On and confirm. It leaves the list on both devices. Repeat with **Delete** in the list.
+4. As the second mapped user, the list shows none of the first user's conversations.
 
 If saving fails with `failed`, the KMS key condition on `sub` may not apply to the call S3 makes for you. That has not been tested. Report it; do not loosen the key policy.
 

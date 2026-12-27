@@ -22,11 +22,23 @@ Run these from `src/web`:
 
 ## Chat
 
-One chat, held in memory: a reload, **New chat**, or signing out discards it. Each message is sent with as many recent exchanges as fit the API's limits. **Stop** cancels the browser's request and keeps the text that arrived; the model may [keep generating](../api/README.md#chat) on the server.
+One conversation at a time, held in memory: a reload, **New chat**, or signing out discards it unless it was [saved](#saving-and-zero-data-retention). Each message is sent with as many recent exchanges as fit the API's limits. **Stop** cancels the browser's request and keeps the text that arrived; the model may [keep generating](../api/README.md#chat) on the server.
 
 Replies are shown as plain text, so markup in them is never run. Markdown and code highlighting are not implemented (#31). Errors are shown as fixed messages ([`client.ts`](src/chat/client.ts)), never as server or model text. Without `VITE_API_URL`, sending a message says chat isn't set up.
 
 The model's name is read from [`config/model.json`](../../config/README.md).
+
+## Saving and Zero Data Retention
+
+The **Zero Data Retention** toggle is On for every new conversation ([ADR 0001](../../docs/adr/0001-zero-data-retention.md)). While it is On the browser sends no save or delete request, and it asks for the saved list only when you open it.
+
+- **Off** saves the conversation so far, then again after each reply, including a stopped or failed one. Empty replies are left out.
+- **On again** asks for confirmation, then deletes the saved copy. The toggle turns On only when the API confirms. Until then nothing more is saved, and the delete can be tried again.
+- **Saved conversations** lists them, to open, continue, or delete (with confirmation), on any device signed in to the same account.
+
+The status beside the toggle says **Saved** or **deleted** only after the API confirms it. A lost reply reads as unconfirmed. After a conflict the app reads the saved copy and builds on it only if it holds nothing that is not on screen; otherwise it offers to load it and overwrites nothing. A conversation deleted on another device is not saved again by itself. Leaving or reloading with unsaved messages asks first.
+
+The note under the toggle says what is kept even when it is On. Its Bedrock statement follows AWS's [abuse detection](https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html) and [data retention](https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html) pages as read on 2026-12-27. **Check them again when the model changes.** The account's Bedrock retention mode was not read.
 
 ## Sign-in settings
 
@@ -51,7 +63,7 @@ Authorization code flow with PKCE (S256), `state` and `nonce`, for a public clie
 
 | Value | Where | Lifetime |
 | --- | --- | --- |
-| Access and ID tokens | Memory only. The ID token is read for the email shown in the header and then dropped | 15 minutes |
+| Access and ID tokens | Memory only. The ID token gives the email shown in the header, and is sent only with saved-conversation requests, to the API | 15 minutes |
 | Refresh token | `sessionStorage` (this tab) | Up to 7 days from sign-in |
 | `state`, `nonce`, PKCE verifier | `sessionStorage`, removed when the callback is read | One sign-in |
 
@@ -89,6 +101,7 @@ A compromised dependency would run as the site's own script, which the policy ca
 - `src/auth/`: sign-in, session, and the sign-in page, with their tests.
 - `src/api/`: the authenticated call to the API and its status line.
 - `src/components/`: locally owned UI components over assistant-ui's unstyled primitives.
-- `src/chat/`: the streaming client, the choice of turns to resend, and the in-memory assistant-ui runtime.
+- `src/chat/`: the streaming client, the choice of turns to resend, the current conversation and its save state, and the assistant-ui runtime.
+- `src/conversations/`: the client for the saved-conversation API, with the saving tests.
 
 The tests run in jsdom, which has no layout engine. Check narrow-screen layout (360px) and color contrast in a real browser.

@@ -1,0 +1,87 @@
+import type { Code } from '../conversations/api'
+import { REASONS } from '../conversations/messages'
+import { toSave, type ChatStore, type Snapshot } from '../chat/store'
+
+const ABUSE_DETECTION = 'https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html'
+
+/** Retrying these unchanged cannot succeed. */
+const NO_RETRY: readonly Code[] = ['saving_unavailable', 'version_conflict', 'invalid_request']
+
+const NOTICES = {
+  deleted: 'The saved copy was deleted. This conversation is not saved.',
+  deleted_elsewhere: 'The saved copy was deleted elsewhere. This conversation is not saved.',
+  unavailable: `Nothing was saved. ${REASONS.saving_unavailable}`,
+}
+
+/** Says what the API has confirmed, and nothing more. */
+function describe({ retention, busy, saved, problem, notice, running, messages }: Snapshot): string {
+  if (busy === 'deleting') return 'Deleting the saved copy…'
+  if (retention === 'removing') {
+    return `Delete not confirmed: a saved copy may still be stored. New messages are not being saved. ${problem ? REASONS[problem.code] : ''}`
+  }
+  if (retention === 'on') return notice ? NOTICES[notice] : 'Not saved.'
+  if (busy === 'saving') return 'Saving…'
+
+  const current = toSave(messages)
+  const matches = saved !== null && saved === JSON.stringify(current)
+  if (problem) {
+    const unknown = problem.code === 'network' || problem.code === 'failed' || problem.code === 'integrity_failed'
+    let what = unknown ? "Couldn't confirm whether this was saved." : 'Not saved.'
+    if (saved !== null) {
+      what = unknown
+        ? "Couldn't confirm the latest save. An earlier copy is stored."
+        : 'The latest messages are not saved. An earlier copy is.'
+    }
+    return `${what} ${REASONS[problem.code]}`
+  }
+  if (matches) return running ? 'Saved so far. This reply is saved when it ends.' : 'Saved.'
+  if (saved !== null) return 'The latest messages are not saved yet.'
+  return 'Not saved yet. It is saved as you chat.'
+}
+
+export function Retention({ store, state }: { store: ChatStore; state: Snapshot }) {
+  const { retention, busy, problem, id } = state
+  const failed = problem !== null && busy === null
+
+  return (
+    <div className="retention">
+      <div className="retention-row">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={retention === 'on'}
+          className="switch"
+          disabled={busy !== null}
+          onClick={store.toggleRetention}
+        >
+          <span className="switch-track" aria-hidden="true" />
+          Zero Data Retention
+        </button>
+        <p className={failed ? 'save-status save-status-failed' : 'save-status'} role="status" aria-label="Save status">
+          {describe(state)}
+        </p>
+        {failed && !NO_RETRY.includes(problem.code) && (
+          <button type="button" className="button" onClick={store.retry}>
+            {problem.during === 'delete' ? 'Try deleting again' : 'Try saving again'}
+          </button>
+        )}
+        {failed && problem.code === 'version_conflict' && (
+          <button type="button" className="button" onClick={() => void store.open(id)}>
+            Load the saved version
+          </button>
+        )}
+      </div>
+      <details className="kept">
+        <summary>What is still kept when this is On</summary>
+        <p>
+          Your messages and title are not stored by this app. It still keeps your sign-in record, request details such
+          as times and error codes, and a count of chats. Amazon Bedrock processes every message:{' '}
+          <a href={ABUSE_DETECTION} target="_blank" rel="noreferrer">
+            AWS does not list this model among those whose prompts and replies it keeps for abuse detection
+          </a>
+          , but it may store and review content flagged as possible child sexual abuse material.
+        </p>
+      </details>
+    </div>
+  )
+}

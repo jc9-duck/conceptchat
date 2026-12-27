@@ -8,7 +8,7 @@ import { NOTICES } from './chat/client'
 
 const apiUrl = 'https://abc123.execute-api.us-east-1.amazonaws.com/dev'
 let token: string | undefined = 'access-token'
-const account = { label: 'demo@example.com', onSignOut: () => {}, getAccessToken: () => token }
+const account = { label: 'demo@example.com', onSignOut: () => {}, getAccessToken: () => token, getIdToken: () => 'id-token' }
 
 const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>()
 const chatCalls = () => fetchMock.mock.calls.filter(([url]) => url.endsWith('/chat'))
@@ -218,8 +218,13 @@ test('reaches every control in order with Tab', async () => {
 
   const expected = [
     screen.getByRole('link', { name: 'Skip to message input' }),
+    screen.getByRole('button', { name: 'Saved conversations' }),
     screen.getByRole('button', { name: 'New chat' }),
     screen.getByRole('button', { name: 'Sign out' }),
+    screen.getByRole('switch', { name: 'Zero Data Retention' }),
+    screen.getByText('What is still kept when this is On'),
+    // jsdom does not hide a closed <details>, so its link is in the order too.
+    screen.getByRole('link', { name: /AWS does not list/ }),
     messages(),
     input(),
   ]

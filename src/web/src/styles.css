@@ -198,6 +198,126 @@ p {
   color: var(--muted);
 }
 
+/* The saved list sits beside the chat, or replaces it on narrow screens. */
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.body-with-list {
+  grid-template-columns: 18rem minmax(0, 1fr);
+}
+
+.saved {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  overflow-y: auto;
+  padding: 0.75rem 1rem;
+  border-right: 1px solid var(--border);
+}
+
+.saved-header,
+.retention-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.saved-header {
+  justify-content: space-between;
+}
+
+.saved-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.saved-list li {
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.saved-list .button {
+  margin: 0.25rem 0.5rem 0 0;
+}
+
+.saved-title {
+  overflow-wrap: anywhere;
+}
+
+.retention {
+  margin-top: 0.5rem;
+}
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.switch:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.switch-track {
+  width: 2.25rem;
+  height: 1.25rem;
+  border: 2px solid var(--muted);
+  border-radius: 1rem;
+  background: radial-gradient(circle at 0.5rem 50%, var(--muted) 0.35rem, transparent 0.4rem);
+}
+
+.switch[aria-checked='true'] .switch-track {
+  border-color: var(--accent);
+  background: radial-gradient(circle at calc(100% - 0.5rem) 50%, var(--accent-text) 0.35rem, var(--accent) 0.4rem);
+}
+
+.save-status {
+  font-size: 0.8125rem;
+}
+
+.save-status-failed {
+  font-weight: 600;
+}
+
+.kept {
+  max-width: 48rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.kept a {
+  color: var(--accent);
+}
+
+@media (max-width: 45rem) {
+  .body-with-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .body-with-list .main {
+    display: none;
+  }
+
+  .saved {
+    border-right: 0;
+  }
+}
+
 /* Narrow screens: keep the header short. */
 @media (max-width: 45rem) {
   .account-label {

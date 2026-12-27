@@ -12,6 +12,11 @@ test('leaves out exchanges that got no reply', () => {
   expect(recentTurns(messages, 'new').map((turn) => turn.content)).toEqual(['kept', 'yes', 'new'])
 })
 
+test('pairs by role when a reopened conversation has a message with no reply', () => {
+  const messages: ChatMessage[] = [{ id: 'u0', role: 'user', text: 'unanswered' }, ...exchange(1, 'asked', 'answered')]
+  expect(recentTurns(messages, 'new').map((turn) => turn.content)).toEqual(['asked', 'answered', 'new'])
+})
+
 test('keeps only the newest turns', () => {
   const turns = recentTurns(many(30, 'a'), 'new')
 

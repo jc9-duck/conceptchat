@@ -1,7 +1,8 @@
-import { useExternalStoreRuntime, type AppendMessage, type ThreadMessageLike } from '@assistant-ui/react'
-import { useEffect, useRef, useState } from 'react'
-import { NOTICES, streamReply } from './client'
-import { recentTurns, type ChatMessage } from './history'
+import { useExternalStoreRuntime, type ThreadMessageLike } from '@assistant-ui/react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { createConversationsApi } from '../conversations/api'
+import type { ChatMessage } from './history'
+import { createChatStore, hasUnsaved } from './store'
 
 const convertMessage = (message: ChatMessage): ThreadMessageLike => ({
   id: message.id,
@@ -13,61 +14,38 @@ const convertMessage = (message: ChatMessage): ThreadMessageLike => ({
   }),
 })
 
-/** One chat, held in memory only: it is gone after a reload or "New chat". */
-export function useChatRuntime(apiUrl: string | null | undefined, getAccessToken: () => string | undefined) {
-  const [messages, setMessages] = useState<ChatMessage[]>([])
-  const [isRunning, setRunning] = useState(false)
-  const request = useRef<AbortController | null>(null)
-  const nextId = useRef(0)
+/** One conversation at a time, kept after a reload only if the user saves it. */
+export function useChatRuntime(
+  apiUrl: string | null | undefined,
+  getAccessToken: () => string | undefined,
+  getIdToken: () => string | undefined,
+) {
+  const [{ api, store }] = useState(() => {
+    const api = createConversationsApi(apiUrl, getAccessToken, getIdToken)
+    return { api, store: createChatStore({ apiUrl, getAccessToken, api }) }
+  })
+  const state = useSyncExternalStore(store.subscribe, store.getState)
 
   // Signing out removes the chat, so end any request with it.
-  useEffect(() => () => request.current?.abort(), [])
+  useEffect(() => () => store.stop(), [store])
 
-  const update = (id: string, change: (message: ChatMessage) => ChatMessage) =>
-    setMessages((all) => all.map((message) => (message.id === id ? change(message) : message)))
-
-  const onNew = async (message: AppendMessage) => {
-    const text = message.content.map((part) => (part.type === 'text' ? part.text : '')).join('')
-    const id = ++nextId.current
-    const replyId = `message-${id}-reply`
-    const turns = recentTurns(messages, text)
-    setMessages((all) => [
-      ...all,
-      { id: `message-${id}-user`, role: 'user', text },
-      { id: replyId, role: 'assistant', text: '', pending: true },
-    ])
-
-    const controller = new AbortController()
-    request.current = controller
-    setRunning(true)
-    const notice = apiUrl
-      ? await streamReply({
-          apiUrl,
-          token: getAccessToken(),
-          turns,
-          signal: controller.signal,
-          onText: (piece) => update(replyId, (reply) => ({ ...reply, text: reply.text + piece })),
-        })
-      : 'not_configured'
-    update(replyId, (reply) => ({ ...reply, pending: false, notice: notice ? NOTICES[notice] : undefined }))
-    // A newer request may have started while this one was ending.
-    if (request.current === controller) setRunning(false)
-  }
+  // Ask before a reload or close that would lose something meant to be saved.
+  const unsaved = state.busy === 'saving' || state.busy === 'deleting' || hasUnsaved(state)
+  useEffect(() => {
+    if (!unsaved) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unsaved])
 
   const runtime = useExternalStoreRuntime({
-    messages,
+    messages: state.messages,
     convertMessage,
-    isRunning,
-    onNew,
-    onCancel: async () => request.current?.abort(),
+    isRunning: state.running,
+    isDisabled: state.busy === 'opening',
+    onNew: (message) => store.send(message.content.map((part) => (part.type === 'text' ? part.text : '')).join('')),
+    onCancel: async () => store.stop(),
   })
 
-  const newChat = () => {
-    request.current?.abort()
-    request.current = null
-    setRunning(false)
-    setMessages([])
-  }
-
-  return { runtime, newChat }
+  return { runtime, store, state, api }
 }
