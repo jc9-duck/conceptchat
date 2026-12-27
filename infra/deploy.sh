@@ -84,6 +84,21 @@ step "Building the API functions"
 )
 
 step "Building the web app"
+# #151: this checkout is a clean, current main, so its number is the deployed one.
+stamp="$(node infra/version.mjs)" || die "could not compute the version"
+stamp_value() {
+  printf '%s' "$stamp" | node -e '
+    const all = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+    process.stdout.write(all[process.argv[1]] ?? "")
+  ' "$1"
+}
+version="$(stamp_value version)"
+commit="$(stamp_value commit)"
+commit_date="$(stamp_value date)"
+[ "$commit" = "$(git rev-parse HEAD)" ] || die "could not read the commit to stamp"
+[ -n "$version" ] ||
+  echo "WARNING: no version number; this clone may be shallow. The site will show \"Unknown version\"."
+echo "Version ${version:-unknown}, commit ${commit:0:7}, committed $commit_date"
 (
   cd src/web
   npm ci
@@ -91,8 +106,13 @@ step "Building the web app"
     VITE_COGNITO_CLIENT_ID="$client_id" \
     VITE_COGNITO_ISSUER="$issuer" \
     VITE_API_URL="$api_url" \
+    VITE_APP_VERSION="$version" \
+    VITE_APP_COMMIT="$commit" \
+    VITE_APP_COMMIT_DATE="$commit_date" \
     npm run build
 )
+# Published with the site, and compared with the live file after the apply.
+printf '%s\n' "$stamp" >src/web/dist/version.json
 
 step "Planning"
 plan=deploy.tfplan
@@ -132,6 +152,18 @@ status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 --retry 5 --retr
   die "could not reach $url"
 [ "$status" = "200" ] || die "$url returned $status"
 echo "$url returned 200"
+
+# The apply, or a plan with nothing to change, must leave this commit live.
+# Retried because CloudFront can briefly serve the previous file.
+live=""
+for attempt in 1 2 3 4 5 6; do
+  live="$(curl -fsS --max-time 20 "$url/version.json")" || live=""
+  [ "$live" = "$stamp" ] && break
+  [ "$attempt" = 6 ] || sleep 10
+done
+[ "$live" = "$stamp" ] ||
+  die "$url/version.json does not match this deployment. Expected $stamp, got ${live:-nothing}"
+echo "$url/version.json reports commit ${commit:0:7}"
 
 api_url="$(tofu -chdir=infra/dev output -json | node -e '
   const all = JSON.parse(require("node:fs").readFileSync(0, "utf8"))

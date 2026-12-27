@@ -7,6 +7,7 @@ import { ModelDisplay } from './components/ModelDisplay'
 import { Retention } from './components/Retention'
 import { SavedList } from './components/SavedList'
 import { Thread } from './components/Thread'
+import { Version } from './Version'
 
 export function App({ account, apiUrl }: { account: Account; apiUrl?: string | null }) {
   const { runtime, store, state, api } = useChatRuntime(apiUrl, account.getAccessToken, account.getIdToken)
@@ -27,7 +28,10 @@ export function App({ account, apiUrl }: { account: Account; apiUrl?: string | n
       </a>
       <div className="app">
         <header className="header">
-          <h1 className="brand">OpenChat</h1>
+          <div>
+            <h1 className="brand">OpenChat</h1>
+            <Version />
+          </div>
           <button
             type="button"
             className="button"
