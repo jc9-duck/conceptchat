@@ -1,6 +1,6 @@
 # OpenTofu configuration
 
-**Status of the owner's deployment:** the state bucket, static frontend, sign-in, API, chat, and saved conversations have been applied (the last on 2026-12-27, before the [token fix](#live-smoke-test)). Dated records below describe that deployment. A new copy starts at [Deploy your own copy](#deploy-your-own-copy).
+**Status of the owner's deployment:** the state bucket, static frontend, sign-in, API, chat, and saved conversations have been applied (the last on 2026-12-27, including the [token fix](#live-smoke-test)). Dated records below describe that deployment. A new copy starts at [Deploy your own copy](#deploy-your-own-copy).
 
 | Directory | Purpose | State key |
 | --- | --- | --- |
@@ -665,7 +665,7 @@ It saves, lists, reads, updates, and deletes a made-up conversation, and checks 
 
 It uses one person's tokens. "Another user" is a made-up ID and the other slot's key, so it does not show that two real users are kept apart.
 
-**Live result, 2026-12-27.** On both APIs, the save, read, delete, administrator and signed-in session checks passed, so the `sub` condition on a key does apply to the call S3 makes. A separate run of forged and swapped tokens was refused except that an access token sent as the ID token got 503, not 401 (nothing was reachable). The token checks were then added to the script, and on the live API it failed the four cases that STS refuses, all with 503. The fix has not been deployed or re-run. Two real users have not been tested.
+**Live result, 2026-12-27.** On both APIs, the save, read, delete, administrator and signed-in session checks passed, so the `sub` condition on a key does apply to the call S3 makes. A separate run of forged and swapped tokens was refused except that an access token sent as the ID token got 503, not 401 (nothing was reachable). The token checks were then added to the script, and on the live API it failed the four cases that STS refuses, all with 503. The fix ([#143](https://github.com/jc9-duck/openchat/pull/143)) was then deployed and the updated script run again the same day: all 40 checks passed on both APIs. Two real users have not been tested.
 
 If saving fails with `failed`, check the key policy's `sub` condition and report it; do not loosen the policy.
 
