@@ -18,3 +18,14 @@ variable "aws_region" {
   type        = string
   default     = "us-east-1"
 }
+
+variable "owner_tag" {
+  description = "Value of the Owner tag on the state bucket."
+  type        = string
+  default     = "openchat"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9 _.:/=+@-]{1,256}$", var.owner_tag))
+    error_message = "Use 1 to 256 letters, digits, spaces, or _ . : / = + @ -"
+  }
+}

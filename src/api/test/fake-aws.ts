@@ -19,7 +19,7 @@ export function fakeAws() {
   const items = new Map<string, Item>()
   const objects = new Map<string, { id: string; body: string; keyId: string }[]>()
   const calls: string[] = []
-  const state = { fail: undefined as string | undefined, next: 0, beforeUpdate: undefined as (() => void) | undefined, retryUpdate: false }
+  const state = { fail: undefined as string | undefined, next: 0, beforeUpdate: undefined as (() => void) | undefined, retryUpdate: false, stsError: undefined as Error | undefined }
 
   const hit = (name: string) => {
     calls.push(name)
@@ -29,6 +29,7 @@ export function fakeAws() {
   const sts = {
     send: async (command: { input: { WebIdentityToken: string; RoleArn: string } }) => {
       hit('AssumeRoleWithWebIdentity')
+      if (state.stsError) throw state.stsError
       const sub = JSON.parse(Buffer.from(command.input.WebIdentityToken.split('.')[1], 'base64url').toString()).sub
       if (command.input.RoleArn !== ROLE || !Object.hasOwn(KEYS, sub)) throw named('AccessDenied')
       return { Credentials: { AccessKeyId: sub, SecretAccessKey: 'x', SessionToken: 'x' } }

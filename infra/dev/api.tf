@@ -10,9 +10,12 @@
 # in chat.tf.
 
 locals {
+  # The CloudFront distribution depends on these APIs (the CSP names the live
+  # one), so this map must not use local.site_url. api_origins holds the origins.
   apis = var.enable_cognito ? {
     web = {
-      origin     = "https://${var.site_domain_name}"
+      # For the API's description only.
+      label      = var.use_custom_domain ? "https://${var.site_domain_name}" : "the CloudFront address"
       rate_limit = 2
       burst      = 10
       # One chat every 10 seconds. The spending cap is the count in chat.tf.
@@ -20,12 +23,18 @@ locals {
       chat_burst      = 3
     }
     local = {
-      origin          = "http://localhost:5173"
+      label           = local.local_dev_url
       rate_limit      = 1
       burst           = 5
       chat_rate_limit = 0.05
       chat_burst      = 2
     }
+  } : {}
+
+  # The one browser origin each API allows.
+  api_origins = var.enable_cognito ? {
+    web   = local.site_url
+    local = local.local_dev_url
   } : {}
 
   api_stage = "dev"
@@ -167,7 +176,7 @@ resource "aws_api_gateway_rest_api" "main" {
   for_each = local.apis
 
   name        = "openchat-dev-${each.key}"
-  description = "OpenChat dev API - browser origin ${each.value.origin}"
+  description = "OpenChat dev API - browser origin ${each.value.label}"
 
   # Regional allows a five minute idle timeout on streamed responses (F-30).
   endpoint_configuration {
@@ -289,7 +298,7 @@ resource "aws_api_gateway_integration_response" "options" {
   response_parameters = {
     "method.response.header.Access-Control-Allow-Headers" = local.api_routes[each.value.route].method == "POST" ? "'Authorization,Content-Type'" : "'Authorization'"
     "method.response.header.Access-Control-Allow-Methods" = "'${local.api_routes[each.value.route].method},OPTIONS'"
-    "method.response.header.Access-Control-Allow-Origin"  = "'${local.apis[each.value.api].origin}'"
+    "method.response.header.Access-Control-Allow-Origin"  = "'${local.api_origins[each.value.api]}'"
   }
 
   depends_on = [aws_api_gateway_integration.options]
@@ -309,7 +318,7 @@ resource "aws_api_gateway_gateway_response" "cors" {
   status_code   = each.value.type == "ACCESS_DENIED" ? "401" : null
 
   response_parameters = {
-    "gatewayresponse.header.Access-Control-Allow-Origin" = "'${local.apis[each.value.api].origin}'"
+    "gatewayresponse.header.Access-Control-Allow-Origin" = "'${local.api_origins[each.value.api]}'"
   }
 
   # Keeps API Gateway's default body, which setting a response would replace.
@@ -335,6 +344,7 @@ resource "aws_api_gateway_deployment" "main" {
       local.conversation_methods,
       local.api_routes,
       each.value,
+      local.api_origins[each.key],
       aws_cognito_user_pool.main[0].arn,
     ]))
   }
@@ -374,7 +384,7 @@ resource "aws_api_gateway_stage" "main" {
 
   # The functions answer with this origin in Access-Control-Allow-Origin.
   variables = {
-    allowedOrigin = each.value.origin
+    allowedOrigin = local.api_origins[each.key]
   }
 
   access_log_settings {

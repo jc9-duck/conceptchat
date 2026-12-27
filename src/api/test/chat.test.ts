@@ -4,7 +4,7 @@ import model from '../../../config/model.json'
 import { handleChat, type Deps } from '../src/chat/handle'
 import { MAX_ASSISTANT_CHARS, MAX_MESSAGES, MAX_USER_CHARS, readTurns } from '../src/chat/limits'
 
-const ORIGIN = 'https://openchat.jeffcooper.dev'
+const ORIGIN = 'https://chat.example.com'
 const SECRET = 'very-private-prompt'
 const claims = { sub: 'user-1', client_id: 'web-client', token_use: 'access' }
 const env = {

@@ -1,11 +1,43 @@
 # OpenTofu configuration
 
-**Status:** the remote-state bucket has been bootstrapped. The `dev` root defines the static frontend (F-12), which the owner applied on 2026-12-22. The CloudFront Free plan with WAF was applied the same day. Cognito sign-in (F-13, F-14) has been applied. The browser sign-in and tighter CSP (F-15) were deployed on 2026-12-24. The base API (F-16, F-17) was applied and live-tested on 2026-12-25. Chat (F-29, F-30) was applied on 2026-12-26. The bootstrap steps below are needed only for a new account or a rebuild.
+**Status of the owner's deployment:** the state bucket, static frontend, sign-in, API, chat, and saved conversations have been applied (the last on 2026-12-27, before the [token fix](#live-smoke-test)). Dated records below describe that deployment. A new copy starts at [Deploy your own copy](#deploy-your-own-copy).
 
 | Directory | Purpose | State key |
 | --- | --- | --- |
 | `bootstrap/` | One-time creation of the remote-state bucket | `bootstrap/terraform.tfstate` |
 | `dev/` | The single development root configuration (static frontend, Cognito, base API, chat, saved conversations) | `dev/terraform.tfstate` |
+
+## Deploy your own copy
+
+Nothing here is tied to the original owner's domain or AWS account. Work from your own fork or clone, on `main`.
+
+1. Meet the [prerequisites](#prerequisites) and run the [one-time bootstrap](#one-time-bootstrap-and-state-migration).
+2. Copy `dev/terraform.tfvars.example` to `dev/terraform.tfvars` and [choose your address](#choose-your-address): your own domain, or the CloudFront address.
+3. For sign-in and chat, set up [Google and the Cognito values](#sign-in-f-13-f-14-cognito-with-google-two-approved-users), and run the [checks before chat](#before-the-first-apply). Without `enable_cognito = true` you get only the static page, which says sign-in isn't set up.
+4. Run `bash infra/deploy.sh`, read the plan, and type `yes`.
+5. With Cognito on, run it **a second time**: the web build needs addresses that exist only after the first apply.
+6. To let someone save conversations, [map each user to a key](#map-the-users-to-keys) and deploy again. Two KMS keys are created, and [billed](../docs/cost.md#saved-conversations-139), with Cognito whether or not anyone is mapped.
+7. Open the address from `tofu -chdir=infra/dev output -raw site_url`, and [subscribe to the alarms](#alarms-and-notification).
+
+A first deployment of everything into an empty account, in one pass, has not been tried.
+
+## Choose your address
+
+| | Custom domain (default) | CloudFront address |
+| --- | --- | --- |
+| `terraform.tfvars` | `site_domain_name` and `hosted_zone_id` | `use_custom_domain = false`, and neither of the two |
+| You need | A domain with a public Route 53 hosted zone in the same account. The hostname is the zone's name or inside it | Nothing |
+| Created | ACM certificate, DNS validation record, A and AAAA alias records | None of these |
+| Address | `https://<site_domain_name>` | `https://<id>.cloudfront.net`, chosen by AWS |
+| Lowest TLS version accepted | 1.2 | 1.0: CloudFront [fixes it](https://docs.aws.amazon.com/cloudfront/latest/APIReference/API_ViewerCertificate.html) for its own certificate. Current browsers still use 1.2 or 1.3 |
+
+Cognito's callback and sign-out URLs and the live API's allowed origin follow from the choice, and `http://localhost:5173` is always added for development. You register nothing about the site with Google: it redirects to the Cognito login domain.
+
+`use_custom_domain` defaults to `true` so that a missing value stops the plan instead of moving a live site off its domain. The plan also stops if it is `false` while either value is still set.
+
+With a custom domain, check before the first apply that the zone has no record for that hostname, and that any CAA record allows Amazon to issue certificates.
+
+**Not tested:** a CloudFront-address deployment has been validated but never planned or applied, including its subscription to the Free plan. Switching a deployed site from one mode to the other is also untested; the site's address changes, and the plan destroys or creates the certificate and records.
 
 ## State design
 
@@ -34,6 +66,7 @@ Run from a checkout of `main`, not from a feature worktree that will be removed:
    aws sso login
    aws sts get-caller-identity   # confirm this is the intended account
    export TF_VAR_state_bucket_name="openchat-tfstate-$(openssl rand -hex 4)"
+   export TF_VAR_owner_tag="your-name"   # optional; the Owner tag, default "openchat"
    ```
 
 2. Write the local backend settings with the same name.
@@ -83,21 +116,19 @@ Recreate the two ignored files (`infra/backend.hcl`, and `infra/bootstrap/backen
 
 ## Static frontend (F-12)
 
-`dev/frontend.tf` defines a private S3 bucket, a CloudFront distribution that reads it through Origin Access Control, a WAF web ACL with one rate-based rule, a CloudFront Free plan subscription covering both, an ACM certificate in `us-east-1` validated by DNS, and Route 53 A and AAAA alias records for `openchat.jeffcooper.dev`. It uploads `src/web/dist` as S3 objects, so OpenTofu is the deployment mechanism; there is no `aws s3 sync` step. Costs: [docs/cost.md](../docs/cost.md).
+`dev/frontend.tf` defines a private S3 bucket, a CloudFront distribution that reads it through Origin Access Control, a WAF web ACL with one rate-based rule, a CloudFront Free plan subscription covering both, and, with a [custom domain](#choose-your-address), an ACM certificate in `us-east-1` validated by DNS and Route 53 A and AAAA alias records. It uploads `src/web/dist` as S3 objects, so OpenTofu is the deployment mechanism; there is no `aws s3 sync` step. Costs: [docs/cost.md](../docs/cost.md).
 
 ### What you must supply
 
 | Input | How | Notes |
 | --- | --- | --- |
-| `hosted_zone_id` | `infra/dev/terraform.tfvars` (copy `terraform.tfvars.example`) or `TF_VAR_hosted_zone_id` | ID of the existing public `jeffcooper.dev` zone. The plan fails if it is a different zone |
+| `site_domain_name`, `hosted_zone_id`, or `use_custom_domain = false` | `infra/dev/terraform.tfvars` (copy `terraform.tfvars.example`) or `TF_VAR_*` | See [Choose your address](#choose-your-address). The plan fails if the zone does not contain the hostname, or is private |
 | `infra/backend.hcl` | Existing ignored file | Recreate it in a new checkout (see above) |
 | AWS session | `aws sso login` | Needs rights to manage S3, CloudFront, ACM, WAF, Route 53 records, and `pricingplanmanager` subscriptions |
 | Plan eligibility | Check the account before applying | Not on the AWS Free Tier plan, and fewer than 3 Free plans in use |
 | A fresh build | `npm ci && npm run build` in `src/web` | Node.js 22 LTS |
 
-The bucket name is generated and the account ID is read at plan time, so neither goes in Git. `aws_region` (default `us-east-1`) and `site_domain_name` (default `openchat.jeffcooper.dev`) can be overridden.
-
-Before the first apply, check that the zone has no existing `openchat` record, and that any CAA record on `jeffcooper.dev` allows Amazon to issue certificates.
+The bucket name is generated and the account ID is read at plan time, so neither goes in Git. `aws_region` (default `us-east-1`) and `owner_tag` (the `Owner` tag, default `openchat`) can be overridden.
 
 ### Deploy or update
 
@@ -144,10 +175,13 @@ On 2026-12-22 the owner ran `tofu plan` (17 to add, 0 to change, 0 to destroy) a
 
 A Mac that looked the name up before the record existed may keep failing to resolve it for a while; flushing the DNS cache is `sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder`.
 
+The commands in this runbook use `$site` for the site's address. Set it first:
+
 ```bash
-curl -sSI https://openchat.jeffcooper.dev/          # 200, security headers, cache-control: no-cache
-curl -sSI https://openchat.jeffcooper.dev/some/route # 200, the same HTML
-curl -sSI http://openchat.jeffcooper.dev/           # 301 to https
+site="$(tofu -chdir=infra/dev output -raw site_url)"
+curl -sSI "$site/"           # 200, security headers, cache-control: no-cache
+curl -sSI "$site/some/route" # 200, the same HTML
+curl -sSI "http://${site#https://}/" # 301 to https
 curl -sSI "https://$(tofu -chdir=infra/dev output -raw site_bucket_name).s3.amazonaws.com/index.html"  # 403
 ```
 
@@ -155,7 +189,7 @@ Also load the site in a browser and confirm the console shows no errors.
 
 ### Design decisions
 
-**Security.** The bucket is private (all public access blocked, ACLs disabled). Only this distribution, in this account, may read objects, and non-TLS requests are denied. CloudFront signs every origin request, redirects HTTP to HTTPS, and requires TLS 1.2 or later. Encryption at rest is SSE-S3; a KMS key would add a fixed charge to protect files that are public once served. Successful responses carry HSTS, `nosniff`, `X-Frame-Options: DENY`, a referrer policy, and a CSP that allows only the site's own scripts and styles and connections to itself and the Cognito login domain (F-15). The Free plan does not allow a custom response headers policy, so a CloudFront Function (`dev/functions/security-headers.js`) sets these values. CloudFront does not run it for origin errors (status 400 and above); those get the managed `SecurityHeadersPolicy`, which has no CSP and uses `X-Frame-Options: SAMEORIGIN`. The frontend has three public build-time settings and no secrets. No IAM users, roles, or keys are created.
+**Security.** The bucket is private (all public access blocked, ACLs disabled). Only this distribution, in this account, may read objects, and non-TLS requests are denied. CloudFront signs every origin request and redirects HTTP to HTTPS. It requires TLS 1.2 or later with a custom domain; on the CloudFront address the minimum is TLS 1.0 ([why](#choose-your-address)). Encryption at rest is SSE-S3; a KMS key would add a fixed charge to protect files that are public once served. Successful responses carry HSTS, `nosniff`, `X-Frame-Options: DENY`, a referrer policy, and a CSP that allows only the site's own scripts and styles and connections to itself, the Cognito login domain (F-15), and the live API. The Free plan does not allow a custom response headers policy, so a CloudFront Function (`dev/functions/security-headers.js`) sets these values. CloudFront does not run it for origin errors (status 400 and above); those get the managed `SecurityHeadersPolicy`, which has no CSP and uses `X-Frame-Options: SAMEORIGIN`. The frontend has [public build-time settings](../src/web/README.md#sign-in-settings) and no secrets. No IAM users, roles, or keys are created.
 
 **Logging.** CloudFront access logs are off: the site is static, and logs would store visitor IP addresses. The trade-off is no request-level record for investigating abuse. CloudTrail event history still records management changes.
 
@@ -243,7 +277,7 @@ source ~/.config/openchat/google-env.sh
 bash infra/deploy.sh   # plans the whole dev root and asks before applying
 ```
 
-For the first F-14 apply, expect these sign-in changes: 7 resources to add (log group, IAM role and policy, function, invoke permission, login domain, managed login style) and the user pool changed in place to add the trigger. **Stop if the plan replaces or destroys the user pool.**
+**Stop if a plan for an existing deployment replaces or destroys the user pool.**
 
 The session needs rights for `cognito-idp`, `lambda`, `logs`, and creating and passing the function's IAM role, in addition to the frontend rights below.
 
@@ -282,17 +316,17 @@ tofu -chdir=infra/dev init -backend-config=../backend.hcl
 After the change is merged:
 
 ```bash
-git switch main && git pull
+git switch main && git pull --ff-only
 export AWS_PROFILE=your-sso-profile
 aws sso login
 source ~/.config/openchat/google-env.sh
 bash infra/deploy.sh
 ```
 
-For the first F-15 deployment, expect the `security_headers` CloudFront function to change in place and the site files to be replaced. **Stop if the plan replaces or destroys the user pool or app client.**
+**Stop if a plan for an existing deployment replaces or destroys the user pool or app client.**
 
-1. `curl -sSI https://openchat.jeffcooper.dev/auth/callback` returns 200, and its `content-security-policy` names `script-src 'self'` and your login domain under `connect-src`.
-2. Repeat local steps 1 to 8 against <https://openchat.jeffcooper.dev>. The browser console shows no Content Security Policy errors.
+1. `curl -sSI "$site/auth/callback"` ([`$site`](#checks-after-an-apply)) returns 200, and its `content-security-policy` names `script-src 'self'` and your login domain under `connect-src`.
+2. Repeat local steps 1 to 8 against your site. The browser console shows no Content Security Policy errors.
 3. Send a message and add several lines in the composer; the layout behaves as before.
 
 To back out, revert the change on `main` and run the script again.
@@ -332,9 +366,9 @@ None of these is a secret. All are null while `enable_cognito` is `false`. Read 
 | Environment | Callback | Sign-out return |
 | --- | --- | --- |
 | Local development | `http://localhost:5173/auth/callback` | `http://localhost:5173/` |
-| Deployed | `https://openchat.jeffcooper.dev/auth/callback` | `https://openchat.jeffcooper.dev/` |
+| Deployed | `<site_url>/auth/callback` | `<site_url>/` |
 
-Matching is exact, including the trailing slash. Override with `cognito_callback_urls` and `cognito_logout_urls`. The app handles `/auth/callback` (F-15). The `cloudfront.net` address is not registered, so sign-in works only on the custom domain. Cognito accepts any port on `localhost` callbacks.
+Both are derived from the [site's address](#choose-your-address). Matching is exact, including the trailing slash. Setting `cognito_callback_urls` or `cognito_logout_urls` replaces the whole list, localhost included. The app handles `/auth/callback` (F-15). With a custom domain, the `cloudfront.net` address is not registered, so sign-in works only on the domain. Cognito accepts any port on `localhost` callbacks.
 
 ### Browser sign-in (F-15)
 
@@ -359,7 +393,7 @@ The app uses the code flow with PKCE (S256), `state`, and `nonce`, rotates refre
 
 ## Base API (F-16, F-17)
 
-`dev/api.tf` defines two Regional REST APIs from one definition: `openchat-dev-web` for the live site and `openchat-dev-local` for `http://localhost:5173`. Each allows only its own browser origin. They share three Lambda functions from [`src/api`](../src/api/README.md): `GET /health` (no authorization), `GET /me` (Cognito access token; returns only `sub`), and [`POST /chat`](#chat-f-29-f-30). They exist only with `enable_cognito = true`.
+`dev/api.tf` defines two Regional REST APIs from one definition: `openchat-dev-web` for the live site and `openchat-dev-local` for `http://localhost:5173`. Each allows only its own browser origin. They share the Lambda functions from [`src/api`](../src/api/README.md): `GET /health` (no authorization), `GET /me` (Cognito access token; returns only `sub`), [`POST /chat`](#chat-f-29-f-30), and [`/conversations`](#saved-conversations-139). They exist only with `enable_cognito = true`.
 
 **Applied on 2026-12-25.** See [what was verified](#verified-on-2026-12-25).
 
@@ -383,7 +417,7 @@ API Gateway writes logs with one IAM role **per account and Region**, set on the
 From a checkout of `main`, after merge:
 
 ```bash
-git switch main && git pull
+git switch main && git pull --ff-only
 export AWS_PROFILE=your-sso-profile
 aws sso login
 source ~/.config/openchat/google-env.sh
@@ -392,7 +426,7 @@ bash infra/deploy.sh
 
 The script builds the functions, plans, and applies only after you type `yes`. `bash infra/deploy.sh --yes` skips that question and applies whatever the plan says, including anything it destroys, so use it only for a change you have already planned or do not need to review. **Run it a second time** after the first API apply: the web build needs the API address, which exists only afterwards. The second plan should change only the site files.
 
-On the first run expect only additions (the two APIs and their parts, two functions with roles and log groups, the account role, four alarms, one SNS topic) plus the `security_headers` CloudFront function changed in place. **Stop if the plan replaces or destroys the user pool or app client.**
+**Stop if a plan for an existing deployment replaces or destroys the user pool or app client.**
 
 To run `tofu plan` directly instead, build first: `(cd src/api && npm ci && npm run build)`.
 
@@ -411,6 +445,7 @@ The session also needs rights for `apigateway`, `cloudwatch` alarms, `sns`, and 
 | `openchat-dev-chat-failures` | A chat fails, including partway through a reply (HTTP 200, so not a 5xx) |
 | `openchat-dev-chat-duration` | A chat runs for 45 seconds or more |
 | `openchat-dev-chat-volume` | 30 or more model calls in an hour |
+| `openchat-dev-conversations-errors` | The saved-conversations function crashes or times out |
 
 There is no API-wide latency alarm: a streamed reply lasts as long as the model writes, so every normal chat would trip it. Health latency is therefore not alarmed. `chat-failures` reads a metric from the `chat_failed:` log line, and `chat-volume` counts every call to this model in the account.
 
@@ -433,11 +468,11 @@ Do not paste tokens or your `sub` into issues, PRs, or chat.
 1. Health, 401, and CORS on both APIs. When asked for a token, press Enter the first time:
 
    ```bash
-   bash tests/live/api-smoke.sh "$(tofu -chdir=infra/dev output -raw api_url)" https://openchat.jeffcooper.dev
+   bash tests/live/api-smoke.sh "$(tofu -chdir=infra/dev output -raw api_url)" "$(tofu -chdir=infra/dev output -raw site_url)"
    bash tests/live/api-smoke.sh "$(tofu -chdir=infra/dev output -raw api_local_url)" http://localhost:5173
    ```
 
-2. **200 in the browser.** Sign in at <https://openchat.jeffcooper.dev>. The page shows **API access verified**, with no CSP or CORS errors in the console.
+2. **200 in the browser.** Sign in at your site. The page shows **API access verified**, with no CSP or CORS errors in the console.
 3. **200 and altered token with curl.** In developer tools, Network tab, reload, open the `me` request, and copy the `Authorization` request header's value. Run the first command in step 1 again and paste it at the hidden prompt. Expect 200, then `PASS altered signature (401)`.
 4. **Expired token.** Wait 16 minutes and run it again with the same copied value. Expect 401.
 5. **ID token.** In the `token` request's response, copy `id_token` and use it at the prompt. Expect 401.
@@ -465,8 +500,8 @@ Not verified: sign-in from a local dev server, the browser console on the live p
 ### Security and reliability decisions
 
 - **Identity.** Access tokens only, `client_id` checked in the function, tenant from `sub`. No authorizer result cache and no API cache.
-- **Least privilege.** The health and identity roles may only write to their own log groups; the chat role may also invoke the one model and update the count table. Only its route on these two APIs may invoke it.
-- **Throttling.** Per method (`GET` and `OPTIONS` of each route): 2 requests a second (burst 10) live, 1 (burst 5) local. It bounds cost and load for everyone together, so heavy abuse of `/health` or the API can also throttle real use. There is no WAF on the API.
+- **Least privilege.** The health and identity roles may only write to their own log groups; the chat role may also invoke the one model and update the count table; the conversations function may only write its logs ([its data access](#saved-conversations-139) comes from the user). Only its routes on these two APIs may invoke each function.
+- **Throttling.** Per method (every method except `POST /chat`, which is [lower](#settings)): 2 requests a second (burst 10) live, 1 (burst 5) local. It bounds cost and load for everyone together, so heavy abuse of `/health` or the API can also throttle real use. There is no WAF on the API.
 - **Logging.** Access logs hold request ID, time, method, route, status, size, latency, and error type, for 14 days. No addresses, headers, query strings, or bodies. Execution logging and data tracing are off.
 - **Endpoints.** The default `execute-api` addresses are public; there is no custom API domain.
 - **Recovery.** To roll back, revert on `main` and run `deploy.sh`. To close the API quickly, set both throttle limits in `api.tf` to 0 and apply.
@@ -513,7 +548,7 @@ aws bedrock-runtime converse --region us-east-1 \
 
 ### Apply
 
-The first time, expect: the chat function, its log group, role and two policies; a DynamoDB table; `/chat` methods and integrations on both APIs; method throttle settings; a log metric filter; the new alarms. The `api-latency` alarm is destroyed, and each API gets a new deployment. **Stop if the plan destroys or replaces the user pool, app client, REST APIs, or CloudFront distribution.**
+**Stop if a plan for an existing deployment destroys or replaces the user pool, app client, REST APIs, or CloudFront distribution.**
 
 After merge, from `main`: `bash infra/deploy.sh` as [above](#deploy), which also publishes the new site.
 
@@ -548,7 +583,7 @@ Expect `HTTP/2 200`, then `delta` lines whose times spread out, then `done`. If 
 
 ### Test live
 
-After `deploy.sh`: run [`api-smoke.sh`](#live-tests) on both APIs, repeat the local steps at <https://openchat.jeffcooper.dev>, and run `chat-stream.sh` with `api_url` and `https://openchat.jeffcooper.dev`. The console shows no CSP or CORS errors.
+After `deploy.sh`: run [`api-smoke.sh`](#live-tests) on both APIs, repeat the local steps at your site, and run `chat-stream.sh` with `api_url` and [`$site`](#checks-after-an-apply). The console shows no CSP or CORS errors.
 
 - **Cap.** Set `chat_daily_limit` to the number already used today plus one, apply, and send two messages: the second says the daily limit is reached. Restore it. The count is in the `openchat-dev-chat-usage` table.
 - **Logs.** `/aws/lambda/openchat-dev-api-chat` holds no prompt, reply, or token.
@@ -574,11 +609,11 @@ Set `chat_enabled = false` and apply. To stop it at once without applying, set t
 
 ## Saved conversations (#139)
 
-[`dev/conversations.tf`](dev/conversations.tf): one KMS key per user, a versioned S3 bucket with Object Lock, a DynamoDB table, a role that only a signed-in user's ID token can unlock, and one function behind [`/conversations`](../src/api/README.md#saved-conversations). Design and limits of the protection: [ADR 0001](../docs/adr/0001-zero-data-retention.md). **Not yet applied or tested live.** The web app's toggle and list need these routes: apply and smoke-test the backend before publishing a site build that has them.
+[`dev/conversations.tf`](dev/conversations.tf): one KMS key per user, a versioned S3 bucket with Object Lock, a DynamoDB table, a role that only a signed-in user's ID token can unlock, and one function behind [`/conversations`](../src/api/README.md#saved-conversations). Design and limits of the protection: [ADR 0001](../docs/adr/0001-zero-data-retention.md). Applied by the owner and [tested live](#live-smoke-test) on 2026-12-27. The web app's toggle and list are in the code and not recorded as deployed.
 
 ### Map the users to keys
 
-A key is usable only once its slot names a user's `sub`. Sign in on the live site, open developer tools, reload, and copy `sub` from the response of the `me` request. Add it to the ignored `infra/dev/terraform.tfvars`:
+A key is usable only once its slot names a user's `sub`. Sign in on your site, open developer tools, reload, and copy `sub` from the response of the `me` request. Add it to the ignored `infra/dev/terraform.tfvars`:
 
 ```hcl
 conversation_users = {
@@ -603,7 +638,7 @@ source ~/.config/openchat/google-env.sh
 bash infra/deploy.sh
 ```
 
-Expect only additions: two KMS keys and aliases, the bucket and its settings, the table and its resource policy, an IAM OIDC provider, two roles, one function and log group, the `/conversations` routes on both APIs, one alarm, and four outputs; each API gets a new deployment. **Stop if the plan destroys or replaces the user pool, app client, REST APIs, or CloudFront distribution.**
+**Stop if a plan for an existing deployment destroys or replaces the user pool, app client, REST APIs, CloudFront distribution, KMS keys, or conversations bucket.**
 
 The session also needs rights for `kms`, `dynamodb`, and `iam:CreateOpenIDConnectProvider`.
 
@@ -613,11 +648,26 @@ Run it from the checkout you deployed from, on both APIs. It asks for your acces
 
 ```bash
 export AWS_PROFILE=your-sso-profile
-bash tests/live/conversations-smoke.sh "$(tofu -chdir=infra/dev output -raw api_url)" https://openchat.jeffcooper.dev
+bash tests/live/conversations-smoke.sh "$(tofu -chdir=infra/dev output -raw api_url)" "$(tofu -chdir=infra/dev output -raw site_url)"
 bash tests/live/conversations-smoke.sh "$(tofu -chdir=infra/dev output -raw api_local_url)" http://localhost:5173
 ```
 
-It saves, lists, reads, updates, and deletes a made-up conversation. It also checks that your administrator session cannot read, write, or delete it, that your signed-in session cannot reach another user's key, folder, or entries, and that no version or entry is left.
+It saves, lists, reads, updates, and deletes a made-up conversation, and checks that no version or entry is left. It also tries to get in, and every attempt must be refused:
+
+| Attempt | Expected |
+|---|---|
+| No token, or only one of the two; tokens swapped | 401 |
+| Access or ID token edited to another user, unsigned, or with a bad signature | 401 |
+| Access token sent as the ID token; save and delete with a forged ID token | 401, conversation unchanged |
+| Edited, unsigned, or badly signed ID token, or an access token, sent straight to AWS STS | `InvalidIdentityToken` |
+| Your administrator session reading, writing, or deleting the saved data, or using a user's key | `AccessDenied` |
+| Your signed-in session using the other key, or reaching another folder or other entries | `AccessDenied` |
+
+It uses one person's tokens. "Another user" is a made-up ID and the other slot's key, so it does not show that two real users are kept apart.
+
+**Live result, 2026-12-27.** On both APIs, the save, read, delete, administrator and signed-in session checks passed, so the `sub` condition on a key does apply to the call S3 makes. A separate run of forged and swapped tokens was refused except that an access token sent as the ID token got 503, not 401 (nothing was reachable). The token checks were then added to the script, and on the live API it failed the four cases that STS refuses, all with 503. The fix has not been deployed or re-run. Two real users have not been tested.
+
+If saving fails with `failed`, check the key policy's `sub` condition and report it; do not loosen the policy.
 
 ### Check the web app
 
@@ -627,8 +677,6 @@ After publishing the site, check in the browser, with developer tools open on th
 2. Turn it Off. The status says **Saved.** only after the `PUT` succeeds. Reload, then open it from **Saved conversations** on this device and on a second one.
 3. Turn it On and confirm. It leaves the list on both devices. Repeat with **Delete** in the list.
 4. As the second mapped user, the list shows none of the first user's conversations.
-
-If saving fails with `failed`, the KMS key condition on `sub` may not apply to the call S3 makes for you. That has not been tested. Report it; do not loosen the key policy.
 
 ### Teardown
 
@@ -648,6 +696,17 @@ If saving fails with `failed`, the KMS key condition on `sub` may not apply to t
 
    Each line should print `0`. Anything else means some objects were not deleted: stop.
 3. The bucket and keys have `prevent_destroy`. Removing them is a reviewed change that drops it. KMS keys are deleted after a 30-day wait, and are not billed while waiting.
+
+## Upgrading a deployment made before #141
+
+The site address and the `Owner` tag used to be built in. Before the next plan, add to `dev/terraform.tfvars`, with the values you deployed with:
+
+```hcl
+site_domain_name = "<the hostname your site already uses>"
+owner_tag        = "<the Owner tag your resources already have>"
+```
+
+`hosted_zone_id` stays as it is. Expect the certificate and its validation to be reported as moved, not replaced, and both API deployments to be replaced (any change to `api.tf` does that). **Stop if the plan replaces or destroys the distribution, certificate, DNS records, user pool, app client, or REST APIs.** Without `owner_tag`, every resource's `Owner` tag changes to `openchat` in place. For the bootstrap root, set `TF_VAR_owner_tag` the same way.
 
 ## Recovery
 

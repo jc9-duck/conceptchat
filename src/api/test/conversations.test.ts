@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { ExpiredTokenException, InvalidIdentityTokenException } from '@aws-sdk/client-sts'
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { handleConversations } from '../src/conversations/handle'
@@ -63,7 +64,7 @@ async function call(method: string, options: Options = {}) {
     pathParameters: options.id === null ? null : { id: options.id ?? ID },
     body: options.body === undefined ? null : typeof options.body === 'string' ? options.body : JSON.stringify(options.body),
     isBase64Encoded: false,
-    stageVariables: { allowedOrigin: 'https://openchat.jeffcooper.dev' },
+    stageVariables: { allowedOrigin: 'https://chat.example.com' },
     requestContext: { authorizer: { claims: options.claims ?? { sub, client_id: 'web-client', token_use: 'access' } } },
   } as unknown as APIGatewayProxyEvent
 
@@ -225,6 +226,12 @@ describe('tenant isolation', () => {
     aws.calls.length = 0
     expect((await call('GET', options as Options)).status).toBe(401)
     expect(aws.calls).toEqual([])
+  })
+
+  // The SDK's own classes, so the names checked for cannot drift from what it throws.
+  test.each([InvalidIdentityTokenException, ExpiredTokenException])('asks for a new sign-in on %o', async (Thrown) => {
+    aws.state.stsError = new Thrown({ message: SECRET, $metadata: {} })
+    expect(await call('GET')).toEqual({ status: 401, body: { code: 'unauthorized' } })
   })
 
   test.each(['carol', 'constructor', '__proto__'])('gives %s, with no key, nothing', async (sub) => {

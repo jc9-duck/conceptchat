@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Live checks of saved conversations (#139): save, list, read, update and delete
-# through the API, then what IAM and KMS refuse, then that nothing is left.
+# through the API, then forged and swapped tokens, then what IAM and KMS refuse,
+# then that nothing is left.
 # Run by the repository owner, from a checkout whose infra/dev is initialized,
 # with an AWS session. It never calls the model.
 #
@@ -108,6 +109,79 @@ check "update of a missing conversation" 404
 call PUT "/conversations/$id" "{\"version\":2,\"sub\":\"x\",\"messages\":$first}"
 check "a user in the request" 400
 
+echo "-- forged and swapped tokens"
+# forge <edited|unsigned|bad-signature>: a changed copy of the token on standard
+# input. "edited" and "unsigned" claim to be another user.
+forge() {
+  node -e '
+    const mode = process.argv[1]
+    const [head, body, signature] = require("fs").readFileSync(0, "utf8").trim().split(".")
+    const enc = (o) => Buffer.from(JSON.stringify(o)).toString("base64url")
+    const claims = JSON.parse(Buffer.from(body, "base64url"))
+    const other = enc({ ...claims, sub: "00000000-0000-0000-0000-000000000000" })
+    const flipped = (signature[0] === "A" ? "B" : "A") + signature.slice(1)
+    process.stdout.write(
+      mode === "edited" ? `${head}.${other}.${signature}`
+      : mode === "unsigned" ? `${enc({ alg: "none", typ: "JWT" })}.${other}.`
+      : `${head}.${body}.${flipped}`)
+  ' "$1"
+}
+
+# attack <name> <access token> <ID token> [method] [json]: passes only on 401.
+# The two locals replace the real tokens for this one call.
+attack() {
+  local name="$1" method="${4:-GET}" access="$2" idtoken="$3"
+  if [ "$#" -lt 5 ]; then
+    call "$method" "/conversations/$id"
+  else
+    call "$method" "/conversations/$id" "$5"
+  fi
+  check "$name" 401
+}
+
+edited_access="$(printf '%s' "$access" | forge edited)"
+unsigned_access="$(printf '%s' "$access" | forge unsigned)"
+badsig_access="$(printf '%s' "$access" | forge bad-signature)"
+edited_id="$(printf '%s' "$idtoken" | forge edited)"
+unsigned_id="$(printf '%s' "$idtoken" | forge unsigned)"
+badsig_id="$(printf '%s' "$idtoken" | forge bad-signature)"
+
+attack "no tokens" "" ""
+attack "access token only" "$access" ""
+attack "ID token only" "" "$idtoken"
+attack "access token edited to another user" "$edited_access" "$idtoken"
+attack "unsigned access token for another user" "$unsigned_access" "$idtoken"
+attack "access token with a bad signature" "$badsig_access" "$idtoken"
+attack "ID token edited to another user" "$access" "$edited_id"
+attack "unsigned ID token for another user" "$access" "$unsigned_id"
+# These two name the right user, so only AWS STS can refuse them.
+attack "ID token with a bad signature" "$access" "$badsig_id"
+attack "access token sent as the ID token" "$access" "$access"
+attack "tokens swapped" "$idtoken" "$access"
+attack "delete with a forged ID token" "$access" "$badsig_id" DELETE
+attack "save with a forged ID token" "$access" "$badsig_id" PUT "{\"version\":2,\"messages\":$first}"
+call GET "/conversations/$id"
+check "the conversation is unchanged" 200 'r.version === 2 && r.messages.length === 3'
+
+# sts_refuses <name> <token>: the same forgeries sent straight to AWS.
+sts_refuses() {
+  local error
+  if error="$(aws sts assume-role-with-web-identity --role-arn "$role" \
+    --role-session-name openchat-smoke --web-identity-token file:///dev/stdin \
+    --query AssumedRoleUser.Arn --output text <<<"$2" 2>&1 >/dev/null)"; then
+    fail "$1: it was ALLOWED"
+  elif [[ "$error" == *InvalidIdentityToken* ]]; then
+    pass "$1 is refused by AWS"
+  else
+    fail "$1: failed, but not as an invalid token"
+  fi
+}
+sts_refuses "an ID token edited to another user" "$edited_id"
+sts_refuses "an unsigned ID token" "$unsigned_id"
+sts_refuses "an ID token with a bad signature" "$badsig_id"
+sts_refuses "an access token" "$access"
+unset edited_access unsigned_access badsig_access edited_id unsigned_id badsig_id
+
 echo "-- what your administrator login cannot do"
 key="$(aws s3api head-object --bucket "$bucket" --key "$object" --query SSEKMSKeyId --output text)"
 version="$(aws s3api head-object --bucket "$bucket" --key "$object" --query VersionId --output text)"
@@ -158,7 +232,6 @@ if [ "$left" = 0 ]; then pass "no object version or delete marker is left"; else
 entry="$(aws dynamodb get-item --table-name "$table" --key "$item" --consistent-read --query Item --output text)"
 if [ -z "$entry" ] || [ "$entry" = None ]; then pass "no entry is left"; else fail "the entry is left"; fi
 [ "$failures" -gt 0 ] || created=false
-unset access idtoken
 
 [ "$failures" -eq 0 ] || { echo "$failures check(s) failed" >&2; exit 1; }
 echo "All checks passed."
