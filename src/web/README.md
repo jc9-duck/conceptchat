@@ -20,6 +20,10 @@ Run these from `src/web`:
 | `npm run build` | Typecheck and production build into `dist/` |
 | `npm run preview` | Serve the production build locally |
 
+## Version
+
+Both the sign-in page and the app show the [deployed version](../../infra/README.md#deployed-version-151). Only `infra/deploy.sh` sets it, through the public `VITE_APP_VERSION`, `VITE_APP_COMMIT`, and `VITE_APP_COMMIT_DATE`; any other build shows `Development build`. Nothing needs setting for local development.
+
 ## Chat
 
 One conversation at a time, held in memory: a reload, **New chat**, or signing out discards it unless it was [saved](#saving-and-zero-data-retention). Each message is sent with as many recent exchanges as fit the API's limits. **Stop** cancels the browser's request and keeps the text that arrived; the model may [keep generating](../api/README.md#chat) on the server. A saved copy does not record that a reply was stopped or cut off, so it reads as complete when opened again (#58).

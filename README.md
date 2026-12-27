@@ -41,6 +41,7 @@ The first release is intentionally bounded: responsive text chat for two approve
 | [Sign-in](infra/README.md#sign-in-f-13-f-14-cognito-with-google-two-approved-users) with Google through Cognito, with an allowlist | Deployed. Sign in with Apple is defined but off |
 | [API](src/api/README.md) and [streamed chat](infra/README.md#chat-f-29-f-30) with one [reviewed model](config/README.md) and a spending cap | Deployed |
 | [Saved conversations](infra/README.md#saved-conversations-139), one KMS key per user ([ADR 0001](docs/adr/0001-zero-data-retention.md)) | Deployed on 2026-12-27. The backend was [tested live](infra/README.md#live-smoke-test); the owner confirmed saving works in the [web UI](src/web/README.md#saving-and-zero-data-retention). A second device and a second user have not been tested |
+| [Deployed version](infra/README.md#deployed-version-151) shown in the app and at `/version.json` (#151) | Built, not yet deployed |
 | Markdown rendering, copy, and last-reply regeneration | In the code, not yet in the deployed site |
 | Titles, model picker, deployment from GitHub Actions | Planned |
 
