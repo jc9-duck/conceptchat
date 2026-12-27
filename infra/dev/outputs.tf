@@ -14,8 +14,8 @@ output "site_cloudfront_url" {
 }
 
 output "site_url" {
-  description = "Custom URL of the site."
-  value       = "https://${var.site_domain_name}"
+  description = "URL of the site: the custom domain, or the CloudFront address."
+  value       = local.site_url
 }
 
 # F-13: public identifiers, not secrets. Null until enable_cognito is true.
@@ -47,12 +47,12 @@ output "cognito_idp_redirect_uri" {
 
 output "cognito_callback_urls" {
   description = "Application callback URLs configured on the app client."
-  value       = var.enable_cognito ? var.cognito_callback_urls : null
+  value       = var.enable_cognito ? local.callback_urls : null
 }
 
 output "cognito_logout_urls" {
   description = "Application sign-out return URLs configured on the app client."
-  value       = var.enable_cognito ? var.cognito_logout_urls : null
+  value       = var.enable_cognito ? local.logout_urls : null
 }
 
 # F-16: public addresses. The web API serves the live site, the local one only

@@ -4,25 +4,54 @@ variable "aws_region" {
   default     = "us-east-1"
 }
 
-variable "hosted_zone_id" {
-  description = "ID of the existing Route 53 public hosted zone for jeffcooper.dev. No default: supply it in the ignored terraform.tfvars or TF_VAR_hosted_zone_id."
-  type        = string
-  sensitive   = true
+# ---------------------------------------------------------------------------
+# The site's address. Custom domain (the default) or the CloudFront address.
+# ---------------------------------------------------------------------------
 
-  validation {
-    condition     = can(regex("^Z[A-Z0-9]+$", var.hosted_zone_id))
-    error_message = "Supply the hosted zone ID itself (it starts with Z), without a /hostedzone/ prefix or the placeholder value."
-  }
+# Explicit, so that a missing value stops the plan instead of moving a live
+# custom-domain site to the CloudFront address.
+variable "use_custom_domain" {
+  description = "true serves the site at site_domain_name, with a certificate and DNS records in hosted_zone_id. false serves it at the CloudFront distribution address and needs neither value."
+  type        = bool
+  default     = true
+  nullable    = false
 }
 
 variable "site_domain_name" {
-  description = "Public hostname of the site. Must be inside the jeffcooper.dev hosted zone."
+  description = "Hostname of the site, such as chat.example.com. It must be inside the hosted_zone_id zone. Required when use_custom_domain is true."
   type        = string
-  default     = "openchat.jeffcooper.dev"
+  default     = null
 
   validation {
-    condition     = endswith(var.site_domain_name, ".jeffcooper.dev")
-    error_message = "The site hostname must be a subdomain of jeffcooper.dev."
+    condition = var.use_custom_domain ? (
+      var.site_domain_name == null ? false : can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", var.site_domain_name))
+    ) : var.site_domain_name == null
+    error_message = "With use_custom_domain = true (the default), set site_domain_name to a lowercase hostname you own, without https:// or a trailing dot. With false, remove it."
+  }
+}
+
+variable "hosted_zone_id" {
+  description = "ID of your existing public Route 53 hosted zone that holds site_domain_name. Required when use_custom_domain is true. Set it in the ignored terraform.tfvars or TF_VAR_hosted_zone_id."
+  type        = string
+  default     = null
+  sensitive   = true
+
+  validation {
+    condition = var.use_custom_domain ? (
+      var.hosted_zone_id == null ? false : can(regex("^Z[A-Z0-9]+$", var.hosted_zone_id))
+    ) : var.hosted_zone_id == null
+    error_message = "With use_custom_domain = true (the default), set hosted_zone_id to the zone ID itself (it starts with Z), without a /hostedzone/ prefix or the placeholder. With false, remove it."
+  }
+}
+
+variable "owner_tag" {
+  description = "Value of the Owner tag on every resource."
+  type        = string
+  default     = "openchat"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9 _.:/=+@-]{1,256}$", var.owner_tag))
+    error_message = "Use 1 to 256 letters, digits, spaces, or _ . : / = + @ -"
   }
 }
 
@@ -58,33 +87,27 @@ variable "cognito_domain_prefix" {
 }
 
 variable "cognito_callback_urls" {
-  description = "Exact OAuth callback URLs. /auth/callback is the route F-15 implements."
+  description = "Replaces the exact OAuth callback URLs. Null (the default) derives them: http://localhost:5173/auth/callback and the site URL followed by /auth/callback"
   type        = set(string)
-  default = [
-    "http://localhost:5173/auth/callback",
-    "https://openchat.jeffcooper.dev/auth/callback",
-  ]
+  default     = null
 
   validation {
-    condition = length(var.cognito_callback_urls) > 0 && alltrue([
+    condition = var.cognito_callback_urls == null ? true : (length(var.cognito_callback_urls) > 0 && alltrue([
       for url in var.cognito_callback_urls : can(regex("^(https://|http://localhost[:/])", url))
-    ])
+    ]))
     error_message = "Give at least one URL. Each must use https, or http on localhost."
   }
 }
 
 variable "cognito_logout_urls" {
-  description = "Exact sign-out return URLs, including the trailing slash."
+  description = "Replaces the exact sign-out return URLs. Null (the default) derives them: http://localhost:5173/ and the site URL followed by /"
   type        = set(string)
-  default = [
-    "http://localhost:5173/",
-    "https://openchat.jeffcooper.dev/",
-  ]
+  default     = null
 
   validation {
-    condition = length(var.cognito_logout_urls) > 0 && alltrue([
+    condition = var.cognito_logout_urls == null ? true : (length(var.cognito_logout_urls) > 0 && alltrue([
       for url in var.cognito_logout_urls : can(regex("^(https://|http://localhost[:/])", url))
-    ])
+    ]))
     error_message = "Give at least one URL. Each must use https, or http on localhost."
   }
 }

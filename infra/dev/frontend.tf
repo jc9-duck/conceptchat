@@ -163,18 +163,32 @@ resource "aws_s3_object" "pages" {
 # Certificate
 # ---------------------------------------------------------------------------
 
+# Everything here and the alias records below exist only with a custom domain.
+moved {
+  from = aws_acm_certificate.site
+  to   = aws_acm_certificate.site[0]
+}
+
+moved {
+  from = aws_acm_certificate_validation.site
+  to   = aws_acm_certificate_validation.site[0]
+}
+
 data "aws_route53_zone" "site" {
+  count = var.use_custom_domain ? 1 : 0
+
   zone_id = var.hosted_zone_id
 
   lifecycle {
     postcondition {
-      condition     = trimsuffix(self.name, ".") == "jeffcooper.dev" && !self.private_zone
-      error_message = "hosted_zone_id must be the public jeffcooper.dev hosted zone."
+      condition     = !self.private_zone && endswith(".${var.site_domain_name}", ".${lower(trimsuffix(self.name, "."))}")
+      error_message = "hosted_zone_id must be a public hosted zone that contains site_domain_name."
     }
   }
 }
 
 resource "aws_acm_certificate" "site" {
+  count    = var.use_custom_domain ? 1 : 0
   provider = aws.us_east_1
 
   domain_name       = var.site_domain_name
@@ -186,11 +200,11 @@ resource "aws_acm_certificate" "site" {
 }
 
 resource "aws_route53_record" "certificate_validation" {
-  for_each = {
-    for option in aws_acm_certificate.site.domain_validation_options : option.domain_name => option
-  }
+  for_each = var.use_custom_domain ? {
+    for option in aws_acm_certificate.site[0].domain_validation_options : option.domain_name => option
+  } : {}
 
-  zone_id         = data.aws_route53_zone.site.zone_id
+  zone_id         = data.aws_route53_zone.site[0].zone_id
   name            = each.value.resource_record_name
   type            = each.value.resource_record_type
   records         = [each.value.resource_record_value]
@@ -199,9 +213,10 @@ resource "aws_route53_record" "certificate_validation" {
 }
 
 resource "aws_acm_certificate_validation" "site" {
+  count    = var.use_custom_domain ? 1 : 0
   provider = aws.us_east_1
 
-  certificate_arn         = aws_acm_certificate.site.arn
+  certificate_arn         = aws_acm_certificate.site[0].arn
   validation_record_fqdns = [for record in aws_route53_record.certificate_validation : record.fqdn]
 }
 
@@ -308,7 +323,7 @@ resource "aws_cloudfront_distribution" "site" {
   http_version        = "http2and3"
   price_class         = "PriceClass_All"
   default_root_object = "index.html"
-  aliases             = [var.site_domain_name]
+  aliases             = var.use_custom_domain ? [var.site_domain_name] : []
   web_acl_id          = aws_wafv2_web_acl.site.arn
 
   origin {
@@ -343,10 +358,13 @@ resource "aws_cloudfront_distribution" "site" {
     }
   }
 
+  # With the default *.cloudfront.net certificate, CloudFront fixes the security
+  # policy at TLSv1, so the other settings are left unset.
   viewer_certificate {
-    acm_certificate_arn      = aws_acm_certificate_validation.site.certificate_arn
-    ssl_support_method       = "sni-only"
-    minimum_protocol_version = "TLSv1.2_2021"
+    cloudfront_default_certificate = var.use_custom_domain ? null : true
+    acm_certificate_arn            = var.use_custom_domain ? aws_acm_certificate_validation.site[0].certificate_arn : null
+    ssl_support_method             = var.use_custom_domain ? "sni-only" : null
+    minimum_protocol_version       = var.use_custom_domain ? "TLSv1.2_2021" : null
   }
 
   lifecycle {
@@ -380,9 +398,9 @@ resource "aws_pricingplanmanager_subscription" "site" {
 
 # A and AAAA aliases, published only once the content and bucket policy exist.
 resource "aws_route53_record" "site" {
-  for_each = toset(["A", "AAAA"])
+  for_each = toset(var.use_custom_domain ? ["A", "AAAA"] : [])
 
-  zone_id = data.aws_route53_zone.site.zone_id
+  zone_id = data.aws_route53_zone.site[0].zone_id
   name    = var.site_domain_name
   type    = each.value
 

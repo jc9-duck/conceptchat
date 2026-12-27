@@ -19,7 +19,7 @@ What OpenChat is expected to be charged for. **The OpenTofu state bucket, static
 | [S3](https://aws.amazon.com/s3/pricing/) | Storage and requests (site assets, message bodies, OpenTofu state) | Usage | Lifecycle rules for old object versions |
 | [DynamoDB on-demand](https://aws.amazon.com/dynamodb/pricing/) | Read and write requests, storage | Usage | On-demand capacity, no provisioned throughput. Today: the chat count, and saved-conversation entries once #139 is applied |
 | [CloudWatch Logs](https://aws.amazon.com/cloudwatch/pricing/) | Log ingestion and retention | Usage | Explicit retention period on every log group; no prompt or completion logging |
-| [Route 53](https://aws.amazon.com/route53/pricing/) | DNS queries. Alias queries to CloudFront are not charged. The existing `jeffcooper.dev` hosted zone already has its own monthly charge | Usage | Reuse the zone; alias records; no new zone or domain |
+| [Route 53](https://aws.amazon.com/route53/pricing/) | DNS queries. Alias queries to CloudFront are not charged. A hosted zone has its own monthly charge. Custom domain only | Usage | Reuse your existing zone; alias records; or [use the CloudFront address](../infra/README.md#choose-your-address) and no Route 53 |
 | [AWS WAF](https://aws.amazon.com/waf/pricing/) | One web ACL and one rate-based rule | Covered by the CloudFront Free plan | Billed separately if the plan is not in place (see below) |
 | Any always-on resource (NAT gateway, EC2, containers, load balancer, provisioned concurrency) | Hourly, even when idle | **Fixed** | **Avoid.** Needs an explicit, reviewed decision |
 
@@ -85,7 +85,7 @@ The account has one budget: USD 20 a month, alerting by email at 85% and 100% of
 
 ## Static frontend (F-12)
 
-The public address is <https://openchat.jeffcooper.dev>. The configuration is in [`infra/dev`](../infra/README.md). The frontend was deployed on 2026-12-22 on pay-as-you-go CloudFront without WAF, and moved to the Free plan with WAF the same day. The subscription is `ACTIVE`.
+The owner's public address is <https://openchat.jeffcooper.dev>; [another deployment chooses its own](../infra/README.md#choose-your-address). The configuration is in [`infra/dev`](../infra/README.md). The frontend was deployed on 2026-12-22 on pay-as-you-go CloudFront without WAF, and moved to the Free plan with WAF the same day. The subscription is `ACTIVE`.
 
 ### CloudFront pricing decision: Free flat-rate plan with WAF
 
@@ -102,7 +102,7 @@ On 2026-12-22 the owner chose the [CloudFront Free flat-rate plan](https://docs.
 
 The configuration uses one rate-based rule: an IP address is blocked while it exceeds 500 requests in 5 minutes.
 
-**What the plan does not cover here.** The existing `jeffcooper.dev` hosted zone is not attached to the plan, so it keeps its own monthly charge. S3 use beyond the credits and any service outside the plan is billed normally. The ACM certificate has no charge.
+**What the plan does not cover here.** The custom domain's hosted zone is not attached to the plan, so it keeps its own monthly charge. S3 use beyond the credits and any service outside the plan is billed normally. The ACM certificate has no charge.
 
 **What the plan restricts.** Custom response headers policies and custom cache policies need a paid tier. The distribution therefore uses the managed `SecurityHeadersPolicy` and `CachingOptimized` policies, and a CloudFront Function sets the stricter security headers.
 

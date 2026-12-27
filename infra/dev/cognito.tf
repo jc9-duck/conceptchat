@@ -10,6 +10,15 @@
 locals {
   sign_in_allowed = true
 
+  callback_urls = var.cognito_callback_urls != null ? var.cognito_callback_urls : toset([
+    "${local.local_dev_url}/auth/callback",
+    "${local.site_url}/auth/callback",
+  ])
+  logout_urls = var.cognito_logout_urls != null ? var.cognito_logout_urls : toset([
+    "${local.local_dev_url}/",
+    "${local.site_url}/",
+  ])
+
   cognito_count  = var.enable_cognito ? 1 : 0
   sign_in_count  = var.enable_cognito && local.sign_in_allowed ? 1 : 0
   apple_count    = var.enable_cognito && var.enable_apple ? 1 : 0
@@ -172,8 +181,8 @@ resource "aws_cognito_user_pool_client" "web" {
   allowed_oauth_flows_user_pool_client = true
   allowed_oauth_flows                  = ["code"]
   allowed_oauth_scopes                 = ["openid", "email", "profile"]
-  callback_urls                        = var.cognito_callback_urls
-  logout_urls                          = var.cognito_logout_urls
+  callback_urls                        = local.callback_urls
+  logout_urls                          = local.logout_urls
 
   # No "COGNITO" entry: local sign-in is not offered.
   supported_identity_providers = concat(

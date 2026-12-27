@@ -4,7 +4,7 @@ Thanks for your interest in OpenChat. This project is a proof of concept and edu
 
 ## Current stage
 
-OpenChat is being bootstrapped. The repository has a [web chat](src/web/README.md) with a small [API](src/api/README.md) behind it, and PR checks for repository hygiene, the web application, and OpenTofu formatting and validity. OpenTofu configuration exists under [`infra/`](infra/README.md), the remote-state bucket has been bootstrapped, and the demo shell is hosted at <https://openchat.jeffcooper.dev>. No backend resources are deployed. The repository does not yet contain a backend or deployment workflows. Do not assume a command or directory exists until it is present in the repository.
+OpenChat is a proof of concept. The repository has a [web chat](src/web/README.md), its [API](src/api/README.md), [OpenTofu configuration](infra/README.md) you can [deploy to your own AWS account](infra/README.md#deploy-your-own-copy), and PR checks. There are no deployment workflows: each owner deploys by hand. The [README](README.md#current-status) says what is built and deployed. Do not assume a command or directory exists until it is present in the repository.
 
 ## Start with an issue
 
