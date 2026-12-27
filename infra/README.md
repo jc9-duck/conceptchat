@@ -609,7 +609,7 @@ Set `chat_enabled = false` and apply. To stop it at once without applying, set t
 
 ## Saved conversations (#139)
 
-[`dev/conversations.tf`](dev/conversations.tf): one KMS key per user, a versioned S3 bucket with Object Lock, a DynamoDB table, a role that only a signed-in user's ID token can unlock, and one function behind [`/conversations`](../src/api/README.md#saved-conversations). Design and limits of the protection: [ADR 0001](../docs/adr/0001-zero-data-retention.md). Applied by the owner and [tested live](#live-smoke-test) on 2026-12-27. The web app's toggle and list are in the code and not recorded as deployed.
+[`dev/conversations.tf`](dev/conversations.tf): one KMS key per user, a versioned S3 bucket with Object Lock, a DynamoDB table, a role that only a signed-in user's ID token can unlock, and one function behind [`/conversations`](../src/api/README.md#saved-conversations). Design and limits of the protection: [ADR 0001](../docs/adr/0001-zero-data-retention.md). Applied by the owner and [tested live](#live-smoke-test) on 2026-12-27. The web app's toggle and list were deployed the same day, and the owner confirmed that saving works. The full [browser check](#check-the-web-app) is not recorded.
 
 ### Map the users to keys
 
