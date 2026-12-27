@@ -44,6 +44,7 @@ export function useChatRuntime(
     isRunning: state.running,
     isDisabled: state.busy === 'opening',
     onNew: (message) => store.send(message.content.map((part) => (part.type === 'text' ? part.text : '')).join('')),
+    onReload: () => store.regenerate(),
     onCancel: async () => store.stop(),
   })
 

@@ -26,9 +26,20 @@ Both the sign-in page and the app show the [deployed version](../../infra/README
 
 ## Chat
 
-One conversation at a time, held in memory: a reload, **New chat**, or signing out discards it unless it was [saved](#saving-and-zero-data-retention). Each message is sent with as many recent exchanges as fit the API's limits. **Stop** cancels the browser's request and keeps the text that arrived; the model may [keep generating](../api/README.md#chat) on the server.
+One conversation at a time, held in memory: a reload, **New chat**, or signing out discards it unless it was [saved](#saving-and-zero-data-retention). Each message is sent with as many recent exchanges as fit the API's limits. **Stop** cancels the browser's request and keeps the text that arrived; the model may [keep generating](../api/README.md#chat) on the server. A saved copy does not record that a reply was stopped or cut off, so it reads as complete when opened again (#58).
 
-Replies are shown as plain text, so markup in them is never run. Markdown and code highlighting are not implemented (#31). Errors are shown as fixed messages ([`client.ts`](src/chat/client.ts)), never as server or model text. Without `VITE_API_URL`, sending a message says chat isn't set up.
+**Copy message** copies a message as written, markdown included; each code block has its own **Copy code**.
+
+**Regenerate** asks again for the latest reply, without repeating your message. It is a new chat request, so it counts toward the [cap](../api/README.md#chat). The new reply replaces the old one only if it completes; if it is stopped or fails, the old one stays. A saved conversation then saves the new reply. The old one is not shown again, but like every earlier save it stays in the stored [versions](../../docs/adr/0001-zero-data-retention.md) until the conversation is deleted.
+
+Replies are rendered as markdown ([`Markdown.tsx`](src/components/Markdown.tsx)), with tables and code blocks but no syntax highlighting (#31). Your own messages are plain text. A reply is untrusted:
+
+- No HTML is created from it. Raw HTML shows as text.
+- Images are never loaded, so a reply cannot make the browser call another site by itself.
+- Only absolute `http`, `https` and `mailto` links work. They open in a new tab without a referrer, and hovering shows the real address.
+- The Content Security Policy is unchanged.
+
+It uses [`react-markdown`](https://github.com/remarkjs/react-markdown), which builds React elements rather than HTML strings, and [`remark-gfm`](https://github.com/remarkjs/remark-gfm) for tables, both MIT. Errors are shown as fixed messages ([`client.ts`](src/chat/client.ts)), never as server or model text. Without `VITE_API_URL`, sending a message says chat isn't set up.
 
 The model's name is read from [`config/model.json`](../../config/README.md).
 
