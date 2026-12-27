@@ -359,3 +359,119 @@ p {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.375rem;
+}
+
+.button-small {
+  min-height: 2rem;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.8125rem;
+}
+
+.copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.copy-result {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+/* Rendered replies. Wide code and tables scroll, so the page never does. */
+.markdown {
+  overflow-wrap: anywhere;
+}
+
+.markdown > * + *,
+.markdown li > * + *,
+.markdown blockquote > * + * {
+  margin-top: 0.625rem;
+}
+
+.markdown :is(h3, h4, h5, h6) {
+  font-size: 1rem;
+}
+
+.markdown h3 {
+  font-size: 1.125rem;
+}
+
+.markdown :is(ul, ol) {
+  margin-bottom: 0;
+  padding-left: 1.5rem;
+}
+
+.markdown a {
+  color: var(--accent);
+}
+
+.markdown blockquote {
+  margin-inline: 0;
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--border);
+  color: var(--muted);
+}
+
+.markdown code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.875em;
+  background: var(--surface);
+}
+
+.code-block {
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+.code-block .copy {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0.25rem 0.25rem 0;
+}
+
+.code-block .button {
+  background: var(--bg);
+}
+
+.code-block pre {
+  margin: 0;
+  overflow-x: auto;
+  padding: 0.5rem 0.75rem;
+  overflow-wrap: normal;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.markdown table {
+  border-collapse: collapse;
+  overflow-wrap: normal;
+}
+
+.markdown :is(th, td) {
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--border);
+}
+
+.image-omitted {
+  color: var(--muted);
+}
+
+/* Footnote heading that remark-gfm marks for screen readers only. */
+.markdown .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

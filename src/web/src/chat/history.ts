@@ -16,6 +16,8 @@ export interface ChatMessage {
   pending?: boolean
   /** A fixed message about how the reply ended. Never server or model text. */
   notice?: string
+  /** While regenerating: the reply this one will replace if it completes. */
+  replaces?: ChatMessage
 }
 
 export interface Turn {

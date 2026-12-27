@@ -3,7 +3,7 @@
 // Retention is Off, which only the user can choose (docs/adr/0001).
 import type { Code, ConversationsApi, Result, SavedMessage } from '../conversations/api'
 import { NOTICES, streamReply } from './client'
-import { recentTurns, type ChatMessage } from './history'
+import { recentTurns, type ChatMessage, type Turn } from './history'
 
 export interface Snapshot {
   id: string
@@ -34,9 +34,15 @@ const NOTHING_WRITTEN: readonly Code[] = [
 const CONFIRM_DELETE =
   'Turn Zero Data Retention on and delete the saved copy of this conversation? This cannot be undone.'
 
-/** What a save would send. A reply still arriving, or with no text, is left out. */
+const KEPT = 'Your previous reply is kept.'
+
+/**
+ * What a save would send. A reply still arriving, or with no text, is left out.
+ * While one is being regenerated, the reply it would replace stands in for it.
+ */
 export const toSave = (messages: ChatMessage[]): SavedMessage[] =>
   messages
+    .map((message) => (message.pending && message.replaces) || message)
     .filter((message) => !message.pending && message.text.trim() !== '')
     .map(({ role, text }) => ({ role, content: text }))
 
@@ -47,6 +53,9 @@ export const hasUnsaved = ({ retention, running, saved, messages }: Snapshot) =>
   const current = toSave(messages)
   return running || (current.length > 0 && JSON.stringify(current) !== saved)
 }
+
+const sameMessages = (a: SavedMessage[], b: SavedMessage[]) =>
+  a.length === b.length && a.every((message, i) => message.role === b[i].role && message.content === b[i].content)
 
 const fresh = (): Snapshot => ({
   id: crypto.randomUUID(),
@@ -72,6 +81,8 @@ export function createChatStore(options: {
   let version = 0
   /** A copy may exist on the server, confirmed or not. */
   let mayExist = false
+  /** Saves since the last confirmed one. Any of them may have been written. */
+  let unconfirmed: SavedMessage[][] = []
   /** Changes when another conversation replaces this one. */
   let epoch = 0
   let request: AbortController | null = null
@@ -91,6 +102,7 @@ export function createChatStore(options: {
   const forgetCopy = (notice: Snapshot['notice']) => {
     version = 0
     mayExist = false
+    unconfirmed = []
     set({ id: crypto.randomUUID(), retention: 'on', saved: null, problem: null, notice })
   }
 
@@ -104,22 +116,23 @@ export function createChatStore(options: {
   const reset = () => {
     version = 0
     mayExist = false
+    unconfirmed = []
     replace(fresh())
   }
 
   /**
-   * After a conflict: if the saved copy holds nothing that is not here, such as
-   * when the reply to an earlier save was lost, build on it.
+   * After a conflict: build on the saved copy if it holds nothing that is not
+   * here, or if it is a save from here whose reply was lost. The latter may
+   * hold a reply that has since been regenerated.
    */
   const reconcile = async (messages: SavedMessage[]): Promise<Result<{ version: number }>> => {
     const found = await api.read(state.id)
     if (!found.ok) return found
     const theirs = found.value.messages
-    const contained =
-      theirs.length <= messages.length &&
-      theirs.every((message, i) => message.role === messages[i].role && message.content === messages[i].content)
-    if (!contained) return { ok: false, code: 'version_conflict' }
-    if (theirs.length === messages.length) return { ok: true, value: { version: found.value.version } }
+    if (sameMessages(theirs, messages)) return { ok: true, value: { version: found.value.version } }
+    const ours =
+      sameMessages(theirs, messages.slice(0, theirs.length)) || unconfirmed.some((sent) => sameMessages(theirs, sent))
+    if (!ours) return { ok: false, code: 'version_conflict' }
     return api.save(state.id, found.value.version, messages)
   }
 
@@ -140,8 +153,10 @@ export function createChatStore(options: {
     if (of !== epoch) return
     if (result.ok) {
       version = result.value.version
+      unconfirmed = []
       return set({ saved: signature })
     }
+    unconfirmed.push(messages)
 
     if (NOTHING_WRITTEN.includes(result.code)) mayExist = existed
     // Deleted on another device: it must not come back by itself.
@@ -182,6 +197,36 @@ export function createChatStore(options: {
         : 'This conversation has messages that are not saved yet. Leave and lose them?',
     )
 
+  /**
+   * Asks the model for the reply with this ID, then saves. A regenerated reply
+   * replaces the previous one only if it completes; otherwise that one stays.
+   */
+  const receive = async (replyId: string, turns: Turn[]) => {
+    const of = epoch
+    const controller = new AbortController()
+    request = controller
+    const notice = apiUrl
+      ? await streamReply({
+          apiUrl,
+          token: getAccessToken(),
+          turns,
+          signal: controller.signal,
+          onText: (piece) => update(replyId, (reply) => ({ ...reply, text: reply.text + piece })),
+        })
+      : 'not_configured'
+    if (of !== epoch) return
+    update(replyId, ({ replaces, ...reply }) => {
+      const words = notice ? NOTICES[notice] : undefined
+      const complete = notice === null || notice === 'max_tokens'
+      if (!complete && replaces && replaces.text.trim() !== '') return { ...replaces, notice: `${words} ${KEPT}` }
+      return { ...reply, pending: false, notice: words }
+    })
+    // A newer request may have started while this one was ending.
+    if (request !== controller) return
+    set({ running: false })
+    save()
+  }
+
   const busy = () => state.busy !== null
 
   return {
@@ -194,12 +239,9 @@ export function createChatStore(options: {
     },
 
     async send(text: string) {
-      const of = epoch
       const number = ++nextMessage
       const replyId = `message-${number}-reply`
       const turns = recentTurns(state.messages, text)
-      const controller = new AbortController()
-      request = controller
       set({
         running: true,
         messages: [
@@ -208,22 +250,22 @@ export function createChatStore(options: {
           { id: replyId, role: 'assistant', text: '', pending: true },
         ],
       })
+      await receive(replyId, turns)
+    },
 
-      const notice = apiUrl
-        ? await streamReply({
-            apiUrl,
-            token: getAccessToken(),
-            turns,
-            signal: controller.signal,
-            onText: (piece) => update(replyId, (reply) => ({ ...reply, text: reply.text + piece })),
-          })
-        : 'not_configured'
-      if (of !== epoch) return
-      update(replyId, (reply) => ({ ...reply, pending: false, notice: notice ? NOTICES[notice] : undefined }))
-      // A newer request may have started while this one was ending.
-      if (request !== controller) return
-      set({ running: false })
-      save()
+    /**
+     * Asks again for the latest reply, without repeating the user's message. It
+     * is a new chat request, so it counts toward the cap.
+     */
+    async regenerate() {
+      const [asked, reply] = state.messages.slice(-2)
+      if (state.running || state.busy === 'opening') return
+      if (asked?.role !== 'user' || reply?.role !== 'assistant') return
+      const turns = recentTurns(state.messages.slice(0, -2), asked.text)
+      set({ running: true })
+      // The same ID, so the reply is replaced where it is.
+      update(reply.id, () => ({ id: reply.id, role: 'assistant', text: '', pending: true, replaces: reply }))
+      await receive(reply.id, turns)
     },
 
     stop: () => request?.abort(),
@@ -263,6 +305,7 @@ export function createChatStore(options: {
       }
       version = result.value.version
       mayExist = true
+      unconfirmed = []
       const messages: ChatMessage[] = result.value.messages.map(({ role, content }) => ({
         id: `message-${++nextMessage}-saved`,
         role,
