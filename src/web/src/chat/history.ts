@@ -7,6 +7,8 @@ export const MAX_USER_CHARS = 4_000
 const MAX_ASSISTANT_CHARS = 8_000
 const MAX_MESSAGES = 20
 const MAX_BODY_BYTES = 32 * 1024
+/** Left for the model and effort names sent beside the messages. */
+const CHOICE_BYTES = 200
 
 export interface ChatMessage {
   id: string
@@ -43,7 +45,7 @@ export function recentTurns(messages: ChatMessage[], text: string): Turn[] {
   turns.push({ role: 'user', content: text })
 
   const tooBig = () =>
-    turns.length > MAX_MESSAGES || new TextEncoder().encode(JSON.stringify({ messages: turns })).length > MAX_BODY_BYTES
+    turns.length > MAX_MESSAGES || new TextEncoder().encode(JSON.stringify({ messages: turns })).length > MAX_BODY_BYTES - CHOICE_BYTES
   while (turns.length > 1 && tooBig()) turns.splice(0, 2)
   return turns
 }

@@ -1,0 +1,62 @@
+{
+  "defaultModel": "nvidia.nemotron-super-3-120b",
+  "models": [
+    {
+      "id": "nvidia.nemotron-super-3-120b",
+      "name": "NVIDIA Nemotron 3 Super 120B",
+      "provider": "NVIDIA",
+      "license": "NVIDIA Nemotron Open Model License (2025-12-15)",
+      "licenseUrl": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-nemotron-open-model-license/",
+      "price": { "inputUsdPerMillion": 0.15, "outputUsdPerMillion": 0.65, "checked": "2026-12-27" },
+      "contextTokens": 256000,
+      "defaultEffort": "none",
+      "efforts": [
+        { "level": "none", "request": { "reasoning_effort": "none" } },
+        { "level": "low", "request": { "reasoning_effort": "low" } },
+        { "level": "medium", "request": { "reasoning_effort": "medium" } },
+        { "level": "high", "request": { "reasoning_effort": "high" } }
+      ]
+    },
+    {
+      "id": "openai.gpt-oss-120b-1:0",
+      "name": "OpenAI gpt-oss-120b",
+      "provider": "OpenAI",
+      "license": "Apache 2.0, with the gpt-oss usage policy",
+      "licenseUrl": "https://huggingface.co/openai/gpt-oss-120b/blob/main/LICENSE",
+      "price": { "inputUsdPerMillion": 0.15, "outputUsdPerMillion": 0.6, "checked": "2026-12-27" },
+      "contextTokens": 128000,
+      "defaultEffort": "low",
+      "efforts": [
+        { "level": "low", "request": { "reasoning_effort": "low" } },
+        { "level": "medium", "request": { "reasoning_effort": "medium" } },
+        { "level": "high", "request": { "reasoning_effort": "high" } }
+      ]
+    },
+    {
+      "id": "openai.gpt-oss-20b-1:0",
+      "name": "OpenAI gpt-oss-20b",
+      "provider": "OpenAI",
+      "license": "Apache 2.0, with the gpt-oss usage policy",
+      "licenseUrl": "https://huggingface.co/openai/gpt-oss-20b/blob/main/LICENSE",
+      "price": { "inputUsdPerMillion": 0.07, "outputUsdPerMillion": 0.3, "checked": "2026-12-27" },
+      "contextTokens": 128000,
+      "defaultEffort": "low",
+      "efforts": [
+        { "level": "low", "request": { "reasoning_effort": "low" } },
+        { "level": "medium", "request": { "reasoning_effort": "medium" } },
+        { "level": "high", "request": { "reasoning_effort": "high" } }
+      ]
+    },
+    {
+      "id": "qwen.qwen3-next-80b-a3b",
+      "name": "Qwen3 Next 80B A3B",
+      "provider": "Qwen",
+      "license": "Apache 2.0",
+      "licenseUrl": "https://huggingface.co/Qwen/Qwen3-Next-80B-A3B-Instruct/blob/main/LICENSE",
+      "price": { "inputUsdPerMillion": 0.15, "outputUsdPerMillion": 1.2, "checked": "2026-12-27" },
+      "contextTokens": 256000,
+      "defaultEffort": null,
+      "efforts": []
+    }
+  ]
+}

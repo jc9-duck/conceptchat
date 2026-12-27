@@ -618,10 +618,10 @@ locals {
       periods     = 1
     }
     chat-volume = {
-      description = "30 or more model calls in an hour"
-      namespace   = "AWS/Bedrock"
+      description = "30 or more chat requests in an hour"
+      namespace   = "AWS/Lambda"
       metric      = "Invocations"
-      dimensions  = { ModelId = local.model.id }
+      dimensions  = { FunctionName = "openchat-dev-api-chat" }
       statistic   = "Sum"
       percentile  = null
       threshold   = 30

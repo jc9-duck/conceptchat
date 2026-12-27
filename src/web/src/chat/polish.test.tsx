@@ -260,3 +260,51 @@ test('a reply too deeply nested to render is shown as text', () => {
 
   expect(container).toHaveTextContent('deep')
 })
+
+const unavailable = () => json(502, { code: 'model_unavailable' })
+const pick = (user: ReturnType<typeof userEvent.setup>, id: string) =>
+  user.selectOptions(screen.getByRole('combobox', { name: 'Model' }), id)
+const sentModel = (n: number) => JSON.parse(calls('/chat')[n][1].body as string).model
+
+test('keeps the message when the model is unavailable, and retries with another', async () => {
+  const user = await start(unavailable, answer('Hi'))
+
+  expect(within(log()).getByRole('alert')).toHaveTextContent('This model is unavailable. Pick another.')
+  expect(within(log()).getByText('Hello')).toBeInTheDocument()
+
+  await pick(user, 'openai.gpt-oss-20b-1:0')
+  await user.click(button('Regenerate'))
+  await idle()
+  expect(sentModel(1)).toBe('openai.gpt-oss-20b-1:0')
+  expect(sentTurns(1)).toEqual([{ role: 'user', content: 'Hello' }])
+  expect(within(log()).getByText('Hi')).toBeInTheDocument()
+  expect(within(log()).queryByRole('alert')).not.toBeInTheDocument()
+})
+
+test.each([
+  ['unavailable', unavailable, 'This model is unavailable. Pick another.'],
+  ['throttled', () => json(429, { code: 'throttled' }), 'Too many messages at once.'],
+  ['too slow', () => json(504, { code: 'timeout' }), 'The reply took too long'],
+  ['out of room', () => stream({ type: 'done', stopReason: 'max_tokens' }), 'used up its reply limit'],
+])('keeps the earlier reply when a regeneration is %s', async (_, failure, words) => {
+  const user = await start(answer('First reply'), failure, answer('Second reply'))
+  await user.click(toggle())
+  await saveStatus('Saved.')
+
+  await user.click(button('Regenerate'))
+  await idle()
+  expect(within(log()).getByRole('alert')).toHaveTextContent(words)
+  expect(within(log()).getByRole('alert')).toHaveTextContent('Your previous reply is kept.')
+  expect(within(log()).getByText('First reply')).toBeInTheDocument()
+  expect(stored!.messages.at(-1)).toEqual({ role: 'assistant', content: 'First reply' })
+
+  await pick(user, 'qwen.qwen3-next-80b-a3b')
+  await user.click(button('Regenerate'))
+  await saveStatus('Saved.')
+  expect(sentModel(2)).toBe('qwen.qwen3-next-80b-a3b')
+  // The saved format is unchanged: no model or effort in it.
+  expect(stored!.messages).toEqual([
+    { role: 'user', content: 'Hello' },
+    { role: 'assistant', content: 'Second reply' },
+  ])
+})

@@ -8,7 +8,7 @@ What OpenChat is expected to be charged for. **In the owner's deployment, the Op
 | --- | --- | --- | --- |
 | [KMS customer-managed keys](https://aws.amazon.com/kms/pricing/) | Each key per month (USD 1 as of December 2026; first and second rotations each add USD 1) | **Fixed** | Two keys, one per user (#139). Keys scheduled for deletion are not charged |
 | [KMS requests](https://aws.amazon.com/kms/pricing/) | Encrypt, decrypt, and data-key API calls | Usage | Bounded by two users |
-| [Bedrock tokens](https://aws.amazon.com/bedrock/pricing/) | Input and output tokens, by model | Usage | On-demand only, one model, bounded context and output length, [a cap on chats](#chat-f-29-f-30) |
+| [Bedrock tokens](https://aws.amazon.com/bedrock/pricing/) | Input and output tokens, by model | Usage | On-demand only, a reviewed list of models, bounded context and output length, [a cap on chats](#chat-f-29-f-30) |
 | [CloudFront](https://aws.amazon.com/cloudfront/pricing/) | Free flat-rate plan: no monthly charge and no overage charges | **Fixed** (USD 0) | 1 million requests and 100 GB a month; cache hashed static assets, compression |
 | CloudFront Functions | Included in the Free plan | Usage (covered) | Two small functions |
 | [Cognito user pool](https://aws.amazon.com/cognito/pricing/) | Monthly active users (Essentials plan) | Usage | Two users, far inside the free tier; no SMS, email, or Plus features |
@@ -45,27 +45,35 @@ Nothing added is billed while idle: two REST APIs, two functions, and log groups
 
 Nothing added is billed while idle. New: one function, one on-demand DynamoDB table holding two counters, one log metric filter and its custom metric, and five more alarms (nine alarm metrics in all, inside the free 10). No KMS key, cache, or provisioned capacity.
 
-**Model price** ([Bedrock pricing](https://aws.amazon.com/bedrock/pricing/), `us-east-1`, Standard tier, read 2026-12-25): NVIDIA Nemotron 3 Super 120B is USD 0.15 per million input tokens and USD 0.65 per million output tokens.
+**Model prices** (`us-east-1`, Standard tier, USD per million tokens, read 2026-12-27; also in [`config/models.json`](../config/models.json)):
 
-| Per chat | Input and output tokens | Estimate |
-| --- | --- | --- |
-| Typical | 1,500 and 400 | USD 0.0005 |
-| Largest the limits allow | 32,000 and 1,024 | USD 0.0057 |
+| Model | Input | Output | Largest chat the limits allow | 2,000 of them |
+| --- | --- | --- | --- | --- |
+| NVIDIA Nemotron 3 Super 120B (default) | 0.15 | 0.65 | USD 0.0057 | USD 11.40 |
+| OpenAI gpt-oss-120b | 0.15 | 0.60 | USD 0.0056 | USD 11.20 |
+| OpenAI gpt-oss-20b | 0.07 | 0.30 | USD 0.0027 | USD 5.40 |
+| Qwen3 Next 80B A3B | 0.15 | 1.20 | **USD 0.0062** | **USD 12.40** |
 
-The largest case assumes at least one byte per token for the 32 KB body limit, and includes about USD 0.0002 of Lambda time for a 60-second run. API Gateway and DynamoDB add a few millionths of a dollar each. Lambda and DynamoDB rates were not re-read for this estimate. Nothing has been measured.
+Sources: [AWS's price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json) for the first three. It has no `bedrock-runtime` Standard row for Qwen3 Next, so that price is from the [pricing page](https://aws.amazon.com/bedrock/pricing/); the price list's row for the same model on the other endpoint says USD 0.14 input.
+
+"Largest" is 32,000 input tokens (at least one byte per token for the 32 KB body limit) and 1,024 output tokens, with about USD 0.0002 of Lambda time for a 60-second run. A typical chat of 1,500 and 400 tokens on the default model is about USD 0.0005. API Gateway and DynamoDB add a few millionths of a dollar each. Lambda and DynamoDB rates were not re-read for this estimate. Nothing has been measured.
+
+**Effort** does not raise the largest case: reasoning is assumed to count as output and to stay inside the same output limit. It does make a typical chat cost more, and a long think can use the whole limit and leave no answer. AWS's pages do not confirm either assumption for these models.
 
 **The cap.** 100 chats a day and 2,000 a month, for all users and both APIs together, counted in UTC. Stopped and failed chats count.
 
 | Held at the cap | Model and function cost, at most about |
 | --- | --- |
-| One day | USD 0.57 |
-| One month | **USD 11.40**, inside the USD 20 budget, which the whole account shares |
+| One day | USD 0.62 |
+| One month | **USD 12.40**, inside the USD 20 budget, which the whole account shares |
 
-Raising `chat_max_output_tokens` to 4,096 raises the largest chat to about USD 0.0077, or USD 15.40 a month. To change a limit, see the [runbook](../infra/README.md#chat-f-29-f-30).
+The cap counts chats, not money, so the figures above assume every chat uses the dearest model.
 
-**Without the cap**, the throttles alone would allow about 390,000 chats a month, roughly USD 2,200 if every one were the largest. Throttling is not a cap; the count is.
+Raising `chat_max_output_tokens` to 4,096 raises the largest chat to about USD 0.0099 (Qwen3 Next), or USD 19.90 a month, which leaves almost none of the budget. To change a limit, see the [runbook](../infra/README.md#chat-f-29-f-30).
 
-**What the cap does not cover:** API requests that never reach the model (see [Abuse](#base-api-f-16-f-17)), and any other use of Bedrock in the account. The `chat-volume` alarm fires at 30 model calls in an hour.
+**Without the cap**, the throttles alone would allow about 390,000 chats a month, roughly USD 2,400 if every one were the largest. Throttling is not a cap; the count is.
+
+**What the cap does not cover:** API requests that never reach the model (see [Abuse](#base-api-f-16-f-17)), and any other use of Bedrock in the account. The `chat-volume` alarm fires at 30 chat requests in an hour. Running the [probe](../config/README.md#probe) is outside the cap: 11 small calls, under USD 0.01 in all.
 
 ## Saved conversations (#139)
 

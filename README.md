@@ -2,7 +2,7 @@
 
 OpenChat is a public, open-source reference implementation for running a ChatGPT/Claude-style chat experience without depending on closed consumer AI products.
 
-**Status: proof of concept.** Working today: Google sign-in limited to one or two approved accounts, streamed chat with one model (NVIDIA Nemotron 3 Super 120B on Amazon Bedrock), a daily and monthly chat cap, and opt-in saving of conversations behind a Zero Data Retention toggle. The owner's copy is deployed; see [current status](#current-status). GitHub Actions checks pull requests but deploys nothing.
+**Status: proof of concept.** Working today: Google sign-in limited to one or two approved accounts, streamed chat with a choice of [four reviewed open-weight models](config/README.md) on Amazon Bedrock (NVIDIA Nemotron 3 Super 120B by default), a daily and monthly chat cap, and opt-in saving of conversations behind a Zero Data Retention toggle. The owner's copy is deployed; see [current status](#current-status). GitHub Actions checks pull requests but deploys nothing.
 
 **Deploy your own:** use a domain you own, or none and the CloudFront address. Follow [Deploy your own copy](infra/README.md#deploy-your-own-copy).
 
@@ -39,7 +39,7 @@ The first release is intentionally bounded: responsive text chat for two approve
 | --- | --- |
 | [Site](infra/README.md#static-frontend-f-12) on CloudFront (Free plan) with WAF, custom domain or CloudFront address | Deployed with a custom domain. The CloudFront address mode has not been deployed |
 | [Sign-in](infra/README.md#sign-in-f-13-f-14-cognito-with-google-two-approved-users) with Google through Cognito, with an allowlist | Deployed. Sign in with Apple is defined but off |
-| [API](src/api/README.md) and [streamed chat](infra/README.md#chat-f-29-f-30) with one [reviewed model](config/README.md) and a spending cap | Deployed |
+| [API](src/api/README.md) and [streamed chat](infra/README.md#chat-f-29-f-30) with a [reviewed model catalog](config/README.md) and a spending cap | Deployed; the model picker (#148) not yet |
 | [Saved conversations](infra/README.md#saved-conversations-139), one KMS key per user ([ADR 0001](docs/adr/0001-zero-data-retention.md)) | Deployed on 2026-12-27. The backend was [tested live](infra/README.md#live-smoke-test); the owner confirmed saving works in the [web UI](src/web/README.md#saving-and-zero-data-retention). A second device and a second user have not been tested |
 | [Deployed version](infra/README.md#deployed-version-151) shown in the app and at `/version.json` (#151) | Built, not yet deployed |
 | Markdown rendering, copy, and last-reply regeneration | In the code, not yet in the deployed site |

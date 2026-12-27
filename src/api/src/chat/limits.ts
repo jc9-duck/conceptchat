@@ -13,17 +13,24 @@ export interface Turn {
   content: string
 }
 
+export interface ChatRequest {
+  turns: Turn[]
+  model?: string
+  effort?: string
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const hasOnly = (value: Record<string, unknown>, keys: string[]) => Object.keys(value).every((key) => keys.includes(key))
 
 /**
- * The turns in a request body, or null if anything about it is unexpected. The
- * body carries only turns: a model, system prompt, or token limit is refused.
- * Turns start and end with the user and alternate.
+ * The turns and the chosen model in a request body, or null if anything about it
+ * is unexpected. A system prompt or token limit is refused. The model and effort
+ * are only names here; catalog.ts decides whether they are allowed. Turns start
+ * and end with the user and alternate.
  */
-export function readTurns(body: string | null, isBase64Encoded = false): Turn[] | null {
+export function readRequest(body: string | null, isBase64Encoded = false): ChatRequest | null {
   if (!body) return null
   const text = isBase64Encoded ? Buffer.from(body, 'base64').toString('utf8') : body
   if (Buffer.byteLength(text, 'utf8') > MAX_BODY_BYTES) return null
@@ -34,9 +41,11 @@ export function readTurns(body: string | null, isBase64Encoded = false): Turn[] 
   } catch {
     return null
   }
-  if (!isRecord(parsed) || !hasOnly(parsed, ['messages'])) return null
+  if (!isRecord(parsed) || !hasOnly(parsed, ['messages', 'model', 'effort'])) return null
 
-  const { messages } = parsed
+  const { messages, model, effort } = parsed
+  if (model !== undefined && typeof model !== 'string') return null
+  if (effort !== undefined && typeof effort !== 'string') return null
   if (!Array.isArray(messages) || messages.length > MAX_MESSAGES || messages.length % 2 !== 1) return null
 
   const turns: Turn[] = []
@@ -49,5 +58,5 @@ export function readTurns(body: string | null, isBase64Encoded = false): Turn[] 
     if (content.trim() === '' || content.length > max) return null
     turns.push({ role, content })
   }
-  return turns
+  return { turns, model, effort }
 }
