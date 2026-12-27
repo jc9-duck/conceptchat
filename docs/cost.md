@@ -85,7 +85,7 @@ The account has one budget: USD 20 a month, alerting by email at 85% and 100% of
 
 ## Static frontend (F-12)
 
-The owner's public address is <https://openchat.jeffcooper.dev>; [another deployment chooses its own](../infra/README.md#choose-your-address). The configuration is in [`infra/dev`](../infra/README.md). The frontend was deployed on 2026-12-22 on pay-as-you-go CloudFront without WAF, and moved to the Free plan with WAF the same day. The subscription is `ACTIVE`.
+Each deployment [chooses its own address](../infra/README.md#choose-your-address). The configuration is in [`infra/dev`](../infra/README.md). The frontend was deployed on 2026-12-22 on pay-as-you-go CloudFront without WAF, and moved to the Free plan with WAF the same day. The subscription is `ACTIVE`.
 
 ### CloudFront pricing decision: Free flat-rate plan with WAF
 

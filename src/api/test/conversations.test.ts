@@ -63,7 +63,7 @@ async function call(method: string, options: Options = {}) {
     pathParameters: options.id === null ? null : { id: options.id ?? ID },
     body: options.body === undefined ? null : typeof options.body === 'string' ? options.body : JSON.stringify(options.body),
     isBase64Encoded: false,
-    stageVariables: { allowedOrigin: 'https://openchat.jeffcooper.dev' },
+    stageVariables: { allowedOrigin: 'https://chat.example.com' },
     requestContext: { authorizer: { claims: options.claims ?? { sub, client_id: 'web-client', token_use: 'access' } } },
   } as unknown as APIGatewayProxyEvent
 
