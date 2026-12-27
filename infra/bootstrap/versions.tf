@@ -17,7 +17,7 @@ provider "aws" {
     tags = {
       Project     = "openchat"
       Environment = "shared"
-      Owner       = "jc9-duck"
+      Owner       = var.owner_tag
       CostCenter  = "openchat"
       ManagedBy   = "opentofu"
     }

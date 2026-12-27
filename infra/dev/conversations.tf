@@ -591,7 +591,7 @@ resource "aws_api_gateway_integration_response" "conversations_options" {
   response_parameters = {
     "method.response.header.Access-Control-Allow-Headers" = "'Authorization,Content-Type,X-Id-Token'"
     "method.response.header.Access-Control-Allow-Methods" = "'${join(",", local.conversation_paths[each.value.path])},OPTIONS'"
-    "method.response.header.Access-Control-Allow-Origin"  = "'${local.apis[each.value.api].origin}'"
+    "method.response.header.Access-Control-Allow-Origin"  = "'${local.api_origins[each.value.api]}'"
   }
 
   depends_on = [aws_api_gateway_integration.conversations_options]

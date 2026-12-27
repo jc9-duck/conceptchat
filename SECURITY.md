@@ -27,28 +27,20 @@ best-effort rather than guaranteed. The maintainer will acknowledge the report
 when practical, investigate, and coordinate disclosure if a fix is appropriate.
 Public credit can be given with the reporter's permission.
 
-## Security posture during bootstrap
+## Security posture
 
-The application is not yet implemented. OpenTofu configuration exists under `infra/`, the remote-state bucket has been bootstrapped, and the static demo frontend is
-deployed (private S3 origin behind CloudFront with TLS and security headers; see
-the [runbook](infra/README.md#static-frontend-f-12)). No backend, sign-in, or
-data storage is deployed. An AWS WAF rule rate-limits the site per IP address; it
-has not been load tested. Beyond static
-hosting, the repository's security baseline is documentation, ignore rules,
-review practices, and PR checks. Other planned controls are not yet operating
-controls.
+In the code, and deployed in the owner's copy unless noted:
 
-As implementation proceeds, the project intends to use:
+- A private S3 origin behind CloudFront with security headers, and an AWS WAF rate limit per IP address (not load tested).
+- Google sign-in through Cognito with a deny-by-default allowlist. No application passwords.
+- An API that takes identity only from a validated access token, throttling, and a cap on chats.
+- Saved conversations locked to each user's own KMS key ([ADR 0001](docs/adr/0001-zero-data-retention.md)). Two real users have not been tested.
+- Logs without prompts, replies, or tokens.
+- No secrets, account identifiers, or OpenTofu state in source control.
 
-- GitHub OIDC to AWS rather than long-lived AWS access keys.
-- No secrets, credentials, account-specific identifiers, or Terraform/OpenTofu
-  state in source control.
-- Cognito-derived identity and server-side authorization rather than browser-supplied user identifiers.
-- No direct browser access to DynamoDB, S3, KMS, or Bedrock.
-- Least-privilege IAM, private storage, per-user KMS encryption for message bodies,
-  redacted logging, and tenant-isolation tests.
-- Dependency, secret, and infrastructure scanning in CI once the corresponding
-  workflows are introduced.
+With the CloudFront address instead of a custom domain, the site accepts TLS 1.0 and later ([why](infra/README.md#choose-your-address)).
+
+Not in place: deployment from GitHub Actions with OIDC, and dependency, secret, or infrastructure scanning in CI.
 
 ## Scope note
 

@@ -1,6 +1,6 @@
 # Cost inventory
 
-What OpenChat is expected to be charged for. **The OpenTofu state bucket, static frontend, Cognito sign-in, the base API, and chat (F-29, F-30) are deployed.** No costs have been measured per service: every figure here is an expectation. It lists cost drivers from the approved plan; check the linked AWS pricing pages for current rates and free-tier terms. Update it in the same PR as any change that adds a cost driver.
+What OpenChat is expected to be charged for. **In the owner's deployment, the OpenTofu state bucket, static frontend, Cognito sign-in, the base API, chat (F-29, F-30), and saved conversations (#139) have been applied.** No costs have been measured per service: every figure here is an expectation. It lists cost drivers from the approved plan; check the linked AWS pricing pages for current rates and free-tier terms. Update it in the same PR as any change that adds a cost driver.
 
 ## Inventory
 
@@ -12,14 +12,14 @@ What OpenChat is expected to be charged for. **The OpenTofu state bucket, static
 | [CloudFront](https://aws.amazon.com/cloudfront/pricing/) | Free flat-rate plan: no monthly charge and no overage charges | **Fixed** (USD 0) | 1 million requests and 100 GB a month; cache hashed static assets, compression |
 | CloudFront Functions | Included in the Free plan | Usage (covered) | Two small functions |
 | [Cognito user pool](https://aws.amazon.com/cognito/pricing/) | Monthly active users (Essentials plan) | Usage | Two users, far inside the free tier; no SMS, email, or Plus features |
-| [Lambda](https://aws.amazon.com/lambda/pricing/) | Requests and duration. The pre-sign-up function (F-14) and two API functions (F-16) | Usage | 128 MB, arm64, 5-second timeout; no provisioned concurrency |
+| [Lambda](https://aws.amazon.com/lambda/pricing/) | Requests and duration. The pre-sign-up function and four API functions (health, identity, chat, conversations) | Usage | arm64; 128 to 512 MB; 5 to 60 second timeouts; no provisioned concurrency |
 | [API Gateway REST](https://aws.amazon.com/api-gateway/pricing/) (F-16) | Requests and data transfer out. No free tier after an account's first 12 months | Usage | Stage throttling; no cache cluster |
-| [CloudWatch alarms](https://aws.amazon.com/cloudwatch/pricing/) (F-16) | Alarm metrics beyond 10 | Covered by the free allowance | Four standard alarm metrics; no detailed API metrics |
+| [CloudWatch alarms](https://aws.amazon.com/cloudwatch/pricing/) (F-16) | Alarm metrics beyond 10 | Covered by the free allowance | Ten standard alarm metrics, the whole free allowance; no detailed API metrics |
 | [SNS](https://aws.amazon.com/sns/pricing/) (F-16) | Requests and email deliveries | Usage | Alarm email only |
-| [S3](https://aws.amazon.com/s3/pricing/) | Storage and requests (site assets, message bodies, OpenTofu state) | Usage | Lifecycle rules for old object versions |
-| [DynamoDB on-demand](https://aws.amazon.com/dynamodb/pricing/) | Read and write requests, storage | Usage | On-demand capacity, no provisioned throughput. Today: the chat count, and saved-conversation entries once #139 is applied |
+| [S3](https://aws.amazon.com/s3/pricing/) | Storage and requests (site assets, saved conversations, OpenTofu state) | Usage | No lifecycle rules: deleting a conversation removes its versions; old state versions are kept |
+| [DynamoDB on-demand](https://aws.amazon.com/dynamodb/pricing/) | Read and write requests, storage | Usage | On-demand capacity, no provisioned throughput. Today: the chat count and saved-conversation entries |
 | [CloudWatch Logs](https://aws.amazon.com/cloudwatch/pricing/) | Log ingestion and retention | Usage | Explicit retention period on every log group; no prompt or completion logging |
-| [Route 53](https://aws.amazon.com/route53/pricing/) | DNS queries. Alias queries to CloudFront are not charged. The existing `jeffcooper.dev` hosted zone already has its own monthly charge | Usage | Reuse the zone; alias records; no new zone or domain |
+| [Route 53](https://aws.amazon.com/route53/pricing/) | DNS queries. Alias queries to CloudFront are not charged. A hosted zone has its own monthly charge. Custom domain only | Usage | Reuse your existing zone; alias records; or [use the CloudFront address](../infra/README.md#choose-your-address) and no Route 53 |
 | [AWS WAF](https://aws.amazon.com/waf/pricing/) | One web ACL and one rate-based rule | Covered by the CloudFront Free plan | Billed separately if the plan is not in place (see below) |
 | Any always-on resource (NAT gateway, EC2, containers, load balancer, provisioned concurrency) | Hourly, even when idle | **Fixed** | **Avoid.** Needs an explicit, reviewed decision |
 
@@ -37,9 +37,9 @@ Read from AWS pricing on 2026-12-22; check again before applying. The Essentials
 
 Nothing added is billed while idle: two REST APIs, two functions, and log groups are billed only by use. There is no API cache, custom domain, WAF web ACL, or provisioned concurrency.
 
-**Alarms.** CloudWatch's always-free allowance is [10 standard alarm metrics](https://aws.amazon.com/cloudwatch/pricing/) a month. This uses 4, leaving 6. The owner found no existing alarms in 18 Regions; `me-south-1` timed out and was not checked.
+**Alarms.** CloudWatch's always-free allowance is [10 standard alarm metrics](https://aws.amazon.com/cloudwatch/pricing/) a month. The base API used 4; [chat](#chat-f-29-f-30) and [saved conversations](#saved-conversations-139) brought it to 10, leaving none. The owner found no existing alarms in 18 Regions; `me-south-1` timed out and was not checked.
 
-**Abuse.** `/health` and the preflight requests need no sign-in. Throttling applies to each method separately. Each API has six, five at 2 requests a second on the live API and 1 on the local one, and `POST /chat` far lower: about 15 a second in total. Traffic held at every limit for a month would be about 39 million requests, at about USD 3.50 per million (the first REST tier in `us-east-1`, from the pricing page on 2026-12-25) about **USD 140**, plus data transfer, Lambda, and log ingestion. This assumes every request is billed, so it is an upper estimate. Normal use by two people is a few cents at most. Throttling is not a spending cap.
+**Abuse.** `/health` and the preflight requests need no sign-in. Throttling applies to each method separately. Besides `POST /chat`, which is far lower, each API has 11 methods, at 2 requests a second on the live API and 1 on the local one: about 33 a second in total. Traffic held at every limit for a month would be about 86 million requests, at about USD 3.50 per million (the first REST tier in `us-east-1`, from the pricing page on 2026-12-25) about **USD 300**, plus data transfer, Lambda, and log ingestion. This assumes every request is billed, so it is an upper estimate. Normal use by two people is a few cents at most. Throttling is not a spending cap.
 
 ## Chat (F-29, F-30)
 
@@ -85,7 +85,7 @@ The account has one budget: USD 20 a month, alerting by email at 85% and 100% of
 
 ## Static frontend (F-12)
 
-The public address is <https://openchat.jeffcooper.dev>. The configuration is in [`infra/dev`](../infra/README.md). The frontend was deployed on 2026-12-22 on pay-as-you-go CloudFront without WAF, and moved to the Free plan with WAF the same day. The subscription is `ACTIVE`.
+Each deployment [chooses its own address](../infra/README.md#choose-your-address). The configuration is in [`infra/dev`](../infra/README.md). The frontend was deployed on 2026-12-22 on pay-as-you-go CloudFront without WAF, and moved to the Free plan with WAF the same day. The subscription is `ACTIVE`.
 
 ### CloudFront pricing decision: Free flat-rate plan with WAF
 
@@ -102,7 +102,7 @@ On 2026-12-22 the owner chose the [CloudFront Free flat-rate plan](https://docs.
 
 The configuration uses one rate-based rule: an IP address is blocked while it exceeds 500 requests in 5 minutes.
 
-**What the plan does not cover here.** The existing `jeffcooper.dev` hosted zone is not attached to the plan, so it keeps its own monthly charge. S3 use beyond the credits and any service outside the plan is billed normally. The ACM certificate has no charge.
+**What the plan does not cover here.** The custom domain's hosted zone is not attached to the plan, so it keeps its own monthly charge. S3 use beyond the credits and any service outside the plan is billed normally. The ACM certificate has no charge.
 
 **What the plan restricts.** Custom response headers policies and custom cache policies need a paid tier. The distribution therefore uses the managed `SecurityHeadersPolicy` and `CachingOptimized` policies, and a CloudFront Function sets the stricter security headers.
 

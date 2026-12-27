@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { handler as health } from '../src/health'
 import { handler as me } from '../src/me'
 
-const ORIGIN = 'https://openchat.jeffcooper.dev'
+const ORIGIN = 'https://chat.example.com'
 const claims = { sub: 'user-1', client_id: 'web-client', token_use: 'access', scope: 'openid' }
 
 function event(authorizer?: object, extra: Partial<APIGatewayProxyEvent> = {}) {

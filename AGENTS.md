@@ -2,9 +2,9 @@
 
 Stable guidance for coding-agent sessions working in OpenChat, whether they use Claude Code or OpenCode. Unless a rule is labeled as specific to one tool, it applies to both. Keep this file focused on durable project rules, not current feature status.
 
-## Bootstrap status
+## What exists and which commands are real
 
-**OpenChat is being bootstrapped.** At this stage the repository contains documentation, community files, standalone PR-review tooling, F-09 delivery-agent configuration under `.opencode/`, GitHub Actions workflows for repository checks and OpenTofu checks, and the F-03 OpenTofu configuration under `infra/` (remote-state bootstrap, and a `dev` root holding the F-12 static frontend and the F-13 Cognito configuration), and the F-11 web shell under `src/web/` (React, Vite, TypeScript, assistant-ui, with Vitest tests), with F-15 browser sign-in in `src/web/src/auth/` (`oauth4webapi`), and the F-16/F-17 API functions under `src/api/` with their OpenTofu configuration (applied by the owner and live-tested on 2026-12-25). The F-29/F-30 streaming chat (one model from `config/model.json`, no saved history, a DynamoDB usage cap) is in the code under `src/api/`, `src/web/src/chat/`, and `infra/dev/chat.tf`; the owner deployed it and chatted on the live site on 2026-12-26. The #139 backend for opt-in saved conversations (`src/api/src/conversations/`, `infra/dev/conversations.tf`) is in the code and not yet applied; it has no UI. Jeff has bootstrapped the remote-state bucket; the static frontend is deployed at `openchat.jeffcooper.dev` (F-12), and apart from that API and Cognito sign-in no backend resources are deployed. It runs on the CloudFront Free plan with WAF. The owner has applied the F-13 Cognito user pool, app client, and Google provider. The owner has also applied the F-14 sign-up allowlist and login domain.
+A React web app (`src/web`), Lambda functions (`src/api`), and OpenTofu (`infra/bootstrap`, `infra/dev`). There is no deployment pipeline. Current status is in the [README](README.md#current-status), not here.
 
 - Do not invent build, lint, format, typecheck, test, infrastructure, or deployment commands. The implemented commands are:
   - Repository checks (F-05): `bash .github/scripts/repository-checks.sh` (optionally with `<base-sha> <head-sha>`). Not an application build or test suite.
@@ -31,7 +31,7 @@ Stable design direction from the approved plan:
 - OpenTofu for infrastructure; GitHub Actions with OIDC to AWS for delivery.
 - A curated model catalog limited to reviewed open-weight models.
 
-These are planned capabilities, not claims that the corresponding files or resources already exist. Do not add architecture, services, or deployment paths that are not supported by the approved plan, a merged ADR, or a scoped issue.
+This is direction, not a claim that each part exists. Do not add architecture, services, or deployment paths that are not supported by the approved plan, a merged ADR, or a scoped issue.
 
 ## Sources of truth
 

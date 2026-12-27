@@ -41,8 +41,8 @@ git fetch --quiet origin main
 [ "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ] || die "main does not match origin/main; run: git pull --ff-only"
 
 [ -f infra/backend.hcl ] || die "infra/backend.hcl is missing (see infra/README.md)"
-[ -f infra/dev/terraform.tfvars ] || [ -n "${TF_VAR_hosted_zone_id:-}" ] ||
-  die "supply hosted_zone_id (see infra/README.md)"
+[ -f infra/dev/terraform.tfvars ] || [ -n "${TF_VAR_hosted_zone_id:-}" ] || [ "${TF_VAR_use_custom_domain:-}" = "false" ] ||
+  die "supply site_domain_name and hosted_zone_id, or use_custom_domain=false (see infra/README.md)"
 
 aws sts get-caller-identity >/dev/null ||
   die "no working AWS session; set AWS_PROFILE and run: aws sso login"

@@ -1,6 +1,6 @@
 # OpenChat web shell
 
-A React, Vite, and TypeScript chat layout built on [assistant-ui](https://github.com/assistant-ui/assistant-ui) primitives (F-11), behind Google sign-in through Cognito (F-15). Chat goes to the [API](../api/README.md#chat), which streams the model's reply. With `VITE_API_URL` set, it also makes one authenticated call to show that the API accepts the session. The site is at <https://openchat.jeffcooper.dev>; [`infra/`](../../infra/README.md#static-frontend-f-12) publishes the `npm run build` output.
+A React, Vite, and TypeScript chat layout built on [assistant-ui](https://github.com/assistant-ui/assistant-ui) primitives (F-11), behind Google sign-in through Cognito (F-15). Chat goes to the [API](../api/README.md#chat), which streams the model's reply. With `VITE_API_URL` set, it also makes one authenticated call to show that the API accepts the session. [`infra/`](../../infra/README.md#static-frontend-f-12) publishes the `npm run build` output, to [your own domain or the CloudFront address](../../infra/README.md#choose-your-address).
 
 ## Requirements
 
