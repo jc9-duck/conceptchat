@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
+import { Version } from '../Version'
 import { GoogleSignInButton } from './GoogleSignInButton'
 import type { AuthSession, AuthState, Notice } from './session'
 
@@ -78,6 +79,7 @@ function SignInPage({ children }: { children: ReactNode }) {
     <main className="sign-in">
       <h1 className="brand">OpenChat</h1>
       {children}
+      <Version />
     </main>
   )
 }

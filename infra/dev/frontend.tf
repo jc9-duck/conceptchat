@@ -149,12 +149,13 @@ resource "aws_s3_object" "assets" {
 resource "aws_s3_object" "pages" {
   for_each = local.other_files
 
-  bucket        = aws_s3_bucket.site.id
-  key           = each.value
-  source        = "${local.web_dist}/${each.value}"
-  source_hash   = filemd5("${local.web_dist}/${each.value}")
-  content_type  = lookup(local.content_types, reverse(split(".", each.value))[0], "application/octet-stream")
-  cache_control = "no-cache"
+  bucket       = aws_s3_bucket.site.id
+  key          = each.value
+  source       = "${local.web_dist}/${each.value}"
+  source_hash  = filemd5("${local.web_dist}/${each.value}")
+  content_type = lookup(local.content_types, reverse(split(".", each.value))[0], "application/octet-stream")
+  # #151: version.json says what is deployed, so browsers must not keep it.
+  cache_control = each.value == "version.json" ? "no-store" : "no-cache"
 
   depends_on = [aws_s3_object.assets]
 }
