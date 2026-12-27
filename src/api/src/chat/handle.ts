@@ -2,7 +2,8 @@ import type { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime'
 import type { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { readIdentity } from '../claims'
-import { readTurns } from './limits'
+import { findChoice } from './catalog'
+import { readRequest } from './limits'
 import { startReply, toFailure, type Failure } from './model'
 import { reserveChat } from './usage'
 
@@ -25,7 +26,7 @@ export interface Deps {
 const STATUS: Record<Failure, number> = {
   throttled: 429,
   timeout: 504,
-  access_denied: 502,
+  model_unavailable: 502,
   unavailable: 503,
   broken: 502,
   failed: 500,
@@ -60,8 +61,12 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
     }
     if (deps.env.CHAT_ENABLED !== 'true') return refuse(503, 'disabled')
 
-    const turns = readTurns(event.body, event.isBase64Encoded)
-    if (!turns) return refuse(400, 'invalid_request')
+    const request = readRequest(event.body, event.isBase64Encoded)
+    if (!request) return refuse(400, 'invalid_request')
+    // Refused before counting: nothing outside the catalog costs anything.
+    const choice = findChoice(request.model, request.effort)
+    if (choice === 'unknown_model') return refuse(400, 'model_unavailable')
+    if (choice === 'unknown_effort') return refuse(400, 'invalid_request')
 
     const maxTokens = Number(deps.env.MAX_OUTPUT_TOKENS)
     const table = deps.env.USAGE_TABLE
@@ -78,7 +83,7 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
       return refuse(429, reservation)
     }
 
-    const events = await startReply(deps.bedrock, turns, maxTokens, abort.signal)
+    const events = await startReply(deps.bedrock, request.turns, maxTokens, abort.signal, choice)
     reply = open(200, 'application/x-ndjson')
     for await (const item of events) reply.write(`${JSON.stringify(item)}\n`)
     reply.end()

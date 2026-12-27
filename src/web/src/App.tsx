@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { ApiStatus } from './api/ApiStatus'
 import type { Account } from './auth/AuthGate'
 import { useChatRuntime } from './chat/useChatRuntime'
-import { ModelDisplay } from './components/ModelDisplay'
+import { ModelPicker } from './components/ModelPicker'
 import { Retention } from './components/Retention'
 import { SavedList } from './components/SavedList'
 import { Thread } from './components/Thread'
@@ -65,7 +65,7 @@ export function App({ account, apiUrl }: { account: Account; apiUrl?: string | n
           )}
           <main className="main">
             <div className="main-header">
-              <ModelDisplay />
+              <ModelPicker store={store} state={state} />
               {apiUrl && <ApiStatus apiUrl={apiUrl} getAccessToken={account.getAccessToken} />}
               <Retention store={store} state={state} />
             </div>

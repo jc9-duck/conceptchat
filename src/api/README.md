@@ -6,7 +6,7 @@ The Lambda functions behind the REST API (F-16, F-17, F-29). Infrastructure: [`i
 | --- | --- | --- |
 | `GET /health` | None | `{"status":"ok"}` |
 | `GET /me` | Cognito access token | `{"sub":"..."}`, the caller's tenant identifier and nothing else |
-| `POST /chat` | Cognito access token | The model's reply, streamed (see [Chat](#chat)) |
+| `POST /chat` | Cognito access token | The chosen model's reply, streamed (see [Chat](#chat)) |
 | `GET /conversations` | Access and ID token | The caller's saved conversations (see [Saved conversations](#saved-conversations)) |
 | `GET`, `PUT`, `DELETE /conversations/{id}` | Access and ID token | Read, save, or delete one |
 
@@ -26,11 +26,13 @@ Responses carry `Access-Control-Allow-Origin` from the API's stage variable, nev
 
 ## Chat
 
-Request body, and nothing else is accepted (no model, system prompt, or token limit):
+Request body, and nothing else is accepted (no system prompt or token limit):
 
 ```json
-{ "messages": [{ "role": "user", "content": "Hello" }] }
+{ "messages": [{ "role": "user", "content": "Hello" }], "model": "openai.gpt-oss-20b-1:0", "effort": "low" }
 ```
+
+`model` and `effort` are optional. Without them the default model and the model's default level apply. Both must be in [`config/models.json`](../../config/README.md); this is checked before the chat is counted. `effort` is refused for a model with no levels.
 
 Turns start and end with the user and alternate. At most 20 messages, 4,000 characters for a user message, 8,000 for an assistant one, and 32 KB in all. Nothing is stored: the browser resends recent turns, so a user could alter earlier "assistant" text. That affects only their own chat.
 
@@ -46,10 +48,10 @@ A stream with neither `done` nor `error` is broken. A failure before the reply s
 
 | Status | Codes |
 | --- | --- |
-| 400 | `invalid_request` |
+| 400 | `invalid_request` (including an unknown level), `model_unavailable` (not in the catalog) |
 | 401 | `unauthorized` (API Gateway's own 401 and 429 carry `message`, not `code`) |
 | 429 | `day_limit`, `month_limit`, `throttled` |
-| 500, 502 | `failed`, `access_denied`, `broken` |
+| 500, 502 | `failed`, `model_unavailable` (Bedrock refused or did not find it), `broken` |
 | 503, 504 | `disabled`, `unavailable`, `timeout` |
 
 Order of work: check the caller, then whether chat is on, then the body; count the chat in DynamoDB ([`usage.ts`](src/chat/usage.ts)); then call Bedrock `ConverseStream` ([`model.ts`](src/chat/model.ts)). If the count cannot be written, the model is not called. Reasoning output is discarded.

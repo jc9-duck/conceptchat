@@ -2,11 +2,14 @@
 // is saved. Held in memory. A conversation is written only while Zero Data
 // Retention is Off, which only the user can choose (docs/adr/0001).
 import type { Code, ConversationsApi, Result, SavedMessage } from '../conversations/api'
+import { choiceFor, type Choice } from './catalog'
 import { NOTICES, streamReply } from './client'
 import { recentTurns, type ChatMessage, type Turn } from './history'
 
 export interface Snapshot {
   id: string
+  /** The model for the next reply. Kept across conversations; never saved. */
+  choice: Choice
   messages: ChatMessage[]
   running: boolean
   /** 'removing': a delete was asked for and the API has not confirmed it. */
@@ -57,8 +60,9 @@ export const hasUnsaved = ({ retention, running, saved, messages }: Snapshot) =>
 const sameMessages = (a: SavedMessage[], b: SavedMessage[]) =>
   a.length === b.length && a.every((message, i) => message.role === b[i].role && message.content === b[i].content)
 
-const fresh = (): Snapshot => ({
+const fresh = (choice: Choice = choiceFor()): Snapshot => ({
   id: crypto.randomUUID(),
+  choice,
   messages: [],
   running: false,
   retention: 'on',
@@ -117,7 +121,7 @@ export function createChatStore(options: {
     version = 0
     mayExist = false
     unconfirmed = []
-    replace(fresh())
+    replace(fresh(state.choice))
   }
 
   /**
@@ -210,6 +214,7 @@ export function createChatStore(options: {
           apiUrl,
           token: getAccessToken(),
           turns,
+          choice: state.choice,
           signal: controller.signal,
           onText: (piece) => update(replyId, (reply) => ({ ...reply, text: reply.text + piece })),
         })
@@ -270,6 +275,11 @@ export function createChatStore(options: {
 
     stop: () => request?.abort(),
 
+    /** The model picker. A reply already on its way keeps the model it was asked with. */
+    choose(choice: Choice) {
+      set({ choice })
+    },
+
     /** The Zero Data Retention toggle. */
     toggleRetention() {
       if (busy()) return
@@ -311,7 +321,7 @@ export function createChatStore(options: {
         role,
         text: content,
       }))
-      replace({ ...fresh(), id, messages, retention: 'off', saved: JSON.stringify(toSave(messages)) })
+      replace({ ...fresh(state.choice), id, messages, retention: 'off', saved: JSON.stringify(toSave(messages)) })
       return null
     },
 

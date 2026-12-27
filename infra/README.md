@@ -457,10 +457,10 @@ The session also needs rights for `apigateway`, `cloudwatch` alarms, `sns`, and 
 | `openchat-dev-chat-throttles` | The chat function is throttled |
 | `openchat-dev-chat-failures` | A chat fails, including partway through a reply (HTTP 200, so not a 5xx) |
 | `openchat-dev-chat-duration` | A chat runs for 45 seconds or more |
-| `openchat-dev-chat-volume` | 30 or more model calls in an hour |
+| `openchat-dev-chat-volume` | 30 or more chat requests in an hour |
 | `openchat-dev-conversations-errors` | The saved-conversations function crashes or times out |
 
-There is no API-wide latency alarm: a streamed reply lasts as long as the model writes, so every normal chat would trip it. Health latency is therefore not alarmed. `chat-failures` reads a metric from the `chat_failed:` log line, and `chat-volume` counts every call to this model in the account.
+There is no API-wide latency alarm: a streamed reply lasts as long as the model writes, so every normal chat would trip it. Health latency is therefore not alarmed. `chat-failures` reads a metric from the `chat_failed:` log line, and `chat-volume` counts calls to the chat function, whichever model they ask for, including refused ones.
 
 They notify the SNS topic `openchat-dev-alarms`, which has no subscriber until you add one, once. This keeps your address out of Git and state:
 
@@ -513,7 +513,7 @@ Not verified: sign-in from a local dev server, the browser console on the live p
 ### Security and reliability decisions
 
 - **Identity.** Access tokens only, `client_id` checked in the function, tenant from `sub`. No authorizer result cache and no API cache.
-- **Least privilege.** The health and identity roles may only write to their own log groups; the chat role may also invoke the one model and update the count table; the conversations function may only write its logs ([its data access](#saved-conversations-139) comes from the user). Only its routes on these two APIs may invoke each function.
+- **Least privilege.** The health and identity roles may only write to their own log groups; the chat role may also invoke the [catalog's models](../config/README.md) and update the count table; the conversations function may only write its logs ([its data access](#saved-conversations-139) comes from the user). Only its routes on these two APIs may invoke each function.
 - **Throttling.** Per method (every method except `POST /chat`, which is [lower](#settings)): 2 requests a second (burst 10) live, 1 (burst 5) local. It bounds cost and load for everyone together, so heavy abuse of `/health` or the API can also throttle real use. There is no WAF on the API.
 - **Logging.** Access logs hold request ID, time, method, route, status, size, latency, and error type, for 14 days. No addresses, headers, query strings, or bodies. Execution logging and data tracing are off.
 - **Endpoints.** The default `execute-api` addresses are public; there is no custom API domain.
@@ -521,7 +521,7 @@ Not verified: sign-in from a local dev server, the browser console on the live p
 
 ## Chat (F-29, F-30)
 
-`POST /chat` streams one model's reply through both APIs. [`dev/chat.tf`](dev/chat.tf) adds the count table and the chat role's permissions; [`dev/api.tf`](dev/api.tf) adds the route with a `STREAM` integration. Nothing is saved apart from the count. **Applied on 2026-12-26**; see [what was verified](#chat-verified-on-2026-12-26).
+`POST /chat` streams the chosen model's reply through both APIs. [`dev/chat.tf`](dev/chat.tf) adds the count table and the chat role's permissions; [`dev/api.tf`](dev/api.tf) adds the route with a `STREAM` integration. Nothing is saved apart from the count. **Applied on 2026-12-26**; see [what was verified](#chat-verified-on-2026-12-26).
 
 ### Settings
 
@@ -539,25 +539,17 @@ Request rate is fixed in `api.tf`: one chat every 10 seconds (burst 3) on the li
 
 ### Before the first apply
 
-All three are read-only, apart from the last, which makes one tiny billed model call.
+The first is read-only. The second makes one small billed call for each catalog model and effort level.
 
 ```bash
 # Bedrock records prompts and replies if this shows a configuration.
 aws bedrock get-model-invocation-logging-configuration --region us-east-1
 
-# Is the model available to this account?
-aws bedrock get-foundation-model-availability --region us-east-1 \
-  --model-id nvidia.nemotron-super-3-120b
-
-# Does the model accept the setting in config/model.json? Expect a text answer,
-# no reasoningContent, and few output tokens. A ValidationException means the
-# field is wrong: empty additionalModelRequestFields to {} and tell the agent.
-aws bedrock-runtime converse --region us-east-1 \
-  --model-id nvidia.nemotron-super-3-120b \
-  --messages '[{"role":"user","content":[{"text":"What is 17 times 23? Reply with the number only."}]}]' \
-  --inference-config '{"maxTokens":300}' \
-  --additional-model-request-fields '{"reasoning_effort":"none"}'
+# Does every catalog model answer in this account? See config/README.md.
+(cd src/api && npm ci && npm run probe)
 ```
+
+Remove any model or level that fails from [`config/models.json`](../config/README.md) before applying.
 
 ### Apply
 

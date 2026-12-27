@@ -1,8 +1,9 @@
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import model from '../../../config/model.json'
+import catalog from '../../../config/models.json'
+import { allChoices, findChoice } from '../src/chat/catalog'
 import { handleChat, type Deps } from '../src/chat/handle'
-import { MAX_ASSISTANT_CHARS, MAX_MESSAGES, MAX_USER_CHARS, readTurns } from '../src/chat/limits'
+import { MAX_ASSISTANT_CHARS, MAX_MESSAGES, MAX_USER_CHARS, readRequest } from '../src/chat/limits'
 
 const ORIGIN = 'https://chat.example.com'
 const SECRET = 'very-private-prompt'
@@ -112,19 +113,19 @@ test('streams each piece as it arrives, then says it is done', async () => {
   ])
 })
 
-test('sends only the reviewed model, the turns, and a token limit', async () => {
+test('sends the default model, its effort, the turns, and a token limit', async () => {
   const { bedrock } = await run({ body: body(user('a'), assistant('b'), user('c')) })
 
   const [command, options] = bedrock.mock.calls[0] as unknown as [{ input: unknown }, { abortSignal: AbortSignal }]
   expect(command.input).toEqual({
-    modelId: model.id,
+    modelId: catalog.defaultModel,
     messages: [
       { role: 'user', content: [{ text: 'a' }] },
       { role: 'assistant', content: [{ text: 'b' }] },
       { role: 'user', content: [{ text: 'c' }] },
     ],
     inferenceConfig: { maxTokens: 1024 },
-    additionalModelRequestFields: model.additionalModelRequestFields,
+    additionalModelRequestFields: { reasoning_effort: 'none' },
   })
   expect(options.abortSignal).toBeInstanceOf(AbortSignal)
 })
@@ -150,7 +151,8 @@ test('drops reasoning and events it does not know', async () => {
 
 test.each([
   ['ThrottlingException', 429, 'throttled'],
-  ['AccessDeniedException', 502, 'access_denied'],
+  ['AccessDeniedException', 502, 'model_unavailable'],
+  ['ResourceNotFoundException', 502, 'model_unavailable'],
   ['ModelTimeoutException', 504, 'timeout'],
   ['ServiceUnavailableException', 503, 'unavailable'],
   ['ValidationException', 500, 'failed'],
@@ -279,17 +281,19 @@ describe('request validation', () => {
     ['one message', body(user('hi'))],
     ['the most turns', body(...turns(MAX_MESSAGES - 1))],
     ['the longest messages', body(user('x'.repeat(MAX_USER_CHARS)), assistant('y'.repeat(MAX_ASSISTANT_CHARS)), user('z'))],
-  ])('accepts %s', (_, value) => expect(readTurns(value)).not.toBeNull())
+  ])('accepts %s', (_, value) => expect(readRequest(value)).not.toBeNull())
 
   test('reads a base64 body', () => {
-    expect(readTurns(Buffer.from(body(user('hi'))).toString('base64'), true)).toEqual([user('hi')])
+    expect(readRequest(Buffer.from(body(user('hi'))).toString('base64'), true)?.turns).toEqual([user('hi')])
   })
 
   test.each([
     ['nothing', null],
     ['text that is not JSON', 'hi'],
     ['no messages', body()],
-    ['a chosen model', JSON.stringify({ messages: [user('hi')], modelId: 'other' })],
+    ['an unknown field', JSON.stringify({ messages: [user('hi')], modelId: 'other' })],
+    ['a model that is not text', JSON.stringify({ messages: [user('hi')], model: ['a'] })],
+    ['an effort that is not text', JSON.stringify({ messages: [user('hi')], effort: 3 })],
     ['a system prompt', JSON.stringify({ messages: [user('hi')], system: 'x' })],
     ['a token limit', JSON.stringify({ messages: [user('hi')], maxTokens: 9999 })],
     ['a system turn', body({ role: 'system', content: 'x' })],
@@ -302,5 +306,64 @@ describe('request validation', () => {
     ['a long user message', body(user('x'.repeat(MAX_USER_CHARS + 1)))],
     ['a long assistant message', body(user('a'), assistant('y'.repeat(MAX_ASSISTANT_CHARS + 1)), user('b'))],
     ['a large body', body(...turns(10).map((t) => ({ ...t, content: '€'.repeat(3_900) })), user('q'))],
-  ])('refuses %s', (_, value) => expect(readTurns(value)).toBeNull())
+  ])('refuses %s', (_, value) => expect(readRequest(value)).toBeNull())
+})
+
+describe('the model catalog', () => {
+  const asking = (choice: object) => JSON.stringify({ messages: [user('hi')], ...choice })
+  const input = (result: Awaited<ReturnType<typeof run>>) =>
+    (result.bedrock.mock.calls[0] as unknown as [{ input: Record<string, unknown> }])[0].input
+
+  test.each(allChoices())('sends $modelId at effort $effort', async ({ modelId, effort, requestFields }) => {
+    const result = await run({ body: asking({ model: modelId, ...(effort && { effort }) }) })
+
+    expect(result.status).toBe(200)
+    expect(input(result).modelId).toBe(modelId)
+    expect(input(result).additionalModelRequestFields).toEqual(requestFields)
+  })
+
+  test.each([
+    ['a model outside the catalog', { model: 'anthropic.claude-opus-5-6' }, 'model_unavailable'],
+    ['an inference profile of a catalog model', { model: `us.${catalog.defaultModel}` }, 'model_unavailable'],
+    ['a level the model does not offer', { model: 'openai.gpt-oss-120b-1:0', effort: 'none' }, 'invalid_request'],
+    ['a level for a model without one', { model: 'qwen.qwen3-next-80b-a3b', effort: 'low' }, 'invalid_request'],
+  ])('refuses %s before counting or calling anything', async (_, choice, code) => {
+    const result = await run({ body: asking(choice) })
+
+    expect(result.status).toBe(400)
+    expect(result.lines).toEqual([{ code }])
+    expect(result.dynamo).not.toHaveBeenCalled()
+    expect(result.bedrock).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    'The provided model identifier is invalid.',
+    'Invocation of model ID x with on-demand throughput isn’t supported.',
+  ])('reports a model Bedrock cannot serve: %s', async (message) => {
+    const error = Object.assign(new Error(`${message} ${SECRET}`), { name: 'ValidationException' })
+    const result = await run({ modelFailure: error })
+
+    expect(result.lines).toEqual([{ code: 'model_unavailable' }])
+  })
+
+  test('does not blame the model when the usage table refuses', async () => {
+    const result = await run({ counterFailure: named('AccessDeniedException') })
+
+    expect(result.lines).toEqual([{ code: 'failed' }])
+  })
+
+  test('has a usable default and complete entries', () => {
+    expect(findChoice()).toMatchObject({ modelId: catalog.defaultModel })
+    expect(catalog.models.map((model) => model.id)).toContain(catalog.defaultModel)
+    expect(catalog.models.some((model) => model.provider === 'OpenAI')).toBe(true)
+    for (const model of catalog.models) {
+      // Each ID goes into an IAM resource, so no wildcards.
+      expect(model.id).toMatch(/^[a-z0-9.:-]+$/)
+      expect(model.licenseUrl).toMatch(/^https:/)
+      expect(model.price.checked).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      const levels = model.efforts.map((effort) => effort.level)
+      if (model.defaultEffort === null) expect(levels).toEqual([])
+      else expect(levels).toContain(model.defaultEffort)
+    }
+  })
 })

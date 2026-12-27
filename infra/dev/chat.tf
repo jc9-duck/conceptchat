@@ -1,9 +1,9 @@
 # F-29: what the chat function needs beyond its route (api.tf): the usage count
-# that caps spending, and permission to invoke the one reviewed model.
+# that caps spending, and permission to invoke the reviewed models.
 
 locals {
   # Also read by the chat function and the web app. See config/README.md.
-  model = jsondecode(file("${path.module}/../../config/model.json"))
+  models = jsondecode(file("${path.module}/../../config/models.json")).models
 }
 
 # One item per UTC day and month, holding a date and a number. Billed only per
@@ -37,11 +37,11 @@ resource "aws_iam_role_policy" "chat" {
     Version = "2012-10-17"
     Statement = [
       {
-        # ConverseStream is authorized by this action. No other model, and no
-        # AWS Marketplace permission: NVIDIA models are not sold through it.
+        # ConverseStream is authorized by this action. Only the catalog's models,
+        # and no AWS Marketplace permission: none of them is sold through it.
         Effect   = "Allow"
         Action   = "bedrock:InvokeModelWithResponseStream"
-        Resource = "arn:aws:bedrock:${var.aws_region}::foundation-model/${local.model.id}"
+        Resource = [for model in local.models : "arn:aws:bedrock:${var.aws_region}::foundation-model/${model.id}"]
       },
       {
         # A transaction of updates needs only this.

@@ -1,6 +1,7 @@
 // Sends one chat turn and reads the streamed reply: one JSON event per line.
 // Only the codes below leave this file. Server, AWS, and model error text is
 // never shown, and nothing is logged.
+import type { Choice } from './catalog'
 import type { Turn } from './history'
 
 /** The reply must produce something this often, or it is abandoned. */
@@ -13,7 +14,7 @@ export const NOTICES = {
   month_limit: "The demo's monthly chat limit is reached.",
   disabled: 'Chat is turned off right now.',
   timeout: 'The reply took too long and was cut off. Try again.',
-  access_denied: "The model isn't available to this app right now.",
+  model_unavailable: 'This model is unavailable. Pick another.',
   unavailable: 'The model is temporarily unavailable. Try again shortly.',
   broken: 'The connection broke before the reply finished.',
   network: "Couldn't reach the server. Check your connection and try again.",
@@ -22,6 +23,7 @@ export const NOTICES = {
   not_configured: "Chat isn't set up in this build.",
   stopped: 'Stopped.',
   max_tokens: 'The reply reached its length limit.',
+  no_room: 'The model used up its reply limit before answering. Try a lower effort or another model.',
   empty: 'The model returned no text. Try again.',
 }
 
@@ -33,7 +35,7 @@ const SERVER_CODES: readonly Notice[] = [
   'month_limit',
   'disabled',
   'timeout',
-  'access_denied',
+  'model_unavailable',
   'unavailable',
   'broken',
   'invalid_request',
@@ -59,10 +61,11 @@ export async function streamReply(options: {
   apiUrl: string
   token: string | undefined
   turns: Turn[]
+  choice: Choice
   signal: AbortSignal
   onText: (text: string) => void
 }): Promise<Notice | null> {
-  const { apiUrl, token, turns, signal, onText } = options
+  const { apiUrl, token, turns, choice, signal, onText } = options
   if (!token) return 'expired'
 
   const idle = new AbortController()
@@ -82,7 +85,7 @@ export async function streamReply(options: {
       response = await fetch(`${apiUrl}/chat`, {
         method: 'POST',
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ messages: turns }),
+        body: JSON.stringify({ messages: turns, ...choice }),
         cache: 'no-store',
         credentials: 'omit',
         signal: either,
@@ -120,7 +123,7 @@ export async function streamReply(options: {
             received = true
             onText(event.text)
           } else if (event.type === 'done') {
-            if (event.stopReason === 'max_tokens') return 'max_tokens'
+            if (event.stopReason === 'max_tokens') return received ? 'max_tokens' : 'no_room'
             return received ? null : 'empty'
           } else if (event.type === 'error') {
             return serverCode(event.code, 'failed')

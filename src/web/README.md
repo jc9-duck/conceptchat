@@ -41,7 +41,7 @@ Replies are rendered as markdown ([`Markdown.tsx`](src/components/Markdown.tsx))
 
 It uses [`react-markdown`](https://github.com/remarkjs/react-markdown), which builds React elements rather than HTML strings, and [`remark-gfm`](https://github.com/remarkjs/remark-gfm) for tables, both MIT. Errors are shown as fixed messages ([`client.ts`](src/chat/client.ts)), never as server or model text. Without `VITE_API_URL`, sending a message says chat isn't set up.
 
-The model's name is read from [`config/model.json`](../../config/README.md).
+The **Model** and **Effort** menus list [`config/models.json`](../../config/README.md). The choice applies to the next reply and to **Regenerate**, lasts until a reload or sign-out, and is not saved with the conversation. **Effort** shows only for a model with levels. A model that is removed, refused, or not found reads "This model is unavailable. Pick another.", and the message and any earlier reply stay.
 
 ## Saving and Zero Data Retention
 

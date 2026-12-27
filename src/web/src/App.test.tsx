@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import model from '../../../config/model.json'
+import catalog from '../../../config/models.json'
 import { App } from './App'
 import { NOTICES } from './chat/client'
 
@@ -35,6 +35,7 @@ function liveReply() {
   }
 }
 
+const defaults = { model: catalog.defaultModel, effort: 'none' }
 const reply = (...events: object[]) => new Response(events.map((event) => `${JSON.stringify(event)}\n`).join(''))
 const done = { type: 'done', stopReason: 'end_turn' }
 const answer = (chat: () => Response | Promise<Response>) =>
@@ -52,17 +53,43 @@ afterEach(() => {
 
 const messages = () => screen.getByRole('log', { name: 'Messages' })
 const input = () => screen.getByRole('textbox', { name: 'Message' })
+const picker = (name: string) => screen.getByRole('combobox', { name })
 
 async function ask(user: ReturnType<typeof userEvent.setup>, text: string) {
   await user.type(input(), `${text}{Enter}`)
 }
 
-test('shows the one model and offers no way to choose another', () => {
+test('offers only the catalog, with the default model and its effort chosen', () => {
   render(<App account={account} apiUrl={apiUrl} />)
 
-  expect(screen.getByText(model.name, { exact: false })).toBeInTheDocument()
-  expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
-  expect(screen.queryByText(/demo data/i)).not.toBeInTheDocument()
+  const options = within(picker('Model')).getAllByRole('option')
+  expect(options.map((option) => option.textContent)).toEqual(catalog.models.map((model) => model.name))
+  expect(picker('Model')).toHaveValue(catalog.defaultModel)
+  expect(picker('Effort')).toHaveValue('none')
+})
+
+test('shows only the chosen model’s effort levels, and sends the choice', async () => {
+  const user = userEvent.setup()
+  render(<App account={account} apiUrl={apiUrl} />)
+  const levels = () => within(picker('Effort')).getAllByRole('option').map((option) => option.textContent)
+  expect(levels()).toEqual(['Off', 'Low', 'Medium', 'High'])
+
+  await user.selectOptions(picker('Model'), 'openai.gpt-oss-120b-1:0')
+  expect(levels()).toEqual(['Low', 'Medium', 'High'])
+  await user.selectOptions(picker('Effort'), 'high')
+  await ask(user, 'One')
+  await screen.findByRole('button', { name: 'Send' })
+  expect(sent(0)).toMatchObject({ model: 'openai.gpt-oss-120b-1:0', effort: 'high' })
+
+  // The choice outlives the conversation; a model without levels shows none.
+  await user.click(screen.getByRole('button', { name: 'New chat' }))
+  expect(picker('Effort')).toHaveValue('high')
+  await user.selectOptions(picker('Model'), 'qwen.qwen3-next-80b-a3b')
+  expect(screen.queryByRole('combobox', { name: 'Effort' })).not.toBeInTheDocument()
+  await ask(user, 'Two')
+  await screen.findByRole('button', { name: 'Send' })
+  expect(sent(1)).toEqual({ messages: [{ role: 'user', content: 'Two' }], model: 'qwen.qwen3-next-80b-a3b' })
+  expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
 })
 
 test('sends the message with the token and shows the reply as it arrives', async () => {
@@ -79,7 +106,7 @@ test('sends the message with the token and shows the reply as it arrives', async
     headers: { authorization: 'Bearer access-token', 'content-type': 'application/json' },
     credentials: 'omit',
   })
-  expect(sent(0)).toEqual({ messages: [{ role: 'user', content: 'Hello' }] })
+  expect(sent(0)).toEqual({ messages: [{ role: 'user', content: 'Hello' }], ...defaults })
 
   stream.send({ type: 'delta', text: 'One' })
   expect(await within(messages()).findByText('One')).toBeInTheDocument()
@@ -109,6 +136,7 @@ test('resends recent turns and nothing else', async () => {
       { role: 'assistant', content: 'Hi there' },
       { role: 'user', content: 'second' },
     ],
+    ...defaults,
   })
 })
 
@@ -143,7 +171,7 @@ test('New chat cancels the request and forgets the turns', async () => {
 
   answer(() => reply(done))
   await ask(user, 'fresh')
-  expect(sent(1)).toEqual({ messages: [{ role: 'user', content: 'fresh' }] })
+  expect(sent(1)).toEqual({ messages: [{ role: 'user', content: 'fresh' }], ...defaults })
 })
 
 const refusal = (status: number, body: object) => () => new Response(JSON.stringify(body), { status })
@@ -154,7 +182,8 @@ test.each([
   ['the daily limit', refusal(429, { code: 'day_limit' }), NOTICES.day_limit],
   ['the monthly limit', refusal(429, { code: 'month_limit' }), NOTICES.month_limit],
   ['chat being off', refusal(503, { code: 'disabled' }), NOTICES.disabled],
-  ['access denied', refusal(502, { code: 'access_denied' }), NOTICES.access_denied],
+  ['an unavailable model', refusal(502, { code: 'model_unavailable' }), NOTICES.model_unavailable],
+  ['a model no longer offered', refusal(400, { code: 'model_unavailable' }), NOTICES.model_unavailable],
   ['a gateway timeout', refusal(504, { message: 'Endpoint request timed out' }), NOTICES.timeout],
   ['unknown server text', refusal(500, { code: 'secret internal detail' }), NOTICES.failed],
   ['a network failure', () => Promise.reject(new TypeError('offline')), NOTICES.network],
@@ -221,6 +250,8 @@ test('reaches every control in order with Tab', async () => {
     screen.getByRole('button', { name: 'Saved conversations' }),
     screen.getByRole('button', { name: 'New chat' }),
     screen.getByRole('button', { name: 'Sign out' }),
+    picker('Model'),
+    picker('Effort'),
     screen.getByRole('switch', { name: 'Zero Data Retention' }),
     screen.getByText('What is still kept when this is On'),
     // jsdom does not hide a closed <details>, so its link is in the order too.
