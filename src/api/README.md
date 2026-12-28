@@ -82,15 +82,37 @@ Send the access token in `Authorization` and the ID token in `X-Id-Token`. The f
 `{id}` is a lowercase UUID that the caller chooses. `PUT` takes only this, with `version` 0 to create and otherwise the version last seen:
 
 ```json
-{ "version": 0, "messages": [{ "role": "user", "content": "Hello" }] }
+{ "version": 0, "messages": [
+  { "id": "<uuid>", "role": "user", "parts": [{ "type": "text", "text": "Hello" }] },
+  { "id": "<uuid>", "role": "assistant", "parts": [{ "type": "text", "text": "Hi" }],
+    "reply": { "status": "complete", "model": "qwen.qwen3-next-80b-a3b", "usage": { "inputTokens": 12, "outputTokens": 3 } } }
+] }
 ```
 
-The first message is the user's. At most 4,000 characters for a user message and 64,000 for an assistant one.
+The first message is the user's. Anything not listed here is refused.
+
+### Saved format (schema 2)
+
+| Field | Rule |
+| --- | --- |
+| `role` | `user` or `assistant` |
+| `parts` | 1 to 16, in order, each `{ "type": "text", "text" }` and not empty; no other type yet. Together not blank, and at most 4,000 characters for a user message or 64,000 for an assistant one |
+| `id` | Optional UUID, unique in the conversation |
+| `parentMessageId` | Optional `id` of an earlier message |
+| `attempt` | Optional, assistant only: `{ "number": 1 to 1000 }`. The web app does not set this or `parentMessageId`; it keeps what it opens |
+| `reply` | Optional, assistant only. `status`: `complete` (also a reply cut at the length limit), `stopped`, or `failed`. `model`, optional `effort` (`none`, `low`, `medium`, `high`), and optional `usage` with both `inputTokens` and `outputTokens`, whole numbers from 0 to 1,000,000 |
+
+- **`reply` is what the browser says**, so it is display data only. No cap or bill reads it.
+- **`model` must be in the catalog or an [approved family](../../config/README.md#discovered-models).** This is wider than what chat accepts, so that a reply outlives its model: this function cannot read the discovered list, and an invented ID inside a family passes. Nothing calls it.
+- **Schema 1** (`{ "role", "content" }`) objects are still read, returned as one text part each. Opening does not rewrite them; the next save adds a schema 2 version. `PUT` also still takes `content` in place of `parts`, for a tab loaded before this format.
+- An object with any other schema number is not returned (`500 failed`).
+
+**Rolling back** to the version before schema 2: new saves are written as schema 1 again. Conversations already saved as schema 2 stay listed and can be deleted, but that web app cannot open them (it stays on opening until a reload, and writes nothing). Deploying schema 2 again restores them. A tab still running the newer app gets `400` on saving until reloaded.
 
 | Success (200) | Body |
 | --- | --- |
 | List | `{"conversations":[{"id","title","version","state","createdAt","updatedAt"}]}`, newest first. `title` is null if it cannot be decrypted |
-| Read | The same fields plus `messages`, in the order saved |
+| Read | The same fields plus `messages` in schema 2, in the order saved |
 | Save | The same fields without `messages` |
 | Delete | `{"id","deleted":true}`, also when there was nothing to delete |
 
@@ -109,7 +131,7 @@ The first message is the user's. At most 4,000 characters for a user message and
 | --- | --- |
 | `conversation_max_count`, per user | 100 |
 | `conversation_max_messages` | 200 |
-| `conversation_max_bytes`, per request | 262,144 |
+| `conversation_max_bytes`, per request | 393,216 |
 | `conversation_max_versions`, saves of one conversation | 200 |
 
 **Order of a save:** record a new conversation first, so no content is ever unlisted; write the object; then point the entry at that version, only if the entry is unchanged. **Order of a delete:** mark the entry, remove every version, then remove the entry.

@@ -28,7 +28,10 @@ OpenChat exists to show the difference between a consumer chat that keeps histor
 
 - **A delete cannot be undone**, and a lost or deleted key makes its conversations unreadable for good.
 - **Versioning is not a backup.** It keeps history until the conversation is deleted, then keeps nothing.
-- Each save stores the whole conversation again. At the default limits this is under USD 0.10 per user per month.
+- Each save stores the whole conversation again. At the default limits this is under USD 0.20 per user per month, even with every save at the largest size.
+- A saved conversation also records, per reply, its status, model, effort, and token counts, and may hold message IDs, a parent, and an attempt number (schema 2, #59). They are in the same encrypted object, under the same key and rules. With Zero Data Retention on, none of it is stored.
+- **Those records come from the browser.** A user can change their own, so they are shown, never used for caps or billing.
+- A stored object is never converted: older versions stay as written, and are read in their own format.
 - **An account administrator can still change the policies.** It is deliberate and CloudTrail records it. A swapped document also fails the hash check unless the key policy is changed too. A key in the user's own account cannot be re-granted by our administrator, though that administrator controls the role the key trusts.
 - Someone who changes the table policy could also restore an older entry, and so an older saved version, without the check noticing.
 - A compromised function, including one an administrator changed, can misuse the tokens of users while they are using it, until those tokens expire.

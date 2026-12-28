@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
+import type { SavedMessage } from '../conversations/api'
 import { chooseModel } from '../test/picker'
 import { formatCost, formatPercent } from './usage'
 
@@ -33,24 +34,28 @@ const endless = () =>
   )
 
 let chat: (() => Response)[] = []
-let stored: { version: number; messages: { role: string; content: string }[] } | null = null
+let stored: { version: number; messages: SavedMessage[] } | null = null
 const json = (body: object) => new Response(JSON.stringify(body))
+/** The listed conversation: the one last saved, if any. */
+let listed = 'kept'
 const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
   if (url.endsWith('/chat')) return chat.shift()!()
   if (url.endsWith('/conversations')) {
-    const item = { id: 'kept', title: 'Hello', version: 1, state: 'saved', updatedAt: '2026-12-27T00:00:00.000Z' }
+    const item = { id: listed, title: 'Hello', version: 1, state: 'saved', updatedAt: '2026-12-27T00:00:00.000Z' }
     return json({ conversations: [item] })
   }
   if (!url.includes('/conversations/')) return json({ sub: 'user-1' })
   if (init.method === 'GET') return json({ id: 'kept', ...stored! })
   const { version, messages } = JSON.parse(init.body as string)
   stored = { version: version + 1, messages }
+  listed = url.split('/').at(-1)!
   return json({ version: stored.version })
 })
 
 beforeEach(() => {
   chat = []
   stored = null
+  listed = 'kept'
   vi.stubGlobal('fetch', fetchMock)
   vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
@@ -121,7 +126,7 @@ test('a failed regeneration keeps the old usage, and the total says it is incomp
 
   expect(log()).toHaveTextContent('100 input tokens, 10 output tokens')
   expect(panel()).toHaveTextContent('at least 100 input tokens, 10 output tokens')
-  expect(panel()).toHaveTextContent('usage is unknown for 1 reply.')
+  expect(panel()).toHaveTextContent('usage or price is unknown for 1 reply.')
 })
 
 test.each([
@@ -144,28 +149,136 @@ test.each([
   expect(panel()).not.toHaveTextContent('$0.00 ')
 })
 
-test('usage is not saved, and a reopened conversation says it was not recorded', async () => {
-  chat = [answer('One', 100, 10), answer('Two', 300, 20)]
+const zdr = () => screen.getByRole('switch', { name: 'Zero Data Retention' })
+const said = (role: SavedMessage['role'], text: string, more: Partial<SavedMessage> = {}): SavedMessage => ({
+  role,
+  parts: [{ type: 'text', text }],
+  ...more,
+})
+const record = (status: 'complete' | 'stopped' | 'failed', model: string, input?: number, output = 0) => ({
+  id: crypto.randomUUID(),
+  reply: { status, model, ...(input !== undefined && { usage: { inputTokens: input, outputTokens: output } }) },
+})
+/** As after a reload, or on another device. */
+async function openSaved(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(button('Saved conversations'))
+  await user.click(await screen.findByRole('button', { name: 'Open Hello' }))
+  await within(log()).findByText('Hello')
+}
+
+test('saves what each reply used, and shows it and the total on a reopened conversation', async () => {
+  chat = [answer('One', 1000, 200)]
   const user = start()
   await ask(user, 'Hello')
-  await user.click(screen.getByRole('switch', { name: 'Zero Data Retention' }))
+  await user.click(zdr())
   await waitFor(() => expect(stored).not.toBeNull())
-  expect(stored!.messages).toEqual([
-    { role: 'user', content: 'Hello' },
-    { role: 'assistant', content: 'One' },
-  ])
+  expect(stored!.messages[1].reply).toEqual({
+    status: 'complete',
+    model: 'nvidia.nemotron-super-3-120b',
+    effort: 'medium',
+    usage: { inputTokens: 1000, outputTokens: 200 },
+  })
+  expect(stored!.messages[0]).not.toHaveProperty('reply')
 
   await user.click(button('New chat'))
   expect(panel()).toHaveTextContent('This conversationno replies yet')
+  await openSaved(user)
+
+  expect(log()).toHaveTextContent('1,000 input tokens, 200 output tokens, estimated $0.00028')
+  expect(panel()).toHaveTextContent('at least 1,000 input tokens, 200 output tokens, $0.00028')
+  expect(panel()).toHaveTextContent('a saved conversation records only the replies it holds')
+})
+
+test('shows stopped and failed on a reopened conversation, and no price for a model that has gone', async () => {
+  stored = {
+    version: 1,
+    messages: [
+      said('user', 'Hello'),
+      said('assistant', 'Cut', record('stopped', 'nvidia.nemotron-super-3-120b')),
+      said('user', 'More'),
+      said('assistant', 'Broke', record('failed', 'nvidia.nemotron-super-3-120b')),
+      said('user', 'Again'),
+      said('assistant', 'Old', record('complete', 'qwen.qwen3-retired', 500, 50)),
+    ],
+  }
+  const user = start()
+  await openSaved(user)
+
+  expect(log()).toHaveTextContent('Stopped.')
+  expect(log()).toHaveTextContent('This reply did not finish.')
+  expect(log()).toHaveTextContent('qwen.qwen3-retired: 500 input tokens, 50 output tokens, cost unknown')
+  expect(panel()).toHaveTextContent('This conversationunknown')
+  expect(panel()).toHaveTextContent('usage or price is unknown for 3 replies.')
+  expect(panel()).not.toHaveTextContent('$0.00 ')
+})
+
+test('reopening the open conversation counts each reply once, and adds replies from elsewhere', async () => {
+  chat = [answer('One', 100, 10), answer('Again', 100, 20)]
+  const user = start()
+  await ask(user, 'Hello')
+  await user.click(zdr())
+  await waitFor(() => expect(stored?.version).toBe(1))
+  await user.click(button('Regenerate'))
+  await waitFor(() => expect(stored?.version).toBe(2))
+  stored!.messages.push(said('user', 'phone'), said('assistant', 'Hi', record('complete', 'openai.gpt-oss-20b-1:0', 7, 3)))
+
+  await openSaved(user)
+
+  // Both replies asked for here, and the one asked for on the other device.
+  await waitFor(() => expect(panel()).toHaveTextContent('207 input tokens, 33 output tokens'))
+})
+
+test('a schema 1 conversation opens, says usage was not recorded, and saves on', async () => {
+  // As the API returns one: no IDs and no records.
+  stored = { version: 1, messages: [said('user', 'Hello'), said('assistant', 'One')] }
+  chat = [answer('Two', 300, 20)]
+  const user = start()
+  await openSaved(user)
+
+  expect(log()).toHaveTextContent("Usage wasn't recorded.")
+  expect(panel()).toHaveTextContent('This conversationunknown')
+
+  await ask(user, 'More')
+  await waitFor(() => expect(stored!.version).toBe(2))
+  expect(stored!.messages[1]).not.toHaveProperty('reply')
+  expect(stored!.messages[3].reply).toMatchObject({ status: 'complete' })
+  expect(panel()).toHaveTextContent('at least 300 input tokens, 20 output tokens')
+})
+
+test('saving again keeps lineage, and regenerating keeps the parent', async () => {
+  const asked = crypto.randomUUID()
+  const lineage = { parentMessageId: asked, attempt: { number: 2 } }
+  stored = {
+    version: 1,
+    messages: [said('user', 'Hello', { id: asked }), said('assistant', 'One', { id: crypto.randomUUID(), ...lineage })],
+  }
+  chat = [answer('Two'), answer('Three')]
+  const user = start()
+  await openSaved(user)
+
+  await ask(user, 'More')
+  await waitFor(() => expect(stored!.version).toBe(2))
+  expect(stored!.messages[1]).toMatchObject(lineage)
+
+  await openSaved(user)
+  // The latest reply has no lineage; give the earlier one the last word.
+  stored!.messages.splice(2)
+  stored!.version = 3
+  await openSaved(user)
+  await user.click(button('Regenerate'))
+  await waitFor(() => expect(stored!.version).toBe(4))
+  expect(stored!.messages[1].parentMessageId).toBe(asked)
+  expect(stored!.messages[1]).not.toHaveProperty('attempt')
+})
+
+test('refuses a saved part it cannot show, and stays usable', async () => {
+  stored = { version: 1, messages: [{ role: 'user', parts: [{ type: 'image' as 'text', text: 'x' }] }] }
+  const user = start()
   await user.click(button('Saved conversations'))
   await user.click(await screen.findByRole('button', { name: 'Open Hello' }))
 
-  await waitFor(() => expect(log()).toHaveTextContent("Usage wasn't recorded."))
-  expect(panel()).toHaveTextContent('This conversationunknown')
-  expect(panel()).toHaveTextContent("earlier usage wasn't recorded")
-
-  await ask(user, 'More')
-  expect(panel()).toHaveTextContent('at least 300 input tokens, 20 output tokens')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Hello')
+  expect(button('New chat')).toBeEnabled()
 })
 
 test('a small amount never reads as zero', () => {

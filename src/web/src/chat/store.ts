@@ -1,7 +1,7 @@
 // The current conversation: its messages, the reply in flight, and whether it
 // is saved. Held in memory. A conversation is written only while Zero Data
 // Retention is Off, which only the user can choose (docs/adr/0001).
-import type { Code, ConversationsApi, Result, SavedMessage } from '../conversations/api'
+import { textOf, type Code, type ConversationsApi, type Result, type SavedMessage } from '../conversations/api'
 import type { Availability } from './availability'
 import { choiceFor, MODELS, movedNotice, moveToOffered, offered, type Choice, type Model } from './catalog'
 import { NOTICES, streamReply } from './client'
@@ -22,9 +22,12 @@ export interface Snapshot {
   /** The model for the next reply. Kept across conversations; never saved. */
   choice: Choice
   messages: ChatMessage[]
-  /** Every request to a model in this conversation, kept or not. Never saved. */
+  /**
+   * Every request to a model in this conversation that this tab knows of. Only
+   * what a saved reply records is saved, and none of it is used for limits.
+   */
   spent: Spend[]
-  /** Opened from a saved copy, which does not record what it used. */
+  /** Opened from a saved copy, which records only the replies it holds. */
   reopened: boolean
   running: boolean
   /** 'removing': a delete was asked for and the API has not confirmed it. */
@@ -53,6 +56,33 @@ const CONFIRM_DELETE =
   'Turn Zero Data Retention on and delete the saved copy of this conversation? This cannot be undone.'
 
 const KEPT = 'Your previous reply is kept.'
+/** A saved copy records that a reply failed, not why. */
+export const DID_NOT_FINISH = 'This reply did not finish.'
+
+function toSaved({ id, role, text, status, usage, lineage }: ChatMessage): SavedMessage {
+  const message: SavedMessage = { id, role, parts: [{ type: 'text', text }], ...lineage }
+  if (!status || !usage) return message
+  const { model, effort, tokens } = usage
+  message.reply = {
+    status,
+    model,
+    ...(effort !== undefined && { effort }),
+    ...(tokens && { usage: { inputTokens: tokens.input, outputTokens: tokens.output } }),
+  }
+  return message
+}
+
+/** A saved message as this tab holds it. A schema 1 message has no ID yet. */
+function fromSaved(saved: SavedMessage): ChatMessage {
+  const { id = crypto.randomUUID(), role, parentMessageId, attempt, reply } = saved
+  const lineage = { ...(parentMessageId && { parentMessageId }), ...(attempt && { attempt }) }
+  const message: ChatMessage = { id, role, text: textOf(saved), lineage }
+  if (!reply) return message
+  const { status, model, effort, usage } = reply
+  const tokens = usage ? { input: usage.inputTokens, output: usage.outputTokens } : null
+  const notice = status === 'stopped' ? NOTICES.stopped : status === 'failed' ? DID_NOT_FINISH : undefined
+  return { ...message, status, notice, usage: { replyId: id, model, effort, tokens } }
+}
 
 /**
  * What a save would send. A reply still arriving, or with no text, is left out.
@@ -62,7 +92,7 @@ export const toSave = (messages: ChatMessage[]): SavedMessage[] =>
   messages
     .map((message) => (message.pending && message.replaces) || message)
     .filter((message) => !message.pending && message.text.trim() !== '')
-    .map(({ role, text }) => ({ role, content: text }))
+    .map(toSaved)
 
 /** True while leaving the conversation would lose something the user chose to save. */
 export const hasUnsaved = ({ retention, running, saved, messages }: Snapshot) => {
@@ -72,8 +102,23 @@ export const hasUnsaved = ({ retention, running, saved, messages }: Snapshot) =>
   return running || (current.length > 0 && JSON.stringify(current) !== saved)
 }
 
-const sameMessages = (a: SavedMessage[], b: SavedMessage[]) =>
-  a.length === b.length && a.every((message, i) => message.role === b[i].role && message.content === b[i].content)
+/** The same turns, whatever is recorded about them. */
+const sameTurns = (a: SavedMessage[], b: SavedMessage[]) =>
+  a.length === b.length && a.every((message, i) => message.role === b[i].role && textOf(message) === textOf(b[i]))
+
+/** The same turns and records. IDs are left out, and so is the order of fields. */
+const sameMessages = (a: SavedMessage[], b: SavedMessage[]) => {
+  const recorded = ({ reply, attempt }: SavedMessage) =>
+    JSON.stringify([
+      reply?.status,
+      reply?.model,
+      reply?.effort,
+      reply?.usage?.inputTokens,
+      reply?.usage?.outputTokens,
+      attempt?.number,
+    ])
+  return sameTurns(a, b) && a.every((message, i) => recorded(message) === recorded(b[i]))
+}
 
 const fresh = (choice: Choice = choiceFor()): Omit<Snapshot, 'offer'> => ({
   id: crypto.randomUUID(),
@@ -109,7 +154,6 @@ export function createChatStore(options: {
   let request: AbortController | null = null
   let queue: Promise<unknown> = Promise.resolve()
   let saving = 0
-  let nextMessage = 0
   const listeners = new Set<() => void>()
 
   const set = (change: Partial<Snapshot>) => {
@@ -152,7 +196,7 @@ export function createChatStore(options: {
     const theirs = found.value.messages
     if (sameMessages(theirs, messages)) return { ok: true, value: { version: found.value.version } }
     const ours =
-      sameMessages(theirs, messages.slice(0, theirs.length)) || unconfirmed.some((sent) => sameMessages(theirs, sent))
+      sameTurns(theirs, messages.slice(0, theirs.length)) || unconfirmed.some((sent) => sameTurns(theirs, sent))
     if (!ours) return { ok: false, code: 'version_conflict' }
     return api.save(state.id, found.value.version, messages)
   }
@@ -243,13 +287,14 @@ export function createChatStore(options: {
       : 'not_configured'
     if (of !== epoch) return
     // Counted even if the reply is discarded below: it was billed.
-    const usage: Spend = { model: choice.model, tokens }
+    const usage: Spend = { replyId, model: choice.model, effort: choice.effort, tokens }
     set({ spent: [...state.spent, usage] })
     update(replyId, ({ replaces, ...reply }) => {
       const words = notice ? NOTICES[notice] : undefined
       const complete = notice === null || notice === 'max_tokens'
       if (!complete && replaces && replaces.text.trim() !== '') return { ...replaces, notice: `${words} ${KEPT}` }
-      return { ...reply, pending: false, notice: words, usage }
+      const status = complete ? 'complete' : notice === 'stopped' ? 'stopped' : 'failed'
+      return { ...reply, pending: false, notice: words, status, usage }
     })
     // A newer request may have started while this one was ending.
     if (request !== controller) return
@@ -269,14 +314,13 @@ export function createChatStore(options: {
     },
 
     async send(text: string) {
-      const number = ++nextMessage
-      const replyId = `message-${number}-reply`
+      const replyId = crypto.randomUUID()
       const turns = recentTurns(state.messages, text)
       set({
         running: true,
         messages: [
           ...state.messages,
-          { id: `message-${number}-user`, role: 'user', text },
+          { id: crypto.randomUUID(), role: 'user', text },
           { id: replyId, role: 'assistant', text: '', pending: true },
         ],
       })
@@ -293,9 +337,12 @@ export function createChatStore(options: {
       if (asked?.role !== 'user' || reply?.role !== 'assistant') return
       const turns = recentTurns(state.messages.slice(0, -2), asked.text)
       set({ running: true })
-      // The same ID, so the reply is replaced where it is.
-      update(reply.id, () => ({ id: reply.id, role: 'assistant', text: '', pending: true, replaces: reply }))
-      await receive(reply.id, turns)
+      // A new ID, since it is another reply. It takes the old one's place and parent.
+      const replyId = crypto.randomUUID()
+      const { parentMessageId } = reply.lineage ?? {}
+      const lineage = parentMessageId ? { parentMessageId } : undefined
+      update(reply.id, () => ({ id: replyId, role: 'assistant', text: '', pending: true, lineage, replaces: reply }))
+      await receive(replyId, turns)
     },
 
     stop: () => request?.abort(),
@@ -349,13 +396,14 @@ export function createChatStore(options: {
       version = result.value.version
       mayExist = true
       unconfirmed = []
-      const messages: ChatMessage[] = result.value.messages.map(({ role, content }) => ({
-        id: `message-${++nextMessage}-saved`,
-        role,
-        text: content,
-      }))
-      // Loading the open conversation again keeps what this tab has counted.
-      const spent = id === state.id ? state.spent : []
+      const messages = result.value.messages.map(fromSaved)
+      // Loading the open conversation again keeps what this tab has counted, and
+      // adds replies it has not seen, such as from another device.
+      const counted = id === state.id ? state.spent : []
+      const unseen = messages.flatMap(({ usage }) =>
+        usage && !counted.some(({ replyId }) => replyId === usage.replyId) ? [usage] : [],
+      )
+      const spent = [...counted, ...unseen]
       const saved = JSON.stringify(toSave(messages))
       replace({ ...fresh(state.choice), id, messages, spent, reopened: true, retention: 'off', saved })
       return null

@@ -1,4 +1,6 @@
-/** What a saved conversation may hold. OpenTofu sets the counts and sizes. */
+import { hasOnly, isUuid, readMessage, textOf, type Message } from './format'
+
+/** What a saved conversation may hold. OpenTofu sets the counts and sizes; format.ts, the shape. */
 export interface Limits {
   maxConversations: number
   maxMessages: number
@@ -7,14 +9,7 @@ export interface Limits {
   maxVersions: number
 }
 
-export const MAX_USER_CHARS = 4_000
-export const MAX_ASSISTANT_CHARS = 64_000
 export const TITLE_CHARS = 60
-
-export interface Message {
-  role: 'user' | 'assistant'
-  content: string
-}
 
 export interface SaveRequest {
   /** The version the caller last saw, or 0 for a new conversation. */
@@ -23,13 +18,10 @@ export interface SaveRequest {
 }
 
 // The browser chooses the ID. It is only ever used under the caller's own sub.
-export const isConversationId = (id: unknown): id is string =>
-  typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)
+export const isConversationId = isUuid
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
-
-const hasOnly = (value: Record<string, unknown>, keys: string[]) => Object.keys(value).every((key) => keys.includes(key))
 
 /**
  * A save request, or null if anything about it is unexpected. A user, key,
@@ -54,18 +46,16 @@ export function readSave(body: string | null, isBase64Encoded: boolean, limits: 
   if (!Array.isArray(messages) || messages.length < 1 || messages.length > limits.maxMessages) return null
 
   const clean: Message[] = []
-  for (const message of messages) {
-    if (!isRecord(message) || !hasOnly(message, ['role', 'content'])) return null
-    const { role, content } = message
-    if (role !== 'user' && role !== 'assistant') return null
-    if (clean.length === 0 && role !== 'user') return null
-    const max = role === 'user' ? MAX_USER_CHARS : MAX_ASSISTANT_CHARS
-    if (typeof content !== 'string' || content.trim() === '' || content.length > max) return null
-    clean.push({ role, content })
+  const ids = new Set<string>()
+  for (const value of messages) {
+    const message = readMessage(value, ids)
+    if (!message || (clean.length === 0 && message.role !== 'user')) return null
+    if (message.id) ids.add(message.id)
+    clean.push(message)
   }
   return { version, messages: clean }
 }
 
 /** The start of the first message, on one line. Splits no surrogate pair. */
 export const titleOf = (messages: Message[]) =>
-  Array.from(messages[0].content.replace(/\s+/g, ' ').trim()).slice(0, TITLE_CHARS).join('')
+  Array.from(textOf(messages[0]).replace(/\s+/g, ' ').trim()).slice(0, TITLE_CHARS).join('')

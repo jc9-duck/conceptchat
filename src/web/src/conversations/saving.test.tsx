@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
+import { textOf, type SavedMessage } from './api'
 
 const apiUrl = 'https://abc123.execute-api.us-east-1.amazonaws.com/dev'
 const account = {
@@ -17,11 +18,13 @@ const account = {
 
 interface Stored {
   version: number
-  messages: { role: string; content: string }[]
+  messages: SavedMessage[]
 }
 const server = new Map<string, Stored>()
 /** Replies to use instead of the stand-in's, one per matching request. */
 const failures: { method: string; reply: (apply: () => Response) => Response | Promise<Response> }[] = []
+
+const said = (role: SavedMessage['role'], text: string): SavedMessage => ({ role, parts: [{ type: 'text', text }] })
 
 const json = (status: number, body: object) => new Response(JSON.stringify(body), { status })
 
@@ -29,7 +32,7 @@ function conversations(method: string, id: string | undefined, init: RequestInit
   if (!id) {
     const list = [...server].map(([key, { version, messages }]) => ({
       id: key,
-      title: messages[0].content,
+      title: textOf(messages[0]),
       version,
       state: 'saved',
       updatedAt: '2026-12-27T00:00:00.000Z',
@@ -143,10 +146,10 @@ test('turning it Off saves the conversation so far, then each later turn', async
     {
       version: 2,
       messages: [
-        { role: 'user', content: 'Hello' },
-        { role: 'assistant', content: 'Reply 1' },
-        { role: 'user', content: 'again' },
-        { role: 'assistant', content: 'Reply 2' },
+        expect.objectContaining(said('user', 'Hello')),
+        expect.objectContaining(said('assistant', 'Reply 1')),
+        expect.objectContaining(said('user', 'again')),
+        expect.objectContaining(said('assistant', 'Reply 2')),
       ],
     },
   ])
@@ -294,12 +297,12 @@ test('recovers when the reply to a save that worked is lost', async () => {
 test('does not overwrite a change made on another device', async () => {
   const { user } = await saved()
   const [id, stored] = [...server][0]
-  server.set(id, { version: 2, messages: [...stored.messages, { role: 'user', content: 'from my phone' }] })
+  server.set(id, { version: 2, messages: [...stored.messages, said('user', 'from my phone')] })
 
   await ask(user, 'from here')
 
   await says('The latest messages are not saved. An earlier copy is. It was changed on another device')
-  expect(server.get(id)!.messages.at(-1)!.content).toBe('from my phone')
+  expect(textOf(server.get(id)!.messages.at(-1)!)).toBe('from my phone')
   expect(screen.queryByRole('button', { name: 'Try saving again' })).not.toBeInTheDocument()
 
   await click(user, 'Load the saved version')

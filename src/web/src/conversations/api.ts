@@ -20,9 +20,31 @@ export type Code = (typeof SERVER_CODES)[number] | 'unauthorized' | 'throttled' 
 
 export type Result<T> = { ok: true; value: T } | { ok: false; code: Code }
 
+/** Saved format schema 2 (src/api/src/conversations/format.ts, which checks it). */
 export interface SavedMessage {
+  id?: string
   role: 'user' | 'assistant'
-  content: string
+  parts: { type: 'text'; text: string }[]
+  parentMessageId?: string
+  attempt?: { number: number }
+  reply?: {
+    status: 'complete' | 'stopped' | 'failed'
+    model: string
+    effort?: string
+    usage?: { inputTokens: number; outputTokens: number }
+  }
+}
+
+export const textOf = (message: SavedMessage) => message.parts.map((part) => part.text).join('')
+
+/** Refuses a shape this build cannot show, such as a part that is not text. */
+const isMessage = (value: unknown) => {
+  const { role, parts } = (value ?? {}) as Partial<SavedMessage>
+  return (
+    (role === 'user' || role === 'assistant') &&
+    Array.isArray(parts) &&
+    parts.every((part) => part?.type === 'text' && typeof part.text === 'string')
+  )
 }
 
 export interface Summary {
@@ -82,7 +104,7 @@ export function createConversationsApi(
       call('GET', '', (body) => (Array.isArray(body?.conversations) ? (body.conversations as Summary[]) : null)),
     read: (id: string) =>
       call('GET', `/${id}`, (body) =>
-        typeof body?.version === 'number' && Array.isArray(body.messages)
+        typeof body?.version === 'number' && Array.isArray(body.messages) && body.messages.every(isMessage)
           ? { version: body.version, messages: body.messages as SavedMessage[] }
           : null,
       ),

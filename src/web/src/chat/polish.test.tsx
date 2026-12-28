@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
+import type { SavedMessage } from '../conversations/api'
 import { chooseModel } from '../test/picker'
 import { Markdown } from '../components/Markdown'
 
@@ -21,7 +22,7 @@ const answer = (text: string, stopReason = 'end_turn') => () =>
 
 /** The chat replies to give, in order. */
 let chat: ((init: RequestInit) => Response)[] = []
-let stored: { version: number; messages: { role: string; content: string }[] } | null = null
+let stored: { version: number; messages: SavedMessage[] } | null = null
 /** Store the next save but lose its reply. */
 let loseReply = false
 
@@ -147,7 +148,7 @@ test.each([
   expect(within(log()).getByRole('alert')).toHaveTextContent('Your previous reply is kept.')
   expect(within(log()).getByText('Keep me')).toBeVisible()
   expect(within(log()).queryByText('Half')).toBeNull()
-  expect(stored).toMatchObject({ version: 1, messages: [{}, { content: 'Keep me' }] })
+  expect(stored).toMatchObject({ version: 1, messages: [{}, { parts: [{ type: 'text', text: 'Keep me' }] }] })
 })
 
 test('Stop during a regeneration keeps the previous reply', async () => {
@@ -180,9 +181,9 @@ test('a saved conversation saves the regenerated reply over the old one', async 
   await saveStatus('Saved.')
 
   await waitFor(() => expect(stored!.version).toBe(2))
-  expect(stored!.messages).toEqual([
-    { role: 'user', content: 'Hello' },
-    { role: 'assistant', content: 'New' },
+  expect(stored!.messages).toMatchObject([
+    { role: 'user', parts: [{ type: 'text', text: 'Hello' }] },
+    { role: 'assistant', parts: [{ type: 'text', text: 'New' }], reply: { status: 'complete' } },
   ])
 })
 
@@ -203,10 +204,10 @@ test('turning saving Off while regenerating saves the old reply until the new on
 
   await user.click(button('Regenerate'))
   await user.click(toggle())
-  await waitFor(() => expect(stored?.messages[1]?.content).toBe('Old'))
+  await waitFor(() => expect(stored?.messages[1]?.parts[0].text).toBe('Old'))
   finish()
 
-  await waitFor(() => expect(stored!.messages[1].content).toBe('New'))
+  await waitFor(() => expect(stored!.messages[1].parts[0].text).toBe('New'))
   expect(stored!.messages).toHaveLength(2)
 })
 
@@ -220,7 +221,7 @@ test('regenerating after a save whose reply was lost still saves the new reply',
   await within(log()).findByText('New')
 
   await saveStatus('Saved.')
-  expect(stored).toMatchObject({ version: 2, messages: [{}, { content: 'New' }] })
+  expect(stored).toMatchObject({ version: 2, messages: [{}, { parts: [{ type: 'text', text: 'New' }] }] })
 })
 
 test('renders markdown, including tables and code blocks', async () => {
@@ -296,15 +297,15 @@ test.each([
   expect(within(log()).getByRole('alert')).toHaveTextContent(words)
   expect(within(log()).getByRole('alert')).toHaveTextContent('Your previous reply is kept.')
   expect(within(log()).getByText('First reply')).toBeInTheDocument()
-  expect(stored!.messages.at(-1)).toEqual({ role: 'assistant', content: 'First reply' })
+  expect(stored!.messages.at(-1)).toMatchObject({ role: 'assistant', parts: [{ type: 'text', text: 'First reply' }] })
 
   await pick(user, 'qwen.qwen3-next-80b-a3b')
   await user.click(button('Regenerate'))
   await saveStatus('Saved.')
   expect(sentModel(2)).toBe('qwen.qwen3-next-80b-a3b')
   // The saved format is unchanged: no model or effort in it.
-  expect(stored!.messages).toEqual([
-    { role: 'user', content: 'Hello' },
-    { role: 'assistant', content: 'Second reply' },
+  expect(stored!.messages).toMatchObject([
+    { role: 'user', parts: [{ type: 'text', text: 'Hello' }] },
+    { role: 'assistant', parts: [{ type: 'text', text: 'Second reply' }] },
   ])
 })

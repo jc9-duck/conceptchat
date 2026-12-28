@@ -268,7 +268,7 @@ variable "conversation_max_messages" {
 variable "conversation_max_bytes" {
   description = "Largest save request, in bytes."
   type        = number
-  default     = 262144
+  default     = 393216
 }
 
 variable "conversation_max_versions" {

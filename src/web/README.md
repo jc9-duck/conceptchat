@@ -26,7 +26,7 @@ Both the sign-in page and the app show the [deployed version](../../infra/README
 
 ## Chat
 
-One conversation at a time, held in memory: a reload, **New chat**, or signing out discards it unless it was [saved](#saving-and-zero-data-retention). Each message is sent with as many recent exchanges as fit the API's limits. **Stop** cancels the browser's request and keeps the text that arrived; the model may [keep generating](../api/README.md#chat) on the server. A saved copy does not record that a reply was stopped or cut off, so it reads as complete when opened again (#58).
+One conversation at a time, held in memory: a reload, **New chat**, or signing out discards it unless it was [saved](#saving-and-zero-data-retention). Each message is sent with as many recent exchanges as fit the API's limits. **Stop** cancels the browser's request and keeps the text that arrived; the model may [keep generating](../api/README.md#chat) on the server. A saved copy records that a reply was stopped or failed, and shows it when reopened.
 
 **Copy message** copies a message as written, markdown included; each code block has its own **Copy code**.
 
@@ -53,9 +53,11 @@ Under each reply: its model, input and output tokens, and estimated cost. The **
 - The cost is an **estimate of model tokens only**, at the prices in [`config/models.json`](../../config/README.md). It is not a bill and leaves out Lambda, API Gateway, storage, and keys.
 - Regenerated and discarded replies stay in the total, because they were billed.
 - A stopped or failed reply reads "usage unknown", and the total says it is incomplete. This includes a request refused before it reached the model, such as at the daily cap, which was probably not billed.
-- Totals are kept in this tab only and are not saved with a conversation. A reopened conversation says earlier usage wasn't recorded.
+- A [saved conversation](#saving-and-zero-data-retention) records each reply's model, effort, and counts, so a reopened one shows them, on any device. Its total covers only the replies it holds: regenerated, discarded, and empty ones are not saved, so it reads "at least". Replies saved before this read "Usage wasn't recorded."
+- A reply whose model is no longer offered reads "cost unknown". A cost is worked out at today's price, not the price when the reply was made.
+- With Zero Data Retention On, totals are kept in this tab only.
 
-The **Model** and **Effort** menus, inside the message box under the text, list [`config/models.json`](../../config/README.md). The choice applies to the next reply and to **Regenerate**, lasts until a reload or sign-out, and is not saved with the conversation. **Effort** shows only for a model with levels. A model that is removed, refused, or not found reads "This model is unavailable. Pick another.", and the message and any earlier reply stay.
+The **Model** and **Effort** menus, inside the message box under the text, list [`config/models.json`](../../config/README.md). The choice applies to the next reply and to **Regenerate**, lasts until a reload or sign-out. Opening a saved conversation does not change it. **Effort** shows only for a model with levels. A model that is removed, refused, or not found reads "This model is unavailable. Pick another.", and the message and any earlier reply stay.
 
 The Model button opens a list by publisher, A to Z, newest first by the date each model arrived on Bedrock. It includes [discovered models](../../config/README.md#discovered-models), and leaves out what the [daily model check](../../config/README.md#daily-check) found not working, read once from `GET /models` when the app loads. If that moves the choice, a message under the box says so; another line says when the models were last checked. If the request fails, the whole catalog is listed.
 
@@ -63,7 +65,7 @@ The Model button opens a list by publisher, A to Z, newest first by the date eac
 
 The **Zero Data Retention** toggle is On for every new conversation ([ADR 0001](../../docs/adr/0001-zero-data-retention.md)). While it is On the browser sends no save or delete request, and it asks for the saved list only when you open it.
 
-- **Off** saves the conversation so far, then again after each reply, including a stopped or failed one. Empty replies are left out.
+- **Off** saves the conversation so far, then again after each reply, including a stopped or failed one. Empty replies are left out. With each reply it saves whether it completed, stopped, or failed (not why), its model, effort, and token counts ([format](../api/README.md#saved-format-schema-2)). A reopened reply does not repeat the length-limit notice.
 - **On again** asks for confirmation, then deletes the saved copy. The toggle turns On only when the API confirms. Until then nothing more is saved, and the delete can be tried again.
 - **Saved conversations** lists them, to open, continue, or delete (with confirmation), on any device signed in to the same account.
 

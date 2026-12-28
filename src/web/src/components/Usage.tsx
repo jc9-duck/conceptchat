@@ -64,13 +64,18 @@ export function ConversationUsage({ state }: { state: Snapshot }) {
       </dl>
       {unknown > 0 && (
         <p>
-          Total is incomplete: usage is unknown for {unknown === 1 ? '1 reply' : `${unknown} replies`}.
+          Total is incomplete: usage or price is unknown for {unknown === 1 ? '1 reply' : `${unknown} replies`}.
         </p>
       )}
-      {reopened && <p>Total is incomplete: earlier usage wasn't recorded for this saved conversation.</p>}
+      {reopened && (
+        <p>
+          Total is incomplete: a saved conversation records only the replies it holds, not those regenerated, discarded,
+          or left empty, and older saves record no usage.
+        </p>
+      )}
       <p>
-        Cost is an estimate of model tokens only, not a bill. It includes replies that were regenerated or discarded, and
-        is kept only in this tab.
+        Cost is an estimate of model tokens only, not a bill. It includes replies that were regenerated or discarded in
+        this tab. With Zero Data Retention On, nothing here is kept after the tab.
       </p>
     </details>
   )

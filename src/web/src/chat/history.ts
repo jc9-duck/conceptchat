@@ -3,6 +3,7 @@
  * browser resends recent turns. These limits mirror the server's
  * (src/api/src/chat/limits.ts), which enforces them.
  */
+import type { SavedMessage } from '../conversations/api'
 import type { Spend } from './usage'
 
 export const MAX_USER_CHARS = 4_000
@@ -20,8 +21,12 @@ export interface ChatMessage {
   pending?: boolean
   /** A fixed message about how the reply ended. Never server or model text. */
   notice?: string
-  /** What this reply used. Absent on a reply opened from a saved copy. Never saved. */
+  /** How an ended reply ended. Saved with what it used. */
+  status?: NonNullable<SavedMessage['reply']>['status']
+  /** What this reply used. Absent on a reply saved before this was recorded. */
   usage?: Spend
+  /** Lineage from a saved copy, kept so that saving again does not drop it. */
+  lineage?: Pick<SavedMessage, 'parentMessageId' | 'attempt'>
   /** While regenerating: the reply this one will replace if it completes. */
   replaces?: ChatMessage
 }
