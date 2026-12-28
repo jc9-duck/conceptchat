@@ -1,5 +1,5 @@
 # #154, #162: which models answer. A function asks each open-weight model
-# Bedrock lists, once a day and after each deploy (deploy.sh),
+# Bedrock lists, once a day and when deploy.sh --check-models asks (#185),
 # and stores the result. GET /models and chat (api.tf) read it. No alarm: the free allowance of ten is used up.
 # This result is the whole model list, and it is kept however old (#171). Costs:
 # docs/cost.md.

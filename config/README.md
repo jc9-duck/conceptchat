@@ -70,7 +70,7 @@ It uses your permissions, not the function's, so it does not test the IAM policy
 
 ## Daily check
 
-A function runs the probe once a day (EventBridge Scheduler) and after each `deploy.sh`, with the deployed output limit, time limit, and one retry, under its own role, which may invoke only the approved families ([`infra/dev/model-check.tf`](../infra/dev/model-check.tf)). Every call starts with a 100-token budget and 30 seconds; a model that only reasoned is asked again with the full limit. Opening the picker never calls a model. The app reads the result from `GET /models` when it loads.
+A function runs the probe once a day (EventBridge Scheduler) and when you run `bash infra/deploy.sh --check-models` (also, without the flag, on the deploy that creates it), with the deployed output limit, time limit, and one retry, under its own role, which may invoke only the approved families ([`infra/dev/model-check.tf`](../infra/dev/model-check.tf)). Every call starts with a 100-token budget and 30 seconds; a model that only reasoned is asked again with the full limit. Opening the picker never calls a model. The app reads the result from `GET /models` when it loads.
 
 | Result for a level | Effect |
 | --- | --- |
@@ -85,7 +85,7 @@ Only the failing level is hidden; a model goes when none of its levels is left. 
 
 Limits:
 
-- A check after a deploy counts like a daily one, so three deploys during a long throttle can hide a level until it next passes.
+- A check run from a deploy counts like a daily one, so three of them during a long throttle can hide a level until it next passes.
 - A tab already open keeps the list it loaded.
 - No alarm watches the check, because the free alarm allowance is used up. The app shows when the models were last checked; an old date means the check has stopped.
 - With `chat_enabled = false` it calls no model, and the list is left as it was.

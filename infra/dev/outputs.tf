@@ -74,7 +74,7 @@ output "alarm_topic_arn" {
 }
 
 output "model_check_function_arn" {
-  description = "Function that checks which models answer. deploy.sh runs it."
+  description = "Function that checks which models answer. deploy.sh --check-models runs it."
   value       = one(aws_lambda_function.model_check[*].arn)
 }
 
