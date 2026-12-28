@@ -6,10 +6,13 @@
 # Do not add log delivery or exception_level: both can expose what was asked.
 
 locals {
-  tools_config = jsondecode(file("${path.module}/../../config/tools.json"))
+  # The committed servers, and your own, which Git ignores (npm run tools:add).
+  tools_local_file = "${path.module}/../../config/tools.local.json"
+  tools_config     = jsondecode(file("${path.module}/../../config/tools.json"))
+  tools_local      = fileexists(local.tools_local_file) ? jsondecode(file(local.tools_local_file)).servers : []
 
   tools_count        = var.tools_enabled ? 1 : 0
-  tools_servers      = { for server in local.tools_config.servers : server.id => server if var.tools_enabled }
+  tools_servers      = { for server in concat(local.tools_config.servers, local.tools_local) : server.id => server if var.tools_enabled }
   tools_gateway_name = "openchat-dev-tools"
 }
 

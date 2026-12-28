@@ -4,7 +4,20 @@
 
 ## Tools
 
-`tools.json` lists the MCP servers and the only tools that may be called on them (#150). For each tool: the description and input schema the model will see, and arguments added to every call, such as 3 search results. The Gateway (`infra/dev/tools.tf`) makes one target for each server, and `npm run tools:check` compares the file with what the Gateway offers. **Chat does not read it yet.** Adding a server or a tool needs the owner's approval: review its [threats and terms](../docs/mcp-tools-review.md). A tool that changes anything also needs [single-use approval](../docs/mcp-tools-design.md#approval-with-no-state), which is not designed.
+`tools.json` lists the MCP servers and the only tools that may be called on them (#150). For each tool: the description and input schema the model will see, and arguments added to every call, such as 3 search results. The Gateway (`infra/dev/tools.tf`) makes one target for each server, and `npm run tools:check` compares the file with what the Gateway offers. **Chat does not read it yet.**
+
+### Your own servers
+
+`config/tools.local.json` holds servers for your deployment only; Git ignores it. From `src/api`, after `npm ci`:
+
+```bash
+npm run tools:add -- <id> <https address>                            # lists its tools, writes nothing
+npm run tools:add -- <id> <https address> --tools a,b --name "Name"  # adds those tools
+```
+
+Then run `bash infra/deploy.sh`. To remove a server, delete its entry and deploy again. **You are adding it at your own risk:** read its terms, and read every description the script prints, because the model sees it. Only servers that need no sign-in work, and only add tools that change nothing: there is no single-use approval yet. The file exists only on your computer, so deploying from another one removes those servers.
+
+The review rule below is for servers committed to `tools.json`. Adding a server or a tool needs the owner's approval: review its [threats and terms](../docs/mcp-tools-review.md). A tool that changes anything also needs [single-use approval](../docs/mcp-tools-design.md#approval-with-no-state), which is not designed.
 
 ## Which models are offered
 

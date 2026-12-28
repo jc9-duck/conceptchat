@@ -35,7 +35,7 @@ export function parseGatewayUrl(value: string) {
   return { url, region: match[1]! }
 }
 
-async function readLimited(response: Response) {
+export async function readLimited(response: Response) {
   const chunks: Uint8Array[] = []
   let size = 0
   for await (const chunk of response.body ?? []) {

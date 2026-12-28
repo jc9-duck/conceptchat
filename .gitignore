@@ -46,6 +46,9 @@ credentials.json
 *.tfstate.*
 *.tfplan
 *.tfvars
+
+# #150: a deployer's own MCP servers.
+config/tools.local.json
 *.tfvars.json
 crash.log
 crash.*.log

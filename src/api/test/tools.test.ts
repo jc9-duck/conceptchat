@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vitest'
-import { callArguments, checkTools, printable, SAMPLE_ARGUMENTS, schemaProblems } from '../src/tools/check'
-import { gatewayName, SERVERS } from '../src/tools/config'
+import { callArguments, checkTools, printable, schemaProblems } from '../src/tools/check'
+import { serverEntry, visible } from '../src/tools/add'
+import { gatewayName, mergeServers, SERVERS, type Server } from '../src/tools/config'
 import { gatewayClient, MAX_RESPONSE_BYTES, parseGatewayUrl, parseReply, type GatewayRequest } from '../src/tools/gateway'
+import { serverTools } from '../src/tools/server'
 
 const URL_ = 'https://openchat-dev-tools-abc123.gateway.bedrock-agentcore.us-east-1.amazonaws.com/mcp'
 const credentials = { accessKeyId: 'test-id', secretAccessKey: 'test-secret' }
@@ -17,7 +19,7 @@ describe('config/tools.json', () => {
 
   test('has a sample call for every tool, and server ids a target may be named', () => {
     for (const { server, tool } of tools) {
-      expect(SAMPLE_ARGUMENTS[tool.name]).toBeDefined()
+      expect(tool.sample).toBeDefined()
       expect(server.id).toMatch(/^[0-9a-zA-Z]+(-[0-9a-zA-Z]+)*$/)
       expect(server.endpoint).toMatch(/^https:\/\//)
     }
@@ -107,5 +109,51 @@ describe('check', () => {
 
   test('strips terminal escape codes from server text', () => {
     expect(printable('a\u001b[2Jb\u202ec')).toBe('a [2Jb c')
+  })
+})
+
+describe('adding a server', () => {
+  const offered = [{ name: 'look_up', description: 'Look\u202e up\u200b.\nTwo.', inputSchema: { type: 'object' } }]
+
+  test('keeps only the chosen tools, without hidden characters', () => {
+    expect(serverEntry('mine', 'Mine', 'https://example.com/mcp', offered, ['look_up']).tools).toEqual([
+      { name: 'look_up', description: 'Look up.\nTwo.', inputSchema: { type: 'object' } },
+    ])
+    expect(() => serverEntry('mine', 'Mine', 'https://example.com/mcp', offered, ['other'])).toThrow('no tool')
+    expect(visible('a\u001b[2Jb')).toBe('a[2Jb')
+  })
+
+  test('a local file cannot replace a committed server or use plain http', () => {
+    const local = (id: string, endpoint: string): Server => ({ id, name: id, endpoint, tools: [] })
+    expect(mergeServers(SERVERS, [local('mine', 'https://example.com')])).toHaveLength(SERVERS.length + 1)
+    expect(() => mergeServers(SERVERS, [local('aws-docs', 'https://example.com')])).toThrow('two servers')
+    expect(() => mergeServers(SERVERS, [local('mine', 'http://example.com')])).toThrow('https://')
+    expect(() => mergeServers(SERVERS, [local('a_b', 'https://example.com')])).toThrow('server id')
+  })
+
+  test('starts a session, follows pages, and follows no redirect', async () => {
+    const seen: { method: string; session?: string; redirect?: string }[] = []
+    const result = await serverTools('https://example.com/mcp', async (_url, init) => {
+      const message = JSON.parse(init!.body as string)
+      seen.push({ method: message.method, session: (init!.headers as Record<string, string>)['mcp-session-id'], redirect: init!.redirect })
+      if (message.id === undefined) return new Response(null, { status: 202 })
+      const answer =
+        message.method === 'initialize'
+          ? { protocolVersion: '2025-03-26' }
+          : message.params.cursor
+            ? { tools: [{ name: 'b' }] }
+            : { tools: [{ name: 'a' }], nextCursor: '2' }
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: answer }), {
+        headers: { 'mcp-session-id': 's1' },
+      })
+    })
+    expect(result.tools.map((tool) => tool.name)).toEqual(['a', 'b'])
+    expect(seen.map((s) => s.method)).toEqual(['initialize', 'notifications/initialized', 'tools/list', 'tools/list'])
+    expect(seen[1]!.session).toBe('s1')
+    expect(seen.every((s) => s.redirect === 'error')).toBe(true)
+  })
+
+  test('says when a server wants a sign-in', async () => {
+    await expect(serverTools('https://example.com', async () => new Response('', { status: 401 }))).rejects.toThrow('sign-in')
   })
 })

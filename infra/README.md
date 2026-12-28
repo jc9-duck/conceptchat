@@ -642,7 +642,7 @@ To rebuild the list from nothing, delete the item `latest` from the `openchat-de
 `tools_enabled = true` creates an AgentCore Gateway to the MCP servers in [`config/tools.json`](../config/tools.json), and a role with no permissions. The app does not call it. Read the [threat review](../docs/mcp-tools-review.md) first.
 
 1. Add `tools_enabled = true` to `infra/dev/terraform.tfvars`.
-2. From an up-to-date `main`, run `bash infra/deploy.sh`. The plan should add one role, one Gateway, and one target. If the Gateway fails because it cannot assume the new role, run it again.
+2. From an up-to-date `main`, run `bash infra/deploy.sh`. The plan should add one role, one Gateway, and one target for each server, including [your own](../config/README.md#your-own-servers). If the Gateway fails because it cannot assume the new role, run it again.
 3. From `src/api`:
 
    ```bash

@@ -16,7 +16,8 @@
             "required": ["search_phrase"],
             "additionalProperties": false
           },
-          "fixedArguments": { "limit": 3 }
+          "fixedArguments": { "limit": 3 },
+          "sample": { "search_phrase": "Amazon Bedrock AgentCore Gateway" }
         },
         {
           "name": "aws___read_documentation",
@@ -45,7 +46,8 @@
             "required": ["requests"],
             "additionalProperties": false
           },
-          "fixedItemArguments": { "requests": { "max_length": 6000 } }
+          "fixedItemArguments": { "requests": { "max_length": 6000 } },
+          "sample": { "requests": [{ "url": "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway.html" }] }
         }
       ]
     }
