@@ -614,9 +614,9 @@ Set `chat_enabled = false` and apply; this also stops the model check's calls. T
 
 ## Model check (#154, #162)
 
-[`dev/model-check.tf`](dev/model-check.tf): a function that asks each [discovered model](../config/README.md#which-models-are-offered) at each level, an EventBridge Scheduler schedule that runs it once a day, and a table holding the result, which is the app's whole model list (`GET /models`). It exists with Cognito. The rules: [config/README.md](../config/README.md#daily-check). Cost: [docs/cost.md](../docs/cost.md#model-check-154-162). **Removing the hand-picked list (#171) is not yet applied or tried against AWS.** After deploying it, check that the app offers Nemotron 3 Super, and read the log for `skipped no_price`: it means an approved model was not matched to a price. Until the check at the end of `deploy.sh` finishes, models that were hand-picked before are not offered.
+[`dev/model-check.tf`](dev/model-check.tf): a function that asks each [discovered model](../config/README.md#which-models-are-offered) at each level, an EventBridge Scheduler schedule that runs it once a day, and a table holding the result, which is the app's whole model list (`GET /models`). It exists with Cognito. The rules: [config/README.md](../config/README.md#daily-check). Cost: [docs/cost.md](../docs/cost.md#model-check-154-162). **Removing the hand-picked list (#171) is not yet applied or tried against AWS.** After deploying it, check that the app offers Nemotron 3 Super, and read the log for `skipped no_price`: it means an approved model was not matched to a price. Until a check finishes (`deploy.sh --check-models`), models that were hand-picked before are not offered.
 
-`deploy.sh` runs it last and prints a count, such as `{"check":"done","passed":11,"failed":0,"hidden":0,"added":4}`. A failure there is a warning: the deployment stands. The deploy session needs rights for `scheduler` and `lambda:InvokeFunction`.
+`bash infra/deploy.sh --check-models` runs it last and prints a count. Without the flag `deploy.sh` leaves it to the daily run, except on the deploy that creates it (#185). Use the flag after changing `config/models.json`, `chat_max_output_tokens`, or the check's own code. The count looks like `{"check":"done","passed":11,"failed":0,"hidden":0,"added":4}`. A failure there is a warning: the deployment stands. The deploy session needs rights for `scheduler` and `lambda:InvokeFunction`.
 
 | Role | May |
 | --- | --- |
@@ -635,7 +635,7 @@ aws lambda invoke --region us-east-1 --cli-read-timeout 910 \
 
 After the first apply, check that the schedule's next daily run appears in that log group, and that the app shows **Models last checked**.
 
-To rebuild the list from nothing, delete the item `latest` from the `openchat-dev-model-status` table and run the check again: no model is offered in between. To roll back, revert on `main` and run `deploy.sh`.
+To rebuild the list from nothing, delete the item `latest` from the `openchat-dev-model-status` table and run the check again (`deploy.sh --check-models`): no model is offered in between. To roll back, revert on `main` and run `deploy.sh`.
 
 ## Tools Gateway (#150)
 

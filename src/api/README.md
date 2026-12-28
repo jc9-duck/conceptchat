@@ -63,7 +63,7 @@ The final `done` event carries `"usage": {"inputTokens": 12, "outputTokens": 34}
 
 ## Model check
 
-[`model-check.ts`](src/model-check.ts) is not behind the API. Scheduler and `deploy.sh` run it ([rules](../../config/README.md#daily-check)). `GET /models` answers, for any signed-in user:
+[`model-check.ts`](src/model-check.ts) is not behind the API. Scheduler and `deploy.sh --check-models` run it ([rules](../../config/README.md#daily-check)). `GET /models` answers, for any signed-in user:
 
 ```json
 { "checkedAt": "2026-12-28T09:00:00.000Z", "default": "openai.gpt-oss-20b-1:0",
