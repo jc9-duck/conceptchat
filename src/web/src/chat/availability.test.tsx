@@ -71,8 +71,8 @@ test('shows only the levels that passed, and sends the closest to Medium', async
   expect(JSON.parse(sent()[0][1].body as string)).toMatchObject({ model: NEMOTRON.id, effort: 'low' })
 })
 
-test('takes the first model when the preferred one is not offered', async () => {
-  answer(checked([GPT_120, QWEN]))
+test('starts on the model the server names, wherever it is in the list', async () => {
+  answer(checked([QWEN, GPT_120], { default: GPT_120.id }))
   render(<App account={account} apiUrl={apiUrl} />)
 
   await lastChecked()

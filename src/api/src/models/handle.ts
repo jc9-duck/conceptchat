@@ -2,6 +2,7 @@ import type { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { readIdentity } from '../claims'
 import { respond } from '../http'
+import { defaultOf } from './default'
 import { addedModels, readStatus } from './status'
 
 export interface Deps {
@@ -10,7 +11,7 @@ export interface Deps {
   now(): Date
 }
 
-/** The models to offer, and when they were last checked. */
+/** The models to offer, which one starts selected, and when they were last checked. */
 export async function handleModels(event: APIGatewayProxyEvent, deps: Deps) {
   if (!readIdentity(event.requestContext.authorizer?.claims, deps.env.CLIENT_ID)) {
     console.warn('deny: claims_rejected')
@@ -20,9 +21,11 @@ export async function handleModels(event: APIGatewayProxyEvent, deps: Deps) {
     const table = deps.env.STATUS_TABLE
     if (!table) throw new Error('not configured')
     const status = await readStatus(deps.dynamo, table)
+    const added = addedModels(status)
     return respond(event, 200, {
       checkedAt: status?.checkedAt ?? null,
-      added: addedModels(status),
+      default: defaultOf(added, status?.released) ?? null,
+      added,
       released: status?.released ?? {},
     })
   } catch {

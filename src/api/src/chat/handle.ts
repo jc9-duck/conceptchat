@@ -2,6 +2,7 @@ import type { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime'
 import type { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { readIdentity } from '../claims'
+import { defaultOf } from '../models/default'
 import { addedModels, readStatus } from '../models/status'
 import { findChoice, type Choice, type Refusal } from './catalog'
 import { readRequest } from './limits'
@@ -41,7 +42,9 @@ async function offeredChoice(model: string | undefined, effort: string | undefin
   try {
     const table = deps.env.STATUS_TABLE
     if (!table) return null
-    return findChoice(addedModels(await readStatus(deps.dynamo, table)), model, effort)
+    const status = await readStatus(deps.dynamo, table)
+    const offered = addedModels(status)
+    return findChoice(offered, model, effort, defaultOf(offered, status?.released))
   } catch {
     return null
   }

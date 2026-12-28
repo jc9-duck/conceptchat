@@ -1,6 +1,5 @@
 // The models offered: exactly what the last model check passed (#154, #171),
 // read from GET /models. None is built in. The server checks every choice again.
-import config from '../../../../config/models.json'
 
 export interface Price {
   inputUsdPerMillion: number
@@ -59,11 +58,11 @@ const DEFAULT_ORDER = ['medium', 'low', 'high', 'none']
 
 /**
  * The model at its default level. A model that is unknown or not offered gives
- * the preferred model, or the first one offered.
+ * the default the server named, or failing that the first one offered.
  */
-export function choiceFor(modelId: string, models: Model[]): Choice {
+export function choiceFor(modelId: string, models: Model[], fallback = ''): Choice {
   const named = (id: string) => models.find((entry) => entry.id === id)
-  const model = named(modelId) ?? named(config.defaultModel) ?? models[0]
+  const model = named(modelId) ?? named(fallback) ?? models[0]
   if (!model) return { model: '' }
   return { model: model.id, effort: DEFAULT_ORDER.find((level) => model.efforts.some((e) => e.level === level)) }
 }

@@ -1,5 +1,10 @@
 {
-  "defaultModel": "nvidia.nemotron-super-3-120b",
+  "defaultOrder": [
+    { "prefix": "nvidia.nemotron", "includes": "super" },
+    { "prefix": "nvidia.nemotron", "includes": "ultra" },
+    { "prefix": "nvidia.nemotron", "includes": "nano" },
+    { "prefix": "openai.gpt-oss" }
+  ],
   "discovery": {
     "maxModelUsdPerChat": 0.01,
     "testTokens": 100,
@@ -18,6 +23,7 @@
   },
   "effortLevels": [
     { "prefix": "nvidia.nemotron-super", "levels": ["none", "low", "medium", "high"] },
+    { "prefix": "nvidia.nemotron-nano-3", "levels": ["none", "low", "medium", "high"] },
     { "prefix": "openai.gpt-oss", "levels": ["low", "medium", "high"] }
   ]
 }

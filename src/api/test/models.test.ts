@@ -165,6 +165,8 @@ test('checks every level with chat’s settings, stores the result, and the app 
   expect(response.statusCode).toBe(200)
   const body = JSON.parse(response.body) as { checkedAt: string; added: { id: string; efforts?: string[] }[] }
   expect(body.checkedAt).toBe(NOW.toISOString())
+  // The preferred model's Off level failed, but it is still offered.
+  expect(body).toMatchObject({ default: IDS[0] })
   expect(body.added.map(({ id, efforts }) => [id, efforts])).toEqual([
     [IDS[0], withoutFirst],
     [IDS[1], ['low', 'medium', 'high']],
@@ -187,7 +189,7 @@ test('calls no model while chat is off', async () => {
 describe('GET /models', () => {
   test('says nothing was checked, and offers nothing, before the first check', async () => {
     const response = await handleModels(request(user), reading(table()))
-    expect(JSON.parse(response.body)).toEqual({ checkedAt: null, added: [], released: {} })
+    expect(JSON.parse(response.body)).toEqual({ checkedAt: null, default: null, added: [], released: {} })
   })
 
   test('refuses another client’s token without reading anything', async () => {

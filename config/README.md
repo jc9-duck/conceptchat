@@ -15,7 +15,17 @@ Each check lists the Bedrock models in the Region and asks those that meet every
 
 The price limit keeps the chat cap meaningful, so dearer open models (DeepSeek V3.2, Kimi, MiniMax, the large Qwen3 and GLM) are left out although their families are listed. Amazon Ergo is left out: it needs cross-Region inference and is far above the limit.
 
-`defaultModel` is a **preference**, not an entry: it starts selected when the check offers it, and otherwise the first model offered does.
+## The default model
+
+The default starts selected, and answers a request that names no model (#173). `defaultOrder` says what to prefer:
+
+1. NVIDIA Nemotron Super
+2. NVIDIA Nemotron Ultra
+3. NVIDIA Nemotron Nano
+4. OpenAI gpt-oss
+5. The first model offered
+
+The first line with a model on offer wins, and within it the newest by Bedrock's release date. So **a newer Nemotron Super takes over by itself** once it passes the check, and the default returns to a preferred model when that model passes again. There is no default only when no model is offered. A line matches model IDs by prefix and a word in them, so check it if NVIDIA changes how it names models.
 
 **Licenses are not reviewed model by model.** Approving a family approves what Bedrock lists under it. Using a model accepts [AWS's terms for its provider](https://aws.amazon.com/legal/bedrock/third-party-models/); no model is bought through AWS Marketplace, and the policy has no permission to subscribe. Reviewed earlier (#148): the [NVIDIA Nemotron Open Model License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-nemotron-open-model-license/) (includes an indemnity), gpt-oss's [Apache 2.0](https://huggingface.co/openai/gpt-oss-120b/blob/main/LICENSE) and [usage policy](https://huggingface.co/openai/gpt-oss-120b/blob/main/USAGE_POLICY), and Qwen3 Next's [Apache 2.0](https://huggingface.co/Qwen/Qwen3-Next-80B-A3B-Instruct/blob/main/LICENSE).
 
@@ -30,11 +40,12 @@ These families are also the models a [saved reply](../src/api/README.md#saved-fo
 | Prefix | Levels |
 | --- | --- |
 | `nvidia.nemotron-super` | Off, Low, Medium, High |
+| `nvidia.nemotron-nano-3` | Off, Low, Medium, High |
 | `openai.gpt-oss` | Low, Medium, High |
 
 Medium is selected (#158), or the closest level that passed. The check tries each level, and one is offered only once it has passed. Replies may use up to 4,096 output tokens (`chat_max_output_tokens`), with reasoning assumed to count toward that; the chat function has 180 seconds to write one. If a model spends it all reasoning, or finishes with no text, the reply says so.
 
-- The model cards list those levels for Nemotron 3 Super and gpt-oss. Other Nemotron models get no menu, because their cards were not read.
+- The model cards list those levels for Nemotron 3 Super, Nemotron Nano 3 30B (read 2026-12-28) and gpt-oss. Other models get no menu.
 - **Not confirmed:** no AWS page read shows the `reasoning_effort` field in a Converse call to these models. The [OpenAI parameters page](https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-openai.html) says to put other chat-completion fields in `additionalModelRequestFields`. A pass shows the call was accepted, not that the level changed anything.
 
 ## Probe
@@ -52,23 +63,6 @@ It uses your permissions, not the function's, so it does not test the IAM policy
 ### Tool use
 
 `npm run probe:tools` asks every discovered model, at every level, to use a made-up tool through the same call (#150). It is billed, for the owner, and changes nothing in the app. How to run it, what it costs and what AWS's docs say are in [`docs/tool-use-results.md`](../docs/tool-use-results.md).
-
-## Discovered models
-
-Each check also lists the Bedrock models in the Region and asks those that meet every rule below. A model is offered **only after it answers**, under its publisher, with no effort menu.
-
-| Rule | Set by |
-| --- | --- |
-| ID starts with an approved family: Nemotron, gpt-oss, Qwen3, Gemma, Ministral 3, GLM, DeepSeek, Kimi, MiniMax | `discovery.families` |
-| ID contains none of `guard`, `embed`, `-max` (safety classifiers, embeddings, closed Qwen) | `discovery.exclude` |
-| Text in, streamed text out, callable directly in the Region, not marked Legacy | Bedrock's listing |
-| AWS's [public price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json) has a Standard price, and the largest chat costs at most USD 0.01 in model charges | `discovery.maxModelUsdPerChat` |
-
-The price limit keeps the chat cap meaningful, so dearer open models (DeepSeek V3.2, Kimi, MiniMax, the large Qwen3 and GLM) are left out although their families are listed. Amazon Ergo is left out: it needs cross-Region inference and is far above the limit.
-
-**The licenses of discovered models have not been reviewed one by one.** Approving a family approves what Bedrock lists under it. The Zero Data Retention note and the welcome (#167) rely on AWS's [abuse detection](https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html) page, which names the models whose traffic it keeps: on 2026-12-28 it named none in any approved family. **Check it before approving a family.**
-
-These families are also the models a [saved reply](../src/api/README.md#saved-format-schema-2) may name. **Do not remove a family** that saved conversations may name, or they can no longer be saved. To stop offering one, add its prefix to `discovery.exclude`.
 
 ## Daily check
 

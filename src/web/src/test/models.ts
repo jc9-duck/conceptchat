@@ -21,4 +21,4 @@ export const GPT_120 = model('openai.gpt-oss-120b-1:0', 'OpenAI gpt-oss-120b', '
 export const GPT_20 = model('openai.gpt-oss-20b-1:0', 'OpenAI gpt-oss-20b', 'OpenAI', 0.07, 0.3, ['low', 'medium', 'high'])
 export const QWEN = model('qwen.qwen3-next-80b-a3b', 'Qwen3 Next 80B A3B', 'Qwen', 0.15, 1.2)
 
-export const LIST: Availability = { checkedAt: null, added: [NEMOTRON, GPT_120, GPT_20, QWEN], released: {} }
+export const LIST: Availability = { checkedAt: null, default: NEMOTRON.id, added: [NEMOTRON, GPT_120, GPT_20, QWEN], released: {} }

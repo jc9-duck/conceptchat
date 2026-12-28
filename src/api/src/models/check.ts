@@ -9,6 +9,7 @@ import type { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime'
 import type { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import { choicesOf } from '../chat/catalog'
 import { probeAll, type ProbeResult } from '../chat/probe'
+import { defaultOf } from './default'
 import { discover, type Found } from './discovery'
 import { addedModels, nextStatus, readStatus, writeStatus } from './status'
 
@@ -70,11 +71,13 @@ export async function checkModels(deps: Deps): Promise<Summary> {
   const status = nextStatus(previous, results, now, listed, released)
   await writeStatus(deps.dynamo, table, status)
   const passed = results.filter((result) => result.ok).length
+  const added = addedModels(status)
+  console.log(`model_check: default ${defaultOf(added, status.released) ?? '-'}`)
   return {
     check: 'done',
     passed,
     failed: results.length - passed,
     hidden: status.choices.filter((entry) => entry.hidden).length,
-    added: addedModels(status).length,
+    added: added.length,
   }
 }
