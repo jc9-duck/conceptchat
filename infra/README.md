@@ -642,7 +642,7 @@ To rebuild the list from nothing, delete the item `latest` from the `openchat-de
 `tools_enabled = true` creates an AgentCore Gateway to the MCP servers in [`config/tools.json`](../config/tools.json), and a role with no permissions. The app does not call it. Read the [threat review](../docs/mcp-tools-review.md) first.
 
 1. Add `tools_enabled = true` to `infra/dev/terraform.tfvars`.
-2. From an up-to-date `main`, run `bash infra/deploy.sh`. The plan should add one role, one Gateway, and one target. If the Gateway fails because it cannot assume the new role, run it again.
+2. From an up-to-date `main`, run `bash infra/deploy.sh`. The plan should add one role, one Gateway, and one target for each server, including [your own](../config/README.md#your-own-servers). If the Gateway fails because it cannot assume the new role, run it again.
 3. From `src/api`:
 
    ```bash
@@ -654,7 +654,7 @@ It lists what the Gateway offers, compares that with the file, and calls the all
 
 **Turning it off:** set `tools_enabled = false` and apply; the Gateway, targets and role are removed. Nothing is stored in them.
 
-**Not yet proven:** that the server works as a target without authorization. If a target fails to create, read its status reason in the AgentCore console.
+**Proven on 2026-12-28:** the owner applied it and ran the check. The AWS Knowledge server works as a target without authorization, the Gateway offered its 5 tools, and both allowed tools answered. If a target of your own fails to create, read its status reason in the AgentCore console.
 
 ## Saved conversations (#139)
 

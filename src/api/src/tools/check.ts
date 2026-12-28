@@ -2,19 +2,12 @@
 import { DEFAULT_TIMEOUT_SECONDS, gatewayName, type Schema, type Server, type Tool } from './config'
 import type { GatewayRequest } from './gateway'
 
-/** Fixed, public questions. Nothing about the owner leaves. */
-export const SAMPLE_ARGUMENTS: Record<string, Record<string, unknown>> = {
-  aws___search_documentation: { search_phrase: 'Amazon Bedrock AgentCore Gateway' },
-  aws___read_documentation: {
-    requests: [{ url: 'https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway.html' }],
-  },
-}
-
 type ServerSchema = { type?: unknown; anyOf?: unknown; properties?: unknown; items?: unknown; required?: unknown }
 type Listed = { name: string; inputSchema?: ServerSchema }
 
 /** Why the server would refuse a call that our schema allows. */
 export function schemaProblems(ours: Schema, theirs: ServerSchema, fixed: string[], path = 'input'): string[] {
+  if (!ours.type) return [] // copied from a server whose schema names no single type
   const options = (Array.isArray(theirs.anyOf) ? theirs.anyOf : [theirs]) as ServerSchema[]
   const match = options.find((option) => option.type === ours.type)
   if (!match) return [`${path} is not ${ours.type} on the server`]
@@ -95,10 +88,14 @@ export async function checkTools(servers: readonly Server[], request: GatewayReq
         passed = false
         print(`  FAIL: ${printable(problem)}`)
       }
+      if (!tool.sample) {
+        print('  not called: no "sample" arguments in the file')
+        continue
+      }
       const started = Date.now()
       const seconds = () => ((Date.now() - started) / 1000).toFixed(1)
       try {
-        const args = callArguments(tool, SAMPLE_ARGUMENTS[tool.name]!)
+        const args = callArguments(tool, tool.sample)
         const { result, bytes } = await request(
           'tools/call',
           { name, arguments: args },
