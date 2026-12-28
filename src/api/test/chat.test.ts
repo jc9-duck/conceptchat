@@ -113,6 +113,34 @@ test('streams each piece as it arrives, then says it is done', async () => {
   ])
 })
 
+const metadata = (usage: object) => ({ metadata: { usage } })
+
+test.each([
+  ['the counts', { inputTokens: 12, outputTokens: 34, totalTokens: 46 }, { inputTokens: 12, outputTokens: 34 }],
+  [
+    'cached input as input',
+    { inputTokens: 2, outputTokens: 3, cacheReadInputTokens: 10, cacheWriteInputTokens: 5 },
+    { inputTokens: 17, outputTokens: 3 },
+  ],
+])('passes on %s Bedrock reports after the reply stops', async (_, reported, usage) => {
+  const { lines } = await run({ events: [delta('Hel'), stop, metadata(reported)] })
+
+  expect(lines.at(-1)).toEqual({ type: 'done', stopReason: 'end_turn', usage })
+  // Counts are for the browser only: nothing is logged.
+  expect(logged).toEqual([])
+})
+
+test.each([
+  ['no counts', { events: [delta('Hel'), stop] }],
+  ['half the counts', { events: [delta('Hel'), stop, metadata({ inputTokens: 1 })] }],
+  ['nonsense counts', { events: [delta('Hel'), stop, metadata({ inputTokens: -1, outputTokens: 1.5 })] }],
+  ['a failure after the reply stopped', { events: [delta('Hel'), stop], streamFailure: named('InternalError') }],
+])('still completes the reply, without usage, given %s', async (_, setup) => {
+  const { lines } = await run(setup)
+
+  expect(lines.at(-1)).toEqual({ type: 'done', stopReason: 'end_turn' })
+})
+
 test('sends the default model, its effort, the turns, and a token limit', async () => {
   const { bedrock } = await run({ body: body(user('a'), assistant('b'), user('c')) })
 

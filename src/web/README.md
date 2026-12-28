@@ -41,7 +41,21 @@ Replies are rendered as markdown ([`Markdown.tsx`](src/components/Markdown.tsx))
 
 It uses [`react-markdown`](https://github.com/remarkjs/react-markdown), which builds React elements rather than HTML strings, and [`remark-gfm`](https://github.com/remarkjs/remark-gfm) for tables, both MIT. Errors are shown as fixed messages ([`client.ts`](src/chat/client.ts)), never as server or model text. Without `VITE_API_URL`, sending a message says chat isn't set up.
 
-The **Model** and **Effort** menus list [`config/models.json`](../../config/README.md). The choice applies to the next reply and to **Regenerate**, lasts until a reload or sign-out, and is not saved with the conversation. **Effort** shows only for a model with levels. A model that is removed, refused, or not found reads "This model is unavailable. Pick another.", and the message and any earlier reply stay.
+### Layout
+
+The header holds only **Saved conversations**, **New chat**, and **Sign out**. The model and effort menus, Zero Data Retention, and usage sit under the message box. On a narrow screen the header is one row, **Saved conversations** shows as **Saved**, and the keyboard hint is left to screen readers. The API access check is shown only if it fails.
+
+### Token usage and estimated cost
+
+Under each reply: its model, input and output tokens, and estimated cost. The **Usage and estimated cost** line shows the conversation's estimated cost, and opens to show the conversation's totals, the context used by the latest reply (count and percent of the selected model's limit), and the selected model's price per million tokens (#64).
+
+- Token counts are the ones Bedrock reports, passed on by the API. The browser never estimates them.
+- The cost is an **estimate of model tokens only**, at the prices in [`config/models.json`](../../config/README.md). It is not a bill and leaves out Lambda, API Gateway, storage, and keys.
+- Regenerated and discarded replies stay in the total, because they were billed.
+- A stopped or failed reply reads "usage unknown", and the total says it is incomplete. This includes a request refused before it reached the model, such as at the daily cap, which was probably not billed.
+- Totals are kept in this tab only and are not saved with a conversation. A reopened conversation says earlier usage wasn't recorded.
+
+The **Model** and **Effort** menus, inside the message box under the text, list [`config/models.json`](../../config/README.md). The choice applies to the next reply and to **Regenerate**, lasts until a reload or sign-out, and is not saved with the conversation. **Effort** shows only for a model with levels. A model that is removed, refused, or not found reads "This model is unavailable. Pick another.", and the message and any earlier reply stay.
 
 ## Saving and Zero Data Retention
 

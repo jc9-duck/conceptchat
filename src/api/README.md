@@ -56,6 +56,8 @@ A stream with neither `done` nor `error` is broken. A failure before the reply s
 
 Order of work: check the caller, then whether chat is on, then the body; count the chat in DynamoDB ([`usage.ts`](src/chat/usage.ts)); then call Bedrock `ConverseStream` ([`model.ts`](src/chat/model.ts)). If the count cannot be written, the model is not called. Reasoning output is discarded.
 
+The final `done` event carries `"usage": {"inputTokens": 12, "outputTokens": 34}`, the counts Bedrock reports after the reply stops (cached input, if any were reported, counts as input). `usage` is left out when Bedrock does not report it. The counts are never logged.
+
 **Stop does not stop the model.** Lambda does not interrupt a streaming function when the client disconnects, so generation can continue, and be billed, up to the output limit. A stopped chat also counts toward the cap.
 
 ## Saved conversations

@@ -3,6 +3,8 @@
  * browser resends recent turns. These limits mirror the server's
  * (src/api/src/chat/limits.ts), which enforces them.
  */
+import type { Spend } from './usage'
+
 export const MAX_USER_CHARS = 4_000
 const MAX_ASSISTANT_CHARS = 8_000
 const MAX_MESSAGES = 20
@@ -18,6 +20,8 @@ export interface ChatMessage {
   pending?: boolean
   /** A fixed message about how the reply ended. Never server or model text. */
   notice?: string
+  /** What this reply used. Absent on a reply opened from a saved copy. Never saved. */
+  usage?: Spend
   /** While regenerating: the reply this one will replace if it completes. */
   replaces?: ChatMessage
 }

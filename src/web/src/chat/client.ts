@@ -3,6 +3,7 @@
 // never shown, and nothing is logged.
 import type { Choice } from './catalog'
 import type { Turn } from './history'
+import type { Tokens } from './usage'
 
 /** The reply must produce something this often, or it is abandoned. */
 const IDLE_TIMEOUT_MS = 65_000
@@ -45,6 +46,13 @@ const SERVER_CODES: readonly Notice[] = [
 const serverCode = (code: unknown, fallback: Notice): Notice =>
   SERVER_CODES.find((known) => known === code) ?? fallback
 
+const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
+
+const tokensIn = (usage: unknown): Tokens | null => {
+  const { inputTokens: input, outputTokens: output } = (usage ?? {}) as Record<string, unknown>
+  return isCount(input) && isCount(output) ? { input, output } : null
+}
+
 const byStatus = (status: number): Notice => {
   if (status === 401 || status === 403) return 'expired'
   if (status === 429) return 'throttled'
@@ -54,8 +62,9 @@ const byStatus = (status: number): Notice => {
 }
 
 /**
- * Calls `onText` for each piece of the reply. Returns a notice about how it
- * ended, or null for a normal end. Aborting `signal` stops it.
+ * Calls `onText` for each piece of the reply, and `onUsage` if the API reports
+ * the token counts. Returns a notice about how it ended, or null for a normal
+ * end. Aborting `signal` stops it.
  */
 export async function streamReply(options: {
   apiUrl: string
@@ -64,8 +73,9 @@ export async function streamReply(options: {
   choice: Choice
   signal: AbortSignal
   onText: (text: string) => void
+  onUsage: (tokens: Tokens) => void
 }): Promise<Notice | null> {
-  const { apiUrl, token, turns, choice, signal, onText } = options
+  const { apiUrl, token, turns, choice, signal, onText, onUsage } = options
   if (!token) return 'expired'
 
   const idle = new AbortController()
@@ -118,11 +128,13 @@ export async function streamReply(options: {
         const lines = buffered.split('\n')
         buffered = lines.pop() ?? ''
         for (const line of lines) {
-          const event = JSON.parse(line) as { type?: unknown; text?: unknown; stopReason?: unknown; code?: unknown }
+          const event = JSON.parse(line) as { type?: unknown; text?: unknown; stopReason?: unknown; code?: unknown; usage?: unknown }
           if (event.type === 'delta' && typeof event.text === 'string') {
             received = true
             onText(event.text)
           } else if (event.type === 'done') {
+            const tokens = tokensIn(event.usage)
+            if (tokens) onUsage(tokens)
             if (event.stopReason === 'max_tokens') return received ? 'max_tokens' : 'no_room'
             return received ? null : 'empty'
           } else if (event.type === 'error') {
