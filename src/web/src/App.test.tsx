@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import catalog from '../../../config/models.json'
 import { App } from './App'
 import { chooseModel, modelButton } from './test/picker'
+import { hideWelcome } from './test/welcome'
 import { NOTICES } from './chat/client'
 
 const apiUrl = 'https://abc123.execute-api.us-east-1.amazonaws.com/dev'
@@ -43,6 +44,7 @@ const answer = (chat: () => Response | Promise<Response>) =>
   fetchMock.mockImplementation(async (url) => (url.endsWith('/chat') ? chat() : new Response('{"sub":"user-1"}')))
 
 beforeEach(() => {
+  hideWelcome()
   token = 'access-token'
   vi.stubGlobal('fetch', fetchMock)
   answer(() => reply({ type: 'delta', text: 'Hi there' }, done))
@@ -248,6 +250,7 @@ test('reaches every control in order with Tab', async () => {
 
   const expected = [
     screen.getByRole('link', { name: 'Skip to message input' }),
+    screen.getByRole('button', { name: 'About OpenChat' }),
     screen.getByRole('button', { name: 'Saved conversations' }),
     screen.getByRole('button', { name: 'New chat' }),
     screen.getByRole('button', { name: 'Sign out' }),

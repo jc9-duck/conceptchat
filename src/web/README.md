@@ -43,7 +43,13 @@ It uses [`react-markdown`](https://github.com/remarkjs/react-markdown), which bu
 
 ### Layout
 
-The header holds only **Saved conversations**, **New chat**, and **Sign out**. The model and effort menus, Zero Data Retention, and usage sit under the message box. On a narrow screen the header is one row, **Saved conversations** shows as **Saved**, and the keyboard hint is left to screen readers. The API access check is shown only if it fails.
+The header holds only **Saved conversations**, **New chat**, **Sign out**, and a small **?** beside the title. The model and effort menus, Zero Data Retention, and usage sit under the message box. On a narrow screen the header is one row, **Saved conversations** shows as **Saved**, and the keyboard hint is left to screen readers. The API access check is shown only if it fails.
+
+### Welcome
+
+After sign-in a short welcome ([`Welcome.tsx`](src/components/Welcome.tsx), #167) says what OpenChat is, why the model list looks as it does, what happens to data, the shared limits, and that models can be wrong. It is not shown before sign-in. The **?** beside the title (named **About OpenChat**) reopens it. Ticking **Don't show again on this browser** is remembered in `localStorage` (one value, `openchat.welcome.hidden`, for every account on that browser), never on the server; if the browser blocks storage it still closes, and shows again next time.
+
+Its text makes claims about the model rules, data handling, and default limits. **Check it when any of those change**; a test checks only the number of hand-picked models and the two limits.
 
 ### Token usage and estimated cost
 
