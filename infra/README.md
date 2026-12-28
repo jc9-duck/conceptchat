@@ -513,7 +513,7 @@ Not verified: sign-in from a local dev server, the browser console on the live p
 ### Security and reliability decisions
 
 - **Identity.** Access tokens only, `client_id` checked in the function, tenant from `sub`. No authorizer result cache and no API cache.
-- **Least privilege.** The health and identity roles may only write to their own log groups; the chat role may also invoke the [catalog's models and approved families](../config/README.md), read the model check's result, and update the count table; the model list role may also read the model check's result; the conversations function may only write its logs ([its data access](#saved-conversations-139) comes from the user). Only its routes on these two APIs may invoke each route's function.
+- **Least privilege.** The health and identity roles may only write to their own log groups; the chat role may also invoke the [approved model families](../config/README.md), read the model check's result, and update the count table; the model list role may also read the model check's result; the conversations function may only write its logs ([its data access](#saved-conversations-139) comes from the user). Only its routes on these two APIs may invoke each route's function.
 - **Throttling.** Per method (every method except `POST /chat`, which is [lower](#settings)): 2 requests a second (burst 10) live, 1 (burst 5) local. It bounds cost and load for everyone together, so heavy abuse of `/health` or the API can also throttle real use. There is no WAF on the API.
 - **Logging.** Access logs hold request ID, time, method, route, status, size, latency, and error type, for 14 days. No addresses, headers, query strings, or bodies. Execution logging and data tracing are off.
 - **Endpoints.** The default `execute-api` addresses are public; there is no custom API domain.
@@ -539,17 +539,17 @@ Request rate is fixed in `api.tf`: one chat every 10 seconds (burst 3) on the li
 
 ### Before the first apply
 
-The first is read-only. The second makes one small billed call for each catalog model and effort level.
+The first is read-only. The second makes a small billed call or two for each discovered model and effort level.
 
 ```bash
 # Bedrock records prompts and replies if this shows a configuration.
 aws bedrock get-model-invocation-logging-configuration --region us-east-1
 
-# Does every catalog model answer in this account? See config/README.md.
+# Which models answer in this account? See config/README.md.
 (cd src/api && npm ci && npm run probe)
 ```
 
-Remove any model or level that fails from [`config/models.json`](../config/README.md) before applying.
+A model or level that fails is left out by the check, so nothing needs editing.
 
 ### Apply
 
@@ -614,13 +614,13 @@ Set `chat_enabled = false` and apply; this also stops the model check's calls. T
 
 ## Model check (#154, #162)
 
-[`dev/model-check.tf`](dev/model-check.tf): a function that asks each catalog model at each level, and each [discovered model](../config/README.md#discovered-models), an EventBridge Scheduler schedule that runs it once a day, and a table holding the result, which `GET /models` reads. It exists with Cognito. What it hides, and when it hides nothing: [config/README.md](../config/README.md#daily-check). Cost: [docs/cost.md](../docs/cost.md#model-check-154-162). The #154 check is deployed; **discovery (#162) is not yet applied or tried against AWS.** After deploying it, read the log for `skipped no_price`: it means an approved model was not matched to a price.
+[`dev/model-check.tf`](dev/model-check.tf): a function that asks each [discovered model](../config/README.md#which-models-are-offered) at each level, an EventBridge Scheduler schedule that runs it once a day, and a table holding the result, which is the app's whole model list (`GET /models`). It exists with Cognito. The rules: [config/README.md](../config/README.md#daily-check). Cost: [docs/cost.md](../docs/cost.md#model-check-154-162). **Removing the hand-picked list (#171) is not yet applied or tried against AWS.** After deploying it, check that the app offers Nemotron 3 Super, and read the log for `skipped no_price`: it means an approved model was not matched to a price. Until the check at the end of `deploy.sh` finishes, models that were hand-picked before are not offered.
 
-`deploy.sh` runs it last and prints a count, such as `{"check":"done","passed":11,"failed":0,"hidden":0}`. A failure there is a warning: the deployment stands. The deploy session needs rights for `scheduler` and `lambda:InvokeFunction`.
+`deploy.sh` runs it last and prints a count, such as `{"check":"done","passed":11,"failed":0,"hidden":0,"added":4}`. A failure there is a warning: the deployment stands. The deploy session needs rights for `scheduler` and `lambda:InvokeFunction`.
 
 | Role | May |
 | --- | --- |
-| `openchat-dev-model-check` | List Bedrock models, invoke the catalog's models and approved families, read and write the result, write its log |
+| `openchat-dev-model-check` | List Bedrock models, invoke the approved families, read and write the result, write its log |
 | `openchat-dev-model-check-schedule` | Invoke that function only; only Scheduler's default group in this account may assume it |
 | `openchat-dev-api-models` | Read the result, write its log |
 
@@ -635,7 +635,7 @@ aws lambda invoke --region us-east-1 --cli-read-timeout 910 \
 
 After the first apply, check that the schedule's next daily run appears in that log group, and that the app shows **Models last checked**.
 
-To forget the result, so that the whole catalog is offered, delete the item `latest` from the `openchat-dev-model-status` table. To roll back, revert on `main` and run `deploy.sh`.
+To rebuild the list from nothing, delete the item `latest` from the `openchat-dev-model-status` table and run the check again: no model is offered in between. To roll back, revert on `main` and run `deploy.sh`.
 
 ## Saved conversations (#139)
 

@@ -3,7 +3,7 @@
 // Retention is Off, which only the user can choose (docs/adr/0001).
 import { textOf, type Code, type ConversationsApi, type Result, type SavedMessage } from '../conversations/api'
 import type { Availability } from './availability'
-import { choiceFor, MODELS, movedNotice, moveToOffered, offered, type Choice, type Model } from './catalog'
+import { choiceFor, offered, type Choice, type Model } from './catalog'
 import { NOTICES, streamReply } from './client'
 import { recentTurns, type ChatMessage, type Turn } from './history'
 import type { Spend, Tokens } from './usage'
@@ -12,8 +12,8 @@ import type { Spend, Tokens } from './usage'
 export interface Offer {
   models: Model[]
   checkedAt: string | null
-  /** Set when the check moved the choice, until the user chooses. */
-  moved: string | null
+  /** 'unset': there is no API to ask. */
+  list: 'loading' | 'ready' | 'failed' | 'unset'
 }
 
 export interface Snapshot {
@@ -120,7 +120,7 @@ const sameMessages = (a: SavedMessage[], b: SavedMessage[]) => {
   return sameTurns(a, b) && a.every((message, i) => recorded(message) === recorded(b[i]))
 }
 
-const fresh = (choice: Choice = choiceFor()): Omit<Snapshot, 'offer'> => ({
+const fresh = (choice: Choice): Omit<Snapshot, 'offer'> => ({
   id: crypto.randomUUID(),
   choice,
   messages: [],
@@ -140,9 +140,17 @@ export function createChatStore(options: {
   apiUrl: string | null | undefined
   getAccessToken: () => string | undefined
   api: ConversationsApi
+  /** A list already in hand, for tests. */
+  initial?: Availability
 }) {
-  const { apiUrl, getAccessToken, api } = options
-  let state: Snapshot = { ...fresh(), offer: { models: MODELS, checkedAt: null, moved: null } }
+  const { apiUrl, getAccessToken, api, initial } = options
+  const listed = (found: Availability): Offer => ({
+    models: offered(found.added, found.released),
+    checkedAt: found.checkedAt,
+    list: 'ready',
+  })
+  const first: Offer = initial ? listed(initial) : { models: [], checkedAt: null, list: apiUrl ? 'loading' : 'unset' }
+  let state: Snapshot = { ...fresh(choiceFor('', first.models)), offer: first }
   /** The saved version to build on, or 0 for none. */
   let version = 0
   /** A copy may exist on the server, confirmed or not. */
@@ -314,6 +322,7 @@ export function createChatStore(options: {
     },
 
     async send(text: string) {
+      if (!state.choice.model) return
       const replyId = crypto.randomUUID()
       const turns = recentTurns(state.messages, text)
       set({
@@ -333,7 +342,7 @@ export function createChatStore(options: {
      */
     async regenerate() {
       const [asked, reply] = state.messages.slice(-2)
-      if (state.running || state.busy === 'opening') return
+      if (state.running || state.busy === 'opening' || !state.choice.model) return
       if (asked?.role !== 'user' || reply?.role !== 'assistant') return
       const turns = recentTurns(state.messages.slice(0, -2), asked.text)
       set({ running: true })
@@ -349,15 +358,19 @@ export function createChatStore(options: {
 
     /** The model picker. A reply already on its way keeps the model it was asked with. */
     choose(choice: Choice) {
-      set({ choice, offer: { ...state.offer, moved: null } })
+      set({ choice })
     },
 
-    /** Applies the daily check, and moves the choice if it is no longer offered. */
-    setAvailability({ checkedAt, hidden, added, released }: Availability) {
-      const models = offered(hidden, added, released)
-      const choice = moveToOffered(state.choice, models)
-      const moved = choice === state.choice ? state.offer.moved : movedNotice(state.choice, choice)
-      set({ choice, offer: { models, checkedAt, moved } })
+    /** The list from the daily check, or null if it could not be read. */
+    setAvailability(found: Availability | null) {
+      if (!found) {
+        // A list already shown stays.
+        if (state.offer.list === 'loading') set({ offer: { ...state.offer, list: 'failed' } })
+        return
+      }
+      const offer = listed(found)
+      const kept = offer.models.some((model) => model.id === state.choice.model)
+      set({ offer, choice: kept ? state.choice : choiceFor(state.choice.model, offer.models) })
     },
 
     /** The Zero Data Retention toggle. */

@@ -8,10 +8,10 @@
 
 | Model or family | Card read | Converse, response streaming | Tool use through `ConverseStream` | Card's lifecycle |
 | --- | --- | --- | --- | --- |
-| Nemotron 3 Super 120B (catalog, default) | [card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-nvidia-nemotron-super-3-120b.html) | Yes | Not stated | Active |
-| gpt-oss-120b (catalog) | [card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-oss-120b.html) | Yes | Not stated | Active |
-| gpt-oss-20b (catalog) | [card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-oss-20b.html) | Yes | Not stated | Active |
-| Qwen3 Next 80B A3B (catalog) | [card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-qwen-qwen3-next-80b-a3b.html) | Yes | Not stated | Active |
+| Nemotron 3 Super 120B (preferred) | [card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-nvidia-nemotron-super-3-120b.html) | Yes | Not stated | Active |
+| gpt-oss-120b | [card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-oss-120b.html) | Yes | Not stated | Active |
+| gpt-oss-20b | [card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-oss-20b.html) | Yes | Not stated | Active |
+| Qwen3 Next 80B A3B | [card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-qwen-qwen3-next-80b-a3b.html) | Yes | Not stated | Active |
 | Nemotron, discovered | [Nano 3 30B](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-nvidia-nemotron-nano-3-30b.html) | Yes | Not stated | Active |
 | Qwen3, discovered | [32B](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-qwen-qwen3-32b.html), [Coder Next](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-qwen-qwen3-coder-next.html) | Yes | Not stated | Active |
 | MiniMax | [M2.5](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-minimax-minimax-m2-5.html) | Yes | Not stated | Active |
@@ -57,8 +57,8 @@ Each step is asked once, so one odd answer can fail a model. Rerun anything that
 
 | | Calls | Model cost |
 | --- | --- | --- |
-| Catalog (11 model and effort pairs), expected | 33 | about USD 0.01 |
-| Catalog, at most | 44 | about USD 0.12 |
+| The four models first listed here (11 model and effort pairs), expected | 33 | about USD 0.01 |
+| The same four, at most | 44 | about USD 0.12 |
 | Each discovered model, expected and at most | 3 and 4 | under USD 0.01 and at most USD 0.04 |
 
 With 30 discovered models that is 123 calls expected, 164 at most, and at most about USD 1.35. The real number is not known until the dry run. "Expected" assumes 400 input and 300 output tokens a call; "at most" assumes 1,500 input tokens and the full 4,096 output limit. Both are estimates from list prices, not measurements. Only throttled or failed requests are retried, once, by the SDK. These calls are outside the app's chat cap.
@@ -79,7 +79,7 @@ Paste the table the script prints:
 
 Made before any run, so it is a rule to apply to the results, not a finding.
 
-- **Give tools only to models marked pass.** Record it per catalog model in `config/models.json`, and have the server enforce it.
+- **Give tools only to models marked pass.** Record it per model in the check's result, and have the server enforce it.
 - **Give discovered models no tools.** The daily check only asks for a greeting, and a model that appears later has not been tested.
 - **partial:** leave tools off, with one exception. If the only problem is that reasoning was refused on the way back, the loop can drop it, so tools can be on. A model that passes at some levels only stays off in the first version.
 

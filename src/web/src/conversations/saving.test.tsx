@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
 import { textOf, type SavedMessage } from './api'
 import { hideWelcome } from '../test/welcome'
+import { LIST } from '../test/models'
 
 const apiUrl = 'https://abc123.execute-api.us-east-1.amazonaws.com/dev'
 const account = {
@@ -102,7 +103,7 @@ async function ask(user: ReturnType<typeof userEvent.setup>, text: string) {
 
 function start() {
   const user = userEvent.setup()
-  const view = render(<App account={account} apiUrl={apiUrl} />)
+  const view = render(<App models={LIST} account={account} apiUrl={apiUrl} />)
   return { user, ...view }
 }
 

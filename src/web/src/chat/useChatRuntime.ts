@@ -1,7 +1,7 @@
 import { useExternalStoreRuntime, type ThreadMessageLike } from '@assistant-ui/react'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createConversationsApi } from '../conversations/api'
-import { fetchAvailability } from './availability'
+import { fetchAvailability, type Availability } from './availability'
 import type { ChatMessage } from './history'
 import { createChatStore, hasUnsaved } from './store'
 
@@ -22,20 +22,21 @@ export function useChatRuntime(
   apiUrl: string | null | undefined,
   getAccessToken: () => string | undefined,
   getIdToken: () => string | undefined,
+  initial?: Availability,
 ) {
   const [{ api, store }] = useState(() => {
     const api = createConversationsApi(apiUrl, getAccessToken, getIdToken)
-    return { api, store: createChatStore({ apiUrl, getAccessToken, api }) }
+    return { api, store: createChatStore({ apiUrl, getAccessToken, api, initial }) }
   })
   const state = useSyncExternalStore(store.subscribe, store.getState)
 
-  // Asked once. Until it answers, and if it cannot, the whole catalog is offered.
+  // Asked once. Until it answers there is no model, so nothing can be sent.
   useEffect(() => {
     const token = getAccessToken()
     if (!apiUrl || !token) return
     let current = true
     void fetchAvailability(apiUrl, token).then((found) => {
-      if (current && found) store.setAvailability(found)
+      if (current) store.setAvailability(found)
     })
     return () => {
       current = false
@@ -58,7 +59,7 @@ export function useChatRuntime(
     messages: state.messages,
     convertMessage,
     isRunning: state.running,
-    isDisabled: state.busy === 'opening',
+    isDisabled: state.busy === 'opening' || !state.choice.model,
     onNew: (message) => store.send(message.content.map((part) => (part.type === 'text' ? part.text : '')).join('')),
     onReload: () => store.regenerate(),
     onCancel: async () => store.stop(),

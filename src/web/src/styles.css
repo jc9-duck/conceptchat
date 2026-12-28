@@ -249,8 +249,8 @@ p {
   color: var(--muted);
 }
 
-/* #154: what the model check changed, and when it ran. */
-.model-moved {
+/* #154: why there is no model, and when the check ran. */
+.model-note {
   font-size: 0.8125rem;
 }
 

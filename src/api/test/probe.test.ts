@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest'
-import { allChoices } from '../src/chat/catalog'
 import { probeAll, probeChoice, PROBE_PROMPT } from '../src/chat/probe'
+import { CHOICES } from './offered'
 
-const [choice] = allChoices()
+const [choice] = CHOICES
 const delta = (value: object) => ({ contentBlockDelta: { delta: value } })
 const stop = (stopReason = 'end_turn') => ({ messageStop: { stopReason } })
 
@@ -65,7 +65,7 @@ describe('fails', () => {
 })
 
 test('tries every model at every level, and carries on after a failure', async () => {
-  const results = await probeAll(failing('ThrottlingException'), 1024, 1000)
+  const results = await probeAll(failing('ThrottlingException'), CHOICES, 1024, 1000)
 
-  expect(results.map((result) => result.choice)).toEqual(allChoices())
+  expect(results.map((result) => result.choice)).toEqual(CHOICES)
 })

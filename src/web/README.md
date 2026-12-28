@@ -49,11 +49,11 @@ The header holds only **Saved conversations**, **New chat**, **Sign out**, and a
 
 After sign-in a short welcome ([`Welcome.tsx`](src/components/Welcome.tsx), #167) says what OpenChat is, why the model list looks as it does, what happens to data, the shared limits, and that models can be wrong. It is not shown before sign-in. The **?** beside the title (named **About OpenChat**) reopens it. Ticking **Don't show again on this browser** is remembered in `localStorage` (one value, `openchat.welcome.hidden`, for every account on that browser), never on the server; if the browser blocks storage it still closes, and shows again next time.
 
-Its text makes claims about the model rules, data handling, and default limits. **Check it when any of those change**; a test checks only the number of hand-picked models and the two limits.
+Its text makes claims about the model rules, data handling, and default limits. **Check it when any of those change**; a test checks only the two limits.
 
 ### Token usage and estimated cost
 
-Under each reply: its model, input and output tokens, and estimated cost. The **Usage and estimated cost** line shows the conversation's estimated cost, and opens to show the conversation's totals, the context used by the latest reply (count and percent of the selected model's limit), and the selected model's price per million tokens (#64).
+Under each reply: its model, input and output tokens, and estimated cost. The **Usage and estimated cost** line shows the conversation's estimated cost, and opens to show the conversation's totals, the tokens of context used by the latest reply, and the selected model's price per million tokens (#64).
 
 - Token counts are the ones Bedrock reports, passed on by the API. The browser never estimates them.
 - The cost is an **estimate of model tokens only**, at the prices in [`config/models.json`](../../config/README.md). It is not a bill and leaves out Lambda, API Gateway, storage, and keys.
@@ -63,9 +63,9 @@ Under each reply: its model, input and output tokens, and estimated cost. The **
 - A reply whose model is no longer offered reads "cost unknown". A cost is worked out at today's price, not the price when the reply was made.
 - With Zero Data Retention On, totals are kept in this tab only.
 
-The **Model** and **Effort** menus, inside the message box under the text, list [`config/models.json`](../../config/README.md). The choice applies to the next reply and to **Regenerate**, lasts until a reload or sign-out. Opening a saved conversation does not change it. **Effort** shows only for a model with levels. A model that is removed, refused, or not found reads "This model is unavailable. Pick another.", and the message and any earlier reply stay.
+The **Model** and **Effort** menus, inside the message box under the text, list what the [daily model check](../../config/README.md#daily-check) passed; none is built in. The choice applies to the next reply and to **Regenerate**, lasts until a reload or sign-out. Opening a saved conversation does not change it. **Effort** shows only for a model with levels. A model that is removed, refused, or not found reads "This model is unavailable. Pick another.", and the message and any earlier reply stay.
 
-The Model button opens a list by publisher, A to Z, newest first by the date each model arrived on Bedrock. It includes [discovered models](../../config/README.md#discovered-models), and leaves out what the [daily model check](../../config/README.md#daily-check) found not working, read once from `GET /models` when the app loads. If that moves the choice, a message under the box says so; another line says when the models were last checked. If the request fails, the whole catalog is listed.
+The Model button opens a list by publisher, A to Z, newest first by the date each model arrived on Bedrock. It is read once from `GET /models` when the app loads; until it arrives, the message box is disabled. A line under the box says when the list is loading, could not be loaded, or has no model yet, and another says when the models were last checked.
 
 ## Saving and Zero Data Retention
 

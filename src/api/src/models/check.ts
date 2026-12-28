@@ -1,14 +1,16 @@
 /**
- * One scheduled check: every catalog model and level, and every candidate that
- * Bedrock lists (discovery.ts), then the stored status is updated. Only model IDs, levels, and fixed codes are
- * logged: never a reply or an error message from AWS.
+ * One scheduled check: every candidate that Bedrock lists (discovery.ts), at
+ * each level its family takes, then the stored status is updated. Only model
+ * IDs, levels, and fixed codes are logged: never a reply or an error message
+ * from AWS.
  */
 import type { BedrockClient } from '@aws-sdk/client-bedrock'
 import type { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime'
 import type { DynamoDBClient } from '@aws-sdk/client-dynamodb'
+import { choicesOf } from '../chat/catalog'
 import { probeAll, type ProbeResult } from '../chat/probe'
 import { discover, type Found } from './discovery'
-import { addedModels, hiddenChoices, nextStatus, readStatus, writeStatus } from './status'
+import { addedModels, nextStatus, readStatus, writeStatus } from './status'
 
 export interface Deps {
   bedrock: Pick<BedrockRuntimeClient, 'send'>
@@ -26,7 +28,7 @@ export interface Summary {
   passed: number
   failed: number
   hidden: number
-  /** Discovered models now offered. */
+  /** Models now offered. */
   added: number
 }
 
@@ -43,13 +45,15 @@ export async function checkModels(deps: Deps): Promise<Summary> {
   // Read first: if the table cannot be read, no model is called.
   const previous = await readStatus(deps.dynamo, table)
 
-  // If Bedrock or the price list cannot be read, the models already found are
-  // asked again, and no new one is added.
+  // If Bedrock or the price list cannot be read, or they leave no candidate at
+  // all, the models already found are asked again and no new one is added. This
+  // list is the only one there is, so an empty answer must not end chat.
   let listed: Found[] = previous?.found ?? []
   let released: Record<string, string> = {}
   try {
     const { found, skipped, ...rest } = await discover(deps.models, deps.fetch, deps.env.AWS_REGION ?? 'us-east-1', maxTokens)
-    listed = found
+    if (found.length) listed = found
+    else console.error('model_check: discovery_empty')
     released = rest.released
     for (const { id, reason } of skipped) console.log(`model_check: ${id} skipped ${reason}`)
   } catch {
@@ -59,8 +63,8 @@ export async function checkModels(deps: Deps): Promise<Summary> {
   const report = ({ choice, ok, failure }: ProbeResult) => {
     console.log(`model_check: ${choice.modelId} ${choice.effort ?? '-'} ${ok ? 'pass' : (failure ?? 'failed')}`)
   }
-  const more = listed.map(({ id }) => ({ modelId: id, effort: null }))
-  const results = await probeAll(deps.bedrock, maxTokens, timeoutMs, report, more)
+  const choices = listed.flatMap(({ id }) => choicesOf(id))
+  const results = await probeAll(deps.bedrock, choices, maxTokens, timeoutMs, report)
 
   const now = deps.now()
   const status = nextStatus(previous, results, now, listed, released)
@@ -70,7 +74,7 @@ export async function checkModels(deps: Deps): Promise<Summary> {
     check: 'done',
     passed,
     failed: results.length - passed,
-    hidden: hiddenChoices(status, now).length,
-    added: addedModels(status, now).length,
+    hidden: status.choices.filter((entry) => entry.hidden).length,
+    added: addedModels(status).length,
   }
 }

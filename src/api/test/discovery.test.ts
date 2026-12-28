@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { allChoices } from '../src/chat/catalog'
 import { handleChat } from '../src/chat/handle'
 import { testChoice } from '../src/chat/probe'
 import { checkModels } from '../src/models/check'
 import { candidates, largestChatUsd, readPrices } from '../src/models/discovery'
-import { addedModels, STALE_AFTER_MS, type Status } from '../src/models/status'
+import { addedModels, type Status } from '../src/models/status'
 
 const NOW = new Date('2026-12-28T12:00:00Z')
 
@@ -37,6 +36,7 @@ const GEMMA = 'google.gemma-3-12b-it'
 const list = rows([
   ['google.gemma-3-12b-it-mantle', 'Gemma 3 12B', 0.09, 0.29],
   ['Qwen3-32B', 'Qwen3 32B', 0.15, 0.6],
+  ['qwen.qwen3-32b', undefined, 0.15, 0.6],
   ['deepseek.v3.2', 'DeepSeek v3.2', 0.62, 1.85],
 ])
 const prices = readPrices(list)
@@ -65,7 +65,6 @@ describe('which listed models are asked', () => {
     ['a closed model', listed('anthropic.claude-x', 'Claude')],
     ['a closed model from an approved publisher', listed('qwen.qwen3-max', 'Qwen3 Max')],
     ['a safety classifier', listed('openai.gpt-oss-safeguard-20b', 'Safeguard')],
-    ['a catalog model', listed('openai.gpt-oss-20b-1:0', 'gpt-oss-20b')],
     ['one that needs an inference profile', listed(GEMMA, 'Gemma', { inferenceTypesSupported: ['INFERENCE_PROFILE'] })],
     ['one being retired', listed(GEMMA, 'Gemma', { modelLifecycle: { status: 'LEGACY' } })],
     ['one that cannot stream', listed(GEMMA, 'Gemma', { responseStreamingSupported: false })],
@@ -74,7 +73,7 @@ describe('which listed models are asked', () => {
     expect(candidates([model], prices, 4096)).toEqual({ found: [], skipped: [] })
   })
 
-  test('no catalog model is dearer than the limit given to discovered ones', () => {
+  test('the four former catalog models are within the price limit', () => {
     expect(largestChatUsd({ inputUsdPerMillion: 0.15, outputUsdPerMillion: 1.2 }, 4096)).toBeLessThanOrEqual(0.01)
   })
 })
@@ -152,7 +151,7 @@ async function check(dynamo: object, ids: string[], dead: string[] = [], listing
     } as never,
   })
   const response = await dynamo_get(dynamo)
-  return { summary, asked, added: addedModels(response, NOW).map(({ id }) => id) }
+  return { summary, asked, added: addedModels(response).map(({ id }) => id) }
 }
 const dynamo_get = async (dynamo: object) => {
   const { Item } = await (dynamo as ReturnType<typeof table>).send({ input: {} })
@@ -185,7 +184,13 @@ describe('the list keeps itself', () => {
     const dynamo = table()
     await check(dynamo, [GEMMA, QWEN])
     expect((await check(dynamo, [GEMMA, QWEN], [QWEN])).added).toEqual([GEMMA])
-    expect((await check(dynamo, [])).added).toEqual([])
+    expect((await check(dynamo, [QWEN])).added).toEqual([QWEN])
+  })
+
+  test('an empty listing keeps the models already found', async () => {
+    const dynamo = table()
+    await check(dynamo, [GEMMA])
+    expect(await check(dynamo, [])).toMatchObject({ asked: [GEMMA], added: [GEMMA] })
   })
 
   test('if Bedrock cannot be listed, the models already found are asked again', async () => {
@@ -198,12 +203,10 @@ describe('the list keeps itself', () => {
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('very-private')
   })
 
-  test('nothing is added from an old or broken check', async () => {
+  test('the last list outlives a check in which nothing passed', async () => {
     const dynamo = table()
     await check(dynamo, [GEMMA])
-    const status = await dynamo_get(dynamo)
-    expect(addedModels(status, new Date(NOW.getTime() + STALE_AFTER_MS + 1))).toEqual([])
-    expect(addedModels({ ...status, allFailed: true }, NOW)).toEqual([])
+    expect((await check(dynamo, [GEMMA], [GEMMA])).added).toEqual([GEMMA])
   })
 })
 
@@ -244,14 +247,12 @@ describe('chat', () => {
     expect(await chat(GEMMA, table())).toEqual({ status: 400, called: [] })
   })
 
-  test('still calls a catalog model when the result cannot be read', async () => {
+  test('calls nothing when the result cannot be read', async () => {
     const broken = {
       send: async () => {
         throw new Error('down')
       },
     }
-    const [{ modelId, effort }] = allChoices()
-    expect((await chat(modelId, broken, effort ?? undefined)).status).toBe(200)
-    expect((await chat(GEMMA, broken)).status).toBe(400)
+    expect(await chat(GEMMA, broken)).toEqual({ status: 503, called: [] })
   })
 })

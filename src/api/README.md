@@ -33,7 +33,7 @@ Request body, and nothing else is accepted (no system prompt or token limit):
 { "messages": [{ "role": "user", "content": "Hello" }], "model": "openai.gpt-oss-20b-1:0", "effort": "low" }
 ```
 
-`model` and `effort` are optional. Without them the default model and the model's default level apply. Both must be in [`config/models.json`](../../config/README.md); this is checked before the chat is counted. `effort` is refused for a model with no levels.
+`model` and `effort` are optional. Without them the preferred model (or the first offered) and Medium, or the closest level, apply. Both must be offered by the last [model check](../../config/README.md#daily-check); this is checked before the chat is counted. `effort` is refused for a model with no levels.
 
 Turns start and end with the user and alternate. At most 20 messages, 4,000 characters for a user message, 20,000 for an assistant one, and 32 KB in all. Nothing is stored: the browser resends recent turns, so a user could alter earlier "assistant" text. That affects only their own chat.
 
@@ -49,11 +49,11 @@ A stream with neither `done` nor `error` is broken. A failure before the reply s
 
 | Status | Codes |
 | --- | --- |
-| 400 | `invalid_request` (including an unknown level), `model_unavailable` (not in the catalog, and not a discovered model the check offers) |
+| 400 | `invalid_request` (including an unknown level), `model_unavailable` (not offered by the last check) |
 | 401 | `unauthorized` (API Gateway's own 401 and 429 carry `message`, not `code`) |
 | 429 | `day_limit`, `month_limit`, `throttled` |
 | 500, 502 | `failed`, `model_unavailable` (Bedrock refused or did not find it), `broken` |
-| 503, 504 | `disabled`, `unavailable`, `timeout` |
+| 503, 504 | `disabled`, `unavailable` (also when the model list cannot be read), `timeout` |
 
 Order of work: check the caller, then whether chat is on, then the body; count the chat in DynamoDB ([`usage.ts`](src/chat/usage.ts)); then call Bedrock `ConverseStream` ([`model.ts`](src/chat/model.ts)). If the count cannot be written, the model is not called. Reasoning output is discarded.
 
@@ -66,12 +66,12 @@ The final `done` event carries `"usage": {"inputTokens": 12, "outputTokens": 34}
 [`model-check.ts`](src/model-check.ts) is not behind the API. Scheduler and `deploy.sh` run it ([rules](../../config/README.md#daily-check)). `GET /models` answers, for any signed-in user:
 
 ```json
-{ "checkedAt": "2026-12-28T09:00:00.000Z", "hidden": [{ "model": "openai.gpt-oss-20b-1:0", "effort": "high" }],
-  "added": [{ "id": "google.gemma-3-12b-it", "name": "Google Gemma 3 12B IT", "provider": "Google", "price": { "inputUsdPerMillion": 0.09, "outputUsdPerMillion": 0.29 } }],
-  "released": { "google.gemma-3-12b-it": "2025-09-01T00:00:00.000Z" } }
+{ "checkedAt": "2026-12-28T09:00:00.000Z",
+  "added": [{ "id": "openai.gpt-oss-20b-1:0", "name": "OpenAI gpt-oss-20b", "provider": "OpenAI", "price": { "inputUsdPerMillion": 0.07, "outputUsdPerMillion": 0.3 }, "efforts": ["low", "medium", "high"] }],
+  "released": { "openai.gpt-oss-20b-1:0": "2025-08-05T00:00:00.000Z" } }
 ```
 
-`added` is the discovered models on offer, and `released` is when models arrived on Bedrock, for ordering. `effort` is null for a model with no levels. `checkedAt` is null before the first check. `hidden` and `added` are empty whenever the result should not be trusted. It answers 503 if the result cannot be read, and the app then offers everything.
+`added` is every model on offer; `efforts` is left out for a model with no levels. `released` is when models arrived on Bedrock, for ordering. `checkedAt` is null before the first check, and `added` is then empty. It answers 503 if the result cannot be read, and the app then says the list could not be loaded.
 
 ## Saved conversations
 
@@ -103,7 +103,7 @@ The first message is the user's. Anything not listed here is refused.
 | `reply` | Optional, assistant only. `status`: `complete` (also a reply cut at the length limit), `stopped`, or `failed`. `model`, optional `effort` (`none`, `low`, `medium`, `high`), and optional `usage` with both `inputTokens` and `outputTokens`, whole numbers from 0 to 1,000,000 |
 
 - **`reply` is what the browser says**, so it is display data only. No cap or bill reads it.
-- **`model` must be in the catalog or an [approved family](../../config/README.md#discovered-models).** This is wider than what chat accepts, so that a reply outlives its model: this function cannot read the discovered list, and an invented ID inside a family passes. Nothing calls it.
+- **`model` must be in an [approved family](../../config/README.md#which-models-are-offered).** This is wider than what chat accepts, so that a reply outlives its model: this function does not read the model list, and an invented ID inside a family passes. Nothing calls it.
 - **Schema 1** (`{ "role", "content" }`) objects are still read, returned as one text part each. Opening does not rewrite them; the next save adds a schema 2 version. `PUT` also still takes `content` in place of `parts`, for a tab loaded before this format.
 - An object with any other schema number is not returned (`500 failed`).
 

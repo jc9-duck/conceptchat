@@ -2,7 +2,7 @@ import type { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { readIdentity } from '../claims'
 import { respond } from '../http'
-import { addedModels, hiddenChoices, readStatus } from './status'
+import { addedModels, readStatus } from './status'
 
 export interface Deps {
   dynamo: Pick<DynamoDBClient, 'send'>
@@ -10,7 +10,7 @@ export interface Deps {
   now(): Date
 }
 
-/** When the models were last checked, which catalog levels to leave out, and what to add. */
+/** The models to offer, and when they were last checked. */
 export async function handleModels(event: APIGatewayProxyEvent, deps: Deps) {
   if (!readIdentity(event.requestContext.authorizer?.claims, deps.env.CLIENT_ID)) {
     console.warn('deny: claims_rejected')
@@ -20,15 +20,13 @@ export async function handleModels(event: APIGatewayProxyEvent, deps: Deps) {
     const table = deps.env.STATUS_TABLE
     if (!table) throw new Error('not configured')
     const status = await readStatus(deps.dynamo, table)
-    const now = deps.now()
     return respond(event, 200, {
       checkedAt: status?.checkedAt ?? null,
-      hidden: hiddenChoices(status, now),
-      added: addedModels(status, now),
+      added: addedModels(status),
       released: status?.released ?? {},
     })
   } catch {
-    // The app then offers the whole catalog.
+    // The app then says the list could not be loaded.
     console.error('models_failed')
     return respond(event, 503, { code: 'unavailable' })
   }

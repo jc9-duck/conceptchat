@@ -34,18 +34,16 @@ const STATUS: Record<Failure, number> = {
 }
 
 /**
- * A discovered model (#162) is allowed only while the last check offers it, and
- * has no effort setting. If that cannot be read, only the catalog is allowed.
+ * Only what the last check offers may be called (#171). Null if that cannot be
+ * read: then nothing is called.
  */
-async function findAdded(model: string, effort: string | undefined, deps: Deps): Promise<Choice | Refusal> {
+async function offeredChoice(model: string | undefined, effort: string | undefined, deps: Deps): Promise<Choice | Refusal | null> {
   try {
     const table = deps.env.STATUS_TABLE
-    if (!table) return 'unknown_model'
-    const added = addedModels(await readStatus(deps.dynamo, table), deps.now())
-    if (!added.some(({ id }) => id === model)) return 'unknown_model'
-    return effort === undefined ? { modelId: model, effort: null } : 'unknown_effort'
+    if (!table) return null
+    return findChoice(addedModels(await readStatus(deps.dynamo, table)), model, effort)
   } catch {
-    return 'unknown_model'
+    return null
   }
 }
 
@@ -81,9 +79,12 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
 
     const request = readRequest(event.body, event.isBase64Encoded)
     if (!request) return refuse(400, 'invalid_request')
-    // Refused before counting: nothing outside the catalog costs anything.
-    let choice = findChoice(request.model, request.effort)
-    if (choice === 'unknown_model' && request.model) choice = await findAdded(request.model, request.effort, deps)
+    // Refused before counting: nothing that is not offered costs anything.
+    const choice = await offeredChoice(request.model, request.effort, deps)
+    if (choice === null) {
+      console.error('chat_failed: unavailable')
+      return refuse(503, 'unavailable')
+    }
     if (choice === 'unknown_model') return refuse(400, 'model_unavailable')
     if (choice === 'unknown_effort') return refuse(400, 'invalid_request')
 

@@ -5,7 +5,7 @@
  */
 import type { BedrockRuntimeClient, ConverseStreamOutput } from '@aws-sdk/client-bedrock-runtime'
 import catalog from '../../../../config/models.json'
-import { allChoices, type Choice } from './catalog'
+import type { Choice } from './catalog'
 import { startReply, toFailure, type Failure } from './model'
 
 export const PROBE_PROMPT = 'say hello in 5 words'
@@ -94,18 +94,17 @@ export async function testChoice(
  */
 export async function probeAll(
   client: Client,
+  choices: Choice[],
   maxTokens: number,
   timeoutMs: number,
   report: (result: ProbeResult) => void = () => {},
-  /** Discovered models, beyond the catalog's. */
-  more: Choice[] = [],
 ): Promise<ProbeResult[]> {
   const byModel = new Map<string, Choice[]>()
-  for (const choice of [...allChoices(), ...more]) byModel.set(choice.modelId, [...(byModel.get(choice.modelId) ?? []), choice])
+  for (const choice of choices) byModel.set(choice.modelId, [...(byModel.get(choice.modelId) ?? []), choice])
   const results = await Promise.all(
-    [...byModel.values()].map(async (choices) => {
+    [...byModel.values()].map(async (levels) => {
       const tried: ProbeResult[] = []
-      for (const choice of choices) {
+      for (const choice of levels) {
         const result = await testChoice(client, choice, maxTokens, timeoutMs)
         report(result)
         tried.push(result)

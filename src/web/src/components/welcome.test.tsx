@@ -4,7 +4,6 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import catalog from '../../../../config/models.json'
 import variables from '../../../../infra/dev/variables.tf?raw'
 import { App } from '../App'
 
@@ -67,12 +66,11 @@ test('still closes when the browser cannot store the choice', async () => {
   expect(welcome()).not.toBeInTheDocument()
 })
 
-test('states the catalog size and the default limits', () => {
+test('states the default limits', () => {
   render(<App account={account} />)
   const byDefault = (name: string) =>
     Number(new RegExp(`variable "${name}" \\{[^}]*?default\\s*=\\s*(\\d+)`).exec(variables)![1]).toLocaleString('en-US')
 
-  expect(welcome()).toHaveTextContent(`${catalog.models.length} models were picked by hand`)
   expect(welcome()).toHaveTextContent(
     `${byDefault('chat_daily_limit')} a day and ${byDefault('chat_monthly_limit')} a month`,
   )
