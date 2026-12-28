@@ -8,8 +8,6 @@ export const SAMPLE_ARGUMENTS: Record<string, Record<string, unknown>> = {
   aws___read_documentation: {
     requests: [{ url: 'https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway.html' }],
   },
-  read_wiki_structure: { repoName: 'facebook/react' },
-  ask_wiki_question: { repoName: 'facebook/react', question: 'What is a fiber?' },
 }
 
 type ServerSchema = { type?: unknown; anyOf?: unknown; properties?: unknown; items?: unknown; required?: unknown }

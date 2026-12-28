@@ -8,12 +8,10 @@ const credentials = { accessKeyId: 'test-id', secretAccessKey: 'test-secret' }
 const tools = SERVERS.flatMap((server) => server.tools.map((tool) => ({ server, tool })))
 
 describe('config/tools.json', () => {
-  test('allows exactly the four tools', () => {
+  test('allows exactly these tools', () => {
     expect(tools.map(({ server, tool }) => gatewayName(server.id, tool.name))).toEqual([
       'aws-docs___aws___search_documentation',
       'aws-docs___aws___read_documentation',
-      'deepwiki___read_wiki_structure',
-      'deepwiki___ask_wiki_question',
     ])
   })
 
@@ -86,9 +84,9 @@ describe('check', () => {
 
   test('passes when every tool is offered and answers', async () => {
     const lines: string[] = []
-    const extra = { name: 'deepwiki___read_wiki_contents' }
+    const extra = { name: 'aws-docs___aws___retrieve_skill' }
     await expect(checkTools(SERVERS, server([...listed, extra]), (line) => lines.push(line))).resolves.toBe(true)
-    expect(lines).toContain('  not allowed  deepwiki___read_wiki_contents')
+    expect(lines).toContain('  not allowed  aws-docs___aws___retrieve_skill')
   })
 
   test('fails on a missing tool or a failed call', async () => {
@@ -97,13 +95,13 @@ describe('check', () => {
   })
 
   test('notices a server that changed its arguments', () => {
-    const ours = SERVERS[1]!.tools[0]!.inputSchema
-    expect(schemaProblems(ours, { type: 'object', properties: { repo: { type: 'string' } }, required: ['repo'] }, [])).toEqual([
-      'input.repoName is not on the server',
-      'input.repo is now required',
+    const ours = { type: 'object', properties: { place: { type: 'string' } }, required: ['place'] }
+    expect(schemaProblems(ours, { type: 'object', properties: { city: { type: 'string' } }, required: ['city'] }, [])).toEqual([
+      'input.place is not on the server',
+      'input.city is now required',
     ])
     expect(
-      schemaProblems(ours, { type: 'object', properties: { repoName: { anyOf: [{ type: 'string' }, { type: 'array' }] } } }, []),
+      schemaProblems(ours, { type: 'object', properties: { place: { anyOf: [{ type: 'string' }, { type: 'array' }] } } }, []),
     ).toEqual([])
   })
 

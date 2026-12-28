@@ -48,39 +48,6 @@
           "fixedItemArguments": { "requests": { "max_length": 6000 } }
         }
       ]
-    },
-    {
-      "id": "deepwiki",
-      "name": "DeepWiki",
-      "endpoint": "https://mcp.deepwiki.com/mcp",
-      "tools": [
-        {
-          "name": "read_wiki_structure",
-          "description": "List the documentation topics for a public GitHub repository.",
-          "inputSchema": {
-            "type": "object",
-            "properties": {
-              "repoName": { "type": "string", "maxLength": 140, "description": "The repository, as owner/repo." }
-            },
-            "required": ["repoName"],
-            "additionalProperties": false
-          }
-        },
-        {
-          "name": "ask_wiki_question",
-          "description": "Ask a question about a public GitHub repository. Another AI model writes the answer.",
-          "inputSchema": {
-            "type": "object",
-            "properties": {
-              "repoName": { "type": "string", "maxLength": 140, "description": "The repository, as owner/repo." },
-              "question": { "type": "string", "maxLength": 1000, "description": "The question." }
-            },
-            "required": ["repoName", "question"],
-            "additionalProperties": false
-          },
-          "timeoutSeconds": 45
-        }
-      ]
     }
   ]
 }

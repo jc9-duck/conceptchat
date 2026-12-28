@@ -639,10 +639,10 @@ To rebuild the list from nothing, delete the item `latest` from the `openchat-de
 
 ## Tools Gateway (#150)
 
-`tools_enabled = true` creates an AgentCore Gateway to the MCP servers in [`config/tools.json`](../config/tools.json), and a role with no permissions. The app does not call it. Read the [threat review](../docs/mcp-tools-review.md) first: DeepWiki is a third party.
+`tools_enabled = true` creates an AgentCore Gateway to the MCP servers in [`config/tools.json`](../config/tools.json), and a role with no permissions. The app does not call it. Read the [threat review](../docs/mcp-tools-review.md) first.
 
 1. Add `tools_enabled = true` to `infra/dev/terraform.tfvars`.
-2. From an up-to-date `main`, run `bash infra/deploy.sh`. The plan should add one role, one Gateway, and two targets. If the Gateway fails because it cannot assume the new role, run it again.
+2. From an up-to-date `main`, run `bash infra/deploy.sh`. The plan should add one role, one Gateway, and one target. If the Gateway fails because it cannot assume the new role, run it again.
 3. From `src/api`:
 
    ```bash
@@ -650,11 +650,11 @@ To rebuild the list from nothing, delete the item `latest` from the `openchat-de
    npm run tools:check -- "$(tofu -chdir=../../infra/dev output -raw tools_gateway_url)"
    ```
 
-It lists what the Gateway offers, compares that with the file, and calls the four allowed tools with fixed public questions. It exits 1 if a tool is missing, has changed, or fails. It needs `bedrock-agentcore:InvokeGateway` on your own identity.
+It lists what the Gateway offers, compares that with the file, and calls the allowed tools with fixed public questions. It exits 1 if a tool is missing, has changed, or fails. It needs `bedrock-agentcore:InvokeGateway` on your own identity.
 
 **Turning it off:** set `tools_enabled = false` and apply; the Gateway, targets and role are removed. Nothing is stored in them.
 
-**Not yet proven:** that either server works as a target without authorization. If a target fails to create, read its status reason in the AgentCore console.
+**Not yet proven:** that the server works as a target without authorization. If a target fails to create, read its status reason in the AgentCore console.
 
 ## Saved conversations (#139)
 

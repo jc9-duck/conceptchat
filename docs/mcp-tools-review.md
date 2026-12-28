@@ -6,7 +6,7 @@ Recorded on 2026-12-28, before the first deployment. It reviews the [design](mcp
 
 - **The Gateway (build step 1) can be deployed for the owner's test.** No app role may call it, no user data reaches it, and the owner's script sends fixed public questions.
 - **Before users get tools (steps 3 to 6),** deal with findings 1 to 4.
-- **Do not turn DeepWiki on for users** until the [terms question](#deepwikis-terms) is answered. This is a recommendation; the owner decides.
+- **DeepWiki is dropped.** The owner decided this on 2026-12-28, after reading [its terms question](#deepwikis-terms). Its findings stay below as the reason.
 
 ## Findings
 
@@ -16,11 +16,11 @@ These add to, or correct, the design's [threat table](mcp-tools-design.md#threat
 | --- | --- | --- | --- |
 | 1 | **A link in the model's answer can carry the conversation out.** Text in a result tells the model to write a link with the user's words in its address. The call approval does not cover it. The app never loads images, but [follows web links](../src/web/src/components/Markdown.tsx), showing the address only on hover | In a reply that used a tool, show each link's full address, or do not make it clickable | Step 4 |
 | 2 | **The documentation reader could fetch any page on its server's list,** which includes some GitHub and Read the Docs projects | Allow only `docs.aws.amazon.com` and `aws.amazon.com`. The pattern is in `config/tools.json`; the chat function must enforce it | Step 3 |
-| 3 | **The Gateway offers every tool a server has.** Called directly, the two listed 8, of which 4 are allowed; one not allowed returned 991 KB. Only our code keeps to the list, and an account identity allowed `InvokeGateway` can call any of them | Enforce the list in the chat function. Consider giving each target a [fixed tool schema](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-target-MCPservers.html) so the Gateway itself offers only these; not tried, and not known to work without authorization | Step 3 |
+| 3 | **The Gateway offers every tool a server has.** Called directly on 2026-12-28, the AWS Knowledge server listed 5, of which 2 are allowed. Only our code keeps to the list, and an account identity allowed `InvokeGateway` can call any of them | Enforce the list in the chat function. Consider giving each target a [fixed tool schema](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-target-MCPservers.html) so the Gateway itself offers only these; not tried, and not known to work without authorization | Step 3 |
 | 4 | **Hidden or right-to-left characters in arguments** can make the approval screen show something other than what is sent | Show such characters escaped, or refuse the call | Steps 3 and 4 |
 | 5 | The signed state is only as good as what it covers | Sign one unambiguous encoding and compare in constant time. A user can restart the count of 5 by sending a new message; the chat cap still bounds it | Step 3 |
 | 6 | A server decides how much it sends | Stop reading at the size limit before parsing. The owner's script stops at 1 MB; chat's limit is 64 KB | Step 3 |
-| 7 | DeepWiki may use what is asked to train models ([below](#deepwikis-terms)) | If it is ever turned on, the notice must say so, not only that its own retention rules apply | Step 4 |
+| 7 | A third-party server may keep what is asked or train on it, as [DeepWiki's maker may](#deepwikis-terms) | Read a server's terms before adding it | Each new server |
 | 8 | A direct call to the Gateway does not pass the chat cap | Accepted: it needs an IAM permission in the owner's account, and costs USD 0.005 per 1,000 calls | |
 
 In the owner's script (built): it signs requests only for a Gateway address, follows no redirect, and strips control characters from server text before printing it.
@@ -42,4 +42,4 @@ Read on 2026-12-28: the [Platform Terms of Service](https://cognition.com/terms-
 | Age | 13 (ToS) and 18 (Privacy Policy) | Confirm both demo users are 18 or over |
 | Limits and ending | No rate limit stated; access can be suspended without notice | A failed call is shown as failed |
 
-**Recommendation:** ask Cognition whether another app may call the public DeepWiki MCP server for its own users, and what it keeps. Until there is a written yes, keep DeepWiki to the owner's testing. To leave it out entirely, remove its entry from `config/tools.json` and apply.
+**Decided: DeepWiki is not used.** Before it could be added again, Cognition would need to say in writing that another app may call the server for its own users, and what it keeps.

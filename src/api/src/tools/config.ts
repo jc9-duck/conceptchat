@@ -27,7 +27,7 @@ export type Tool = {
 
 export type Server = { id: string; name: string; endpoint: string; tools: Tool[] }
 
-export const SERVERS: readonly Server[] = file.servers as Server[]
+export const SERVERS: readonly Server[] = file.servers as unknown as Server[]
 
 export const DEFAULT_TIMEOUT_SECONDS = 20
 

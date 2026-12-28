@@ -1,10 +1,10 @@
 # Tools from MCP servers (#150): design
 
-**Status: proposed. Only build step 1 is written (the Gateway, off by default, and the owner's check), and it has not been applied.** Chat has no tools today. The [threat review and DeepWiki's terms](mcp-tools-review.md) are recorded separately. This design follows the [decisions on #150](https://github.com/jc9-duck/openchat/issues/150) and the [probe results](tool-use-results.md). AWS facts were read from AWS's documentation on 2026-12-28; nothing was deployed or called in an AWS account. What could not be confirmed is listed under [Unverified](#unverified).
+**Status: proposed. Only build step 1 is written (the Gateway, off by default, and the owner's check), and it has not been applied.** Chat has no tools today. The [threat review](mcp-tools-review.md) is recorded separately. This design follows the [decisions on #150](https://github.com/jc9-duck/openchat/issues/150) and the [probe results](tool-use-results.md). AWS facts were read from AWS's documentation on 2026-12-28; nothing was deployed or called in an AWS account. What could not be confirmed is listed under [Unverified](#unverified).
 
 ## In short
 
-- Two servers: AWS's documentation, and DeepWiki, which answers questions about public GitHub repositories.
+- One server so far: AWS's documentation.
 - A user turns each one on for one conversation. The screen names where the content will go.
 - The model asks for a tool. **Nothing runs until the user approves that call.**
 - The chat function calls an Amazon Bedrock AgentCore Gateway with its IAM role. The tool loop is our code.
@@ -16,7 +16,7 @@
 
 | Question | Recommendation |
 | --- | --- |
-| Servers | Decided: the AWS Knowledge MCP server and DeepWiki ([details](#the-servers)) |
+| Servers | Decided: the AWS Knowledge MCP server. DeepWiki was dropped ([details](#the-servers)) |
 | Worst month rises from about USD 21 to about USD 42 | Keep the caps as they are for the demo; lower `chat_monthly_limit` to 1,000 if that is too much |
 | Chat's request burst | Raise from 3 to 8, so approving calls one after another is not throttled. The steady rate stays at one every 10 seconds |
 
@@ -25,7 +25,7 @@
 ```text
 browser ── POST /chat ──> chat function ── ConverseStream ──> Bedrock
                                 │
-                                └── SigV4, tools/call ──> AgentCore Gateway ──> AWS Knowledge, DeepWiki
+                                └── SigV4, tools/call ──> AgentCore Gateway ──> AWS Knowledge
 ```
 
 - **Gateway:** one, with IAM inbound authorization and no semantic search. One MCP server target for each server.
@@ -35,7 +35,7 @@ browser ── POST /chat ──> chat function ── ConverseStream ──> Be
 
 ## The servers
 
-**The owner chose both on 2026-12-28.** Both work without a key or an account.
+**The owner chose two on 2026-12-28, then dropped DeepWiki the same day** after its [terms were read](mcp-tools-review.md#deepwikis-terms): Cognition's general terms may not allow passing it to other people. A second tool is not chosen.
 
 ### AWS Knowledge
 
@@ -56,24 +56,7 @@ So the Knowledge server is the simpler one. Against it:
 
 **That it works behind a Gateway is still not confirmed.** The direct calls show only that it needs no sign-in. On paper a Gateway [MCP server target](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-target-MCPservers.html) fits: it needs tool capability and a supported protocol version (`2025-03-26` is one), and allows no authorization, which AWS does not recommend but is acceptable for a public read-only server. The first PR proves it.
 
-### DeepWiki
-
-**Server `deepwiki`: `https://mcp.deepwiki.com/mcp`, with no authorization, allowing only `read_wiki_structure` (list a repository's documentation topics) and `ask_wiki_question` (ask about a repository).** It is run by a third party, not AWS.
-
-Called directly with no credentials on 2026-12-28, using a public repository:
-
-| Tool | Time | Size of reply | Allowed |
-| --- | --- | --- | --- |
-| `read_wiki_structure` | 0.4 s | 4 KB | Yes |
-| `ask_wiki_question` | 8.5 s | 2 KB | Yes |
-| `read_wiki_contents` | 0.6 s | 991 KB | **No**: far over the limits below |
-
-- Its answers are written by another model. They can be wrong, and the screen shows them as DeepWiki's.
-- One timed call each is not a guarantee. `ask_wiki_question` gets 45 seconds.
-- Its terms [have been read](mcp-tools-review.md#deepwikis-terms). No document names DeepWiki, and Cognition's general terms may not allow passing it to other people. **Do not turn it on for users without Cognition's yes.**
-- Only public repositories are meant to be asked about. A repository name or question typed by the user leaves AWS.
-
-"No sign-in" is about the servers. Deploying the Gateway still takes the owner's AWS sign-in, and users still sign in to OpenChat.
+"No sign-in" is about the server. Deploying the Gateway still takes the owner's AWS sign-in, and users still sign in to OpenChat.
 
 ## Which models get tools
 
@@ -95,7 +78,7 @@ Without the new fields, a request and its stream are exactly as today.
 {
   "messages": [ /* as today, ending with the user */ ],
   "model": "…", "effort": "…",
-  "tools": ["aws-docs", "deepwiki"], // servers turned on; absent means off
+  "tools": ["aws-docs"],           // servers turned on; absent means off
   "toolRun": {                    // only when continuing a reply
     "steps": [
       {
@@ -134,7 +117,7 @@ The chat function remembers nothing between requests, so the browser holds the r
 
 **Limits.** At most 5 tool calls in a reply, counted from the signed steps, so at most 6 model calls. Calls past the fifth are not run. If the model asks again after that, the reply ends with a notice. The cap is 100 chats a day, so one reply can use 6 of them.
 
-**Time.** Each request keeps today's 180 seconds. A tool call gets 20 of them, and `ask_wiki_question` 45. Several slow calls in one batch can use up the request; calls not started in time are marked failed.
+**Time.** Each request keeps today's 180 seconds. A tool call gets 20 of them. Several slow calls in one batch can use up the request; calls not started in time are marked failed.
 
 **Reasoning** is dropped, as today. It never leaves the function, so the browser never holds it.
 
@@ -152,14 +135,13 @@ Sizes are bytes of the JSON as sent, since escaping makes text longer.
 | Request body with `toolRun` | 64 KB (today, and without it, 32 KB) |
 | Request body from the Gateway | Read at most 64 KB, then stop |
 | Documentation search | 3 results; page reads 6,000 characters (set by the function, not the model) |
-| DeepWiki | One repository in each call; question up to 1,000 characters |
 
 A call's input must match the pinned schema. Only text content from a result is used.
 
 ## The screen
 
 - A **Tools** menu with a switch for each server, all off for every new or opened conversation. Shown only when tools are configured and the model can use them.
-- Turning one on shows: "Tool calls send what the model asks for, which can include your words, to [the AWS Knowledge MCP server / DeepWiki, a third party]. Its own retention rules apply, not this app's Zero Data Retention."
+- Turning one on shows: "Tool calls send what the model asks for, which can include your words, to [the server's name]. Its own retention rules apply, not this app's Zero Data Retention."
 - Each waiting call shows the server, the tool and **the full arguments**, with Approve and Don't allow. There is no "always allow".
 - Results are shown closed, as plain text, never as Markdown or links.
 - Sending a new message instead of answering abandons the call.
@@ -197,7 +179,6 @@ IAM cannot allow one tool and not another here: the function enforces the list.
 | Gateway calls | USD 0.005 per 1,000 | 10,000 a month at the cap: USD 0.05 |
 | Model tokens | As today, per model | A larger request: up to about 66,000 input tokens instead of 32,000 |
 | Lambda time | As today | Waiting for tools is billed function time |
-| DeepWiki calls | Anonymous calls asked for no payment; no price was found in the [terms read](mcp-tools-review.md#deepwikis-terms) | |
 | Tool test | A few cents at most | Only when a model or level first appears. The owner's probe of 16 models was about USD 0.0034 |
 
 The largest reply-step on the default model goes from about USD 0.0081 to about USD 0.013. For a model at the price limit it can be about twice, so the [capped worst month](cost.md#chat-f-29-f-30) goes from about USD 21 to **about USD 42**. Typical chats are far smaller. These are calculations from list prices, not measurements.
@@ -209,9 +190,8 @@ The threat model (#37) had not landed when this was written. These are the tool 
 | Threat | Control | What remains |
 | --- | --- | --- |
 | Text in a result tells the model to do something (prompt injection) | Results are only tool results to the model; every call needs approval; the list of tools is fixed | The model's answer can still be misled |
-| The conversation leaks through arguments | Arguments shown in full before approval; 2 KB limit; two approved servers | A user may approve without reading |
+| The conversation leaks through arguments | Arguments shown in full before approval; 2 KB limit; only approved servers | A user may approve without reading |
 | A link or page chosen by the model | The read tool is AWS's, limited to its allow-listed sites, which include some GitHub and Read the Docs projects | Those sites can see the URL |
-| DeepWiki's answer, written by another model, carries wrong or hostile text | Handled as any result: it cannot call a tool without approval | The model may repeat it |
 | The server changes its tools | Names, descriptions and schemas pinned here | Its behavior can still change |
 | Forged or altered tool history | Signed state | Replay of read-only calls, bounded by the cap |
 | Runaway loop or cost | 5 calls, a click for each batch, the cap | The worst month doubles |
@@ -221,7 +201,7 @@ The threat model (#37) had not landed when this was written. These are the tool 
 
 Each is one PR, and each can ship without the next.
 
-1. **Gateway, proved.** `infra/dev` behind `tools_enabled`, `config/tools.json`, and an owner's script that lists and calls the four tools. The owner applies it and runs the script. Answers most of the list below. No change to chat. Threat review comes first.
+1. **Gateway, proved.** `infra/dev` behind `tools_enabled`, `config/tools.json`, and an owner's script that lists and calls the allowed tools. The owner applies it and runs the script. Answers most of the list below. No change to chat. Threat review comes first.
 2. **Tool test in the model check.** Saved result, `GET /models` reports it. No change anyone sees.
 3. **The loop in the chat function.** Request and stream changes, signing, limits, IAM, burst limit, tests for forged, altered, expired and over-limit requests.
 4. **The screen.** Switch, notice, approval, results.
@@ -230,13 +210,13 @@ Each is one PR, and each can ship without the next.
 
 ## Unverified
 
-Check these in PR 1 unless said otherwise. The owner's `npm run tools:check` answers the first and third once the Gateway is applied. Both servers' tool schemas and sample calls were checked directly, without a Gateway, on 2026-12-28.
+Check these in PR 1 unless said otherwise. The owner's `npm run tools:check` answers the first and third once the Gateway is applied. The server's tool schemas and sample calls were checked directly, without a Gateway, on 2026-12-28.
 
-- That the AWS Knowledge MCP server and DeepWiki each work as a Gateway target without authorization.
+- That the AWS Knowledge MCP server works as a Gateway target without authorization.
 - What its rate limit is, and whether it is shared with other Gateway users through a common source address.
 - Whether calling `tools/call` needs an MCP `initialize` first. AWS's [call example](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-using-mcp-call.html) has none.
 - That the OpenTofu AWS provider can create a target with no credential provider, and that the role needs no permissions.
-- Whether the Gateway keeps anything of a call, and what either server keeps of a query. No page read says. The screen claims nothing about it.
+- Whether the Gateway keeps anything of a call, and what the server keeps of a query. No page read says. The screen claims nothing about it.
 - Whether the Gateway calls the server while nobody is using it. It has no charge to us either way, as far as the price list shows.
 - That Bedrock requires the tool definitions on any request whose history holds tool calls, so that they cannot be removed to force a final answer. The design assumes so (PR 3).
 - That models other than Nemotron Super work with their reasoning dropped. PR 2's test shows it.
