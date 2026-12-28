@@ -55,7 +55,9 @@ locals {
       authenticated = true
       stream        = true
       memory        = 256
-      timeout       = 60
+      # Long enough to write a whole 4,096-token reply (#158). The browser's
+      # idle limit (src/web/src/chat/client.ts) is set just above it.
+      timeout = 180
       environment = {
         CLIENT_ID         = aws_cognito_user_pool_client.web[0].id
         CHAT_ENABLED      = tostring(var.chat_enabled)
@@ -596,13 +598,13 @@ locals {
       periods     = 1
     }
     chat-duration = {
-      description = "A chat ran for 45 seconds or more"
+      description = "A chat ran for 150 seconds or more"
       namespace   = "AWS/Lambda"
       metric      = "Duration"
       dimensions  = { FunctionName = "openchat-dev-api-chat" }
       statistic   = "Maximum"
       percentile  = null
-      threshold   = 45000
+      threshold   = 150000
       period      = 300
       periods     = 1
     }

@@ -7,8 +7,8 @@ import { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime'
 import { probeAll } from './chat/probe'
 
 // The same output limit and time budget as the deployed function (infra/dev).
-const maxTokens = Number(process.env.MAX_OUTPUT_TOKENS ?? 1024)
-const TIMEOUT_MS = 55_000
+const maxTokens = Number(process.env.MAX_OUTPUT_TOKENS ?? 4096)
+const TIMEOUT_MS = 175_000
 
 async function main() {
   const client = new BedrockRuntimeClient({ region: process.env.AWS_REGION ?? 'us-east-1', maxAttempts: 2 })

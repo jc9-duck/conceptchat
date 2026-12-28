@@ -134,7 +134,7 @@ test('only the latest reply can be regenerated, with the earlier turns resent', 
 test.each([
   ['the cap refuses it', () => json(429, { code: 'day_limit' }), "daily chat limit"],
   ['it breaks part way', () => stream({ type: 'delta', text: 'Half' }, { type: 'error', code: 'broken' }), 'broke'],
-  ['it returns nothing', () => stream({ type: 'done', stopReason: 'end_turn' }), 'no text'],
+  ['it returns nothing', () => stream({ type: 'done', stopReason: 'end_turn' }), 'without writing an answer'],
 ])('a regeneration keeps the previous reply when %s', async (_case, reply, words) => {
   const user = await start(answer('Keep me'), reply)
   await user.click(toggle())

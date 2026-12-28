@@ -153,7 +153,7 @@ test('sends the default model, its effort, the turns, and a token limit', async 
       { role: 'user', content: [{ text: 'c' }] },
     ],
     inferenceConfig: { maxTokens: 1024 },
-    additionalModelRequestFields: { reasoning_effort: 'none' },
+    additionalModelRequestFields: { reasoning_effort: 'medium' },
   })
   expect(options.abortSignal).toBeInstanceOf(AbortSignal)
 })
@@ -378,6 +378,11 @@ describe('the model catalog', () => {
     const result = await run({ counterFailure: named('AccessDeniedException') })
 
     expect(result.lines).toEqual([{ code: 'failed' }])
+  })
+
+  test.each(catalog.models)('$id defaults to medium, or has no effort levels', ({ defaultEffort, efforts }) => {
+    expect(defaultEffort).toBe(efforts.length ? 'medium' : null)
+    if (efforts.length) expect(efforts.map((entry) => entry.level)).toContain('medium')
   })
 
   test('has a usable default and complete entries', () => {

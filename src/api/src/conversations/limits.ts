@@ -8,7 +8,7 @@ export interface Limits {
 }
 
 export const MAX_USER_CHARS = 4_000
-export const MAX_ASSISTANT_CHARS = 20_000
+export const MAX_ASSISTANT_CHARS = 64_000
 export const TITLE_CHARS = 60
 
 export interface Message {

@@ -6,7 +6,7 @@
 export const MAX_BODY_BYTES = 32 * 1024
 export const MAX_MESSAGES = 20
 export const MAX_USER_CHARS = 4_000
-export const MAX_ASSISTANT_CHARS = 8_000
+export const MAX_ASSISTANT_CHARS = 20_000
 
 export interface Turn {
   role: 'user' | 'assistant'

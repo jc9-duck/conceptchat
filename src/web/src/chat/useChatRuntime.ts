@@ -11,7 +11,7 @@ const convertMessage = (message: ChatMessage): ThreadMessageLike => ({
   ...(message.role === 'assistant' && {
     status: message.pending ? { type: 'running' } : { type: 'complete', reason: 'stop' },
     metadata: {
-      custom: { notice: message.notice, usage: message.usage, waiting: message.pending && message.text === '' },
+      custom: { notice: message.notice, usage: message.usage, waiting: message.pending && message.text.trim() === '' },
     },
   }),
 })
