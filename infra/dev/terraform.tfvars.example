@@ -35,6 +35,9 @@ hosted_zone_id   = "your-hosted-zone-id"
 #   paste-the-contents-of-your-p8-file
 # KEY
 
+# Tools from MCP servers (#150). See "Tools Gateway" in infra/README.md.
+# tools_enabled = true
+
 # Saved conversations (#139). Your sub is in the response of GET /me. A slot
 # without a sub gets a key that nobody can use yet.
 # conversation_users = {

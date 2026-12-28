@@ -293,3 +293,14 @@ variable "conversation_teardown" {
   type        = bool
   default     = false
 }
+
+# ---------------------------------------------------------------------------
+# #150: tools from MCP servers.
+# ---------------------------------------------------------------------------
+
+variable "tools_enabled" {
+  description = "Create the AgentCore Gateway to the MCP servers in config/tools.json. The app does not use it yet. Threat review: docs/mcp-tools-review.md."
+  type        = bool
+  default     = false
+  nullable    = false
+}

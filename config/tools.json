@@ -1,0 +1,53 @@
+{
+  "servers": [
+    {
+      "id": "aws-docs",
+      "name": "AWS Knowledge MCP server",
+      "endpoint": "https://knowledge-mcp.global.api.aws",
+      "tools": [
+        {
+          "name": "aws___search_documentation",
+          "description": "Search AWS documentation. Returns matching pages with their URLs and text from each.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "search_phrase": { "type": "string", "description": "What to search for." }
+            },
+            "required": ["search_phrase"],
+            "additionalProperties": false
+          },
+          "fixedArguments": { "limit": 3 }
+        },
+        {
+          "name": "aws___read_documentation",
+          "description": "Read one AWS documentation page as markdown.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "requests": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "pattern": "^https://(docs\\.aws\\.amazon\\.com|aws\\.amazon\\.com)/",
+                      "description": "A page on docs.aws.amazon.com or aws.amazon.com."
+                    }
+                  },
+                  "required": ["url"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["requests"],
+            "additionalProperties": false
+          },
+          "fixedItemArguments": { "requests": { "max_length": 6000 } }
+        }
+      ]
+    }
+  ]
+}

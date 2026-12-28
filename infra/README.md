@@ -637,6 +637,25 @@ After the first apply, check that the schedule's next daily run appears in that 
 
 To rebuild the list from nothing, delete the item `latest` from the `openchat-dev-model-status` table and run the check again: no model is offered in between. To roll back, revert on `main` and run `deploy.sh`.
 
+## Tools Gateway (#150)
+
+`tools_enabled = true` creates an AgentCore Gateway to the MCP servers in [`config/tools.json`](../config/tools.json), and a role with no permissions. The app does not call it. Read the [threat review](../docs/mcp-tools-review.md) first.
+
+1. Add `tools_enabled = true` to `infra/dev/terraform.tfvars`.
+2. From an up-to-date `main`, run `bash infra/deploy.sh`. The plan should add one role, one Gateway, and one target. If the Gateway fails because it cannot assume the new role, run it again.
+3. From `src/api`:
+
+   ```bash
+   npm ci
+   npm run tools:check -- "$(tofu -chdir=../../infra/dev output -raw tools_gateway_url)"
+   ```
+
+It lists what the Gateway offers, compares that with the file, and calls the allowed tools with fixed public questions. It exits 1 if a tool is missing, has changed, or fails. It needs `bedrock-agentcore:InvokeGateway` on your own identity.
+
+**Turning it off:** set `tools_enabled = false` and apply; the Gateway, targets and role are removed. Nothing is stored in them.
+
+**Not yet proven:** that the server works as a target without authorization. If a target fails to create, read its status reason in the AgentCore console.
+
 ## Saved conversations (#139)
 
 [`dev/conversations.tf`](dev/conversations.tf): one KMS key per user, a versioned S3 bucket with Object Lock, a DynamoDB table, a role that only a signed-in user's ID token can unlock, and one function behind [`/conversations`](../src/api/README.md#saved-conversations). Design and limits of the protection: [ADR 0001](../docs/adr/0001-zero-data-retention.md). Applied by the owner and [tested live](#live-smoke-test) on 2026-12-27. The web app's toggle and list were deployed the same day, and the owner confirmed that saving works. The full [browser check](#check-the-web-app) is not recorded.
