@@ -2,8 +2,9 @@
  * Asks a model to use a made-up tool through ConverseStream, with the settings
  * chat sends (#150). Three calls for each model and effort level: the model asks
  * for the tool, it answers from a made-up result, and it leaves the tool alone
- * on a question that does not need it. Nothing is ever executed. Used only by
- * the owner's script (src/tool-probe.ts); chat has no tools.
+ * on a question that does not need it. Nothing is ever executed. Used by the
+ * owner's script (src/tool-probe.ts) and by the model check (models/check.ts);
+ * chat has no tools yet.
  */
 import {
   ConverseStreamCommand,
@@ -58,6 +59,8 @@ export type Verdict = 'pass' | 'partial' | 'fail' | 'untested'
 export interface ToolResult {
   choice: Choice
   verdict: Verdict
+  /** Both steps worked. A `partial` can still be usable: it has notes, not problems. */
+  usable: boolean
   reasons: string[]
   calls: number
   inputTokens: number
@@ -166,17 +169,34 @@ export function inputProblem(json: string): string | null {
 
 const TRANSIENT: Failure[] = ['throttled', 'timeout', 'unavailable', 'broken']
 
+export interface ProbeOptions {
+  /**
+   * Send what the chat tool loop will send: the model's reasoning is left out,
+   * and a tool result is text.
+   */
+  asChat?: boolean
+}
+
 export async function probeTools(
   client: Client,
   choice: Choice,
   maxTokens: number,
-  timeoutMs: number,
+  timeoutMs: number | (() => number),
+  { asChat = false }: ProbeOptions = {},
 ): Promise<ToolResult> {
-  const result: ToolResult = { choice, verdict: 'fail', reasons: [], calls: 0, inputTokens: 0, outputTokens: 0 }
+  const result: ToolResult = {
+    choice,
+    verdict: 'fail',
+    usable: false,
+    reasons: [],
+    calls: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+  }
 
   const ask = async (messages: Message[]) => {
     result.calls += 1
-    const abortSignal = AbortSignal.timeout(timeoutMs)
+    const abortSignal = AbortSignal.timeout(typeof timeoutMs === 'function' ? timeoutMs() : timeoutMs)
     try {
       // What chat sends (model.ts), plus the tool.
       const response = await client.send(
@@ -219,17 +239,20 @@ export async function probeTools(
     const results: Message = {
       role: 'user',
       content: first.calls.map(({ toolUseId }) => ({
-        toolResult: { toolUseId, content: [{ json: { units: TOOL_ANSWER } }] },
+        toolResult: {
+          toolUseId,
+          content: [asChat ? { text: JSON.stringify({ units: TOOL_ANSWER }) } : { json: { units: TOOL_ANSWER } }],
+        },
       })),
     }
     const answerWith = (content: ContentBlock[]) => ask([question, { role: 'assistant', content }, results])
     let answer: Reply
     try {
-      answer = await answerWith(first.content)
+      answer = await answerWith(asChat ? first.content.filter((block) => !block.reasoningContent) : first.content)
     } catch (error) {
       const without = first.content.filter((block) => !block.reasoningContent)
       const refused = (error as Error).name === 'ValidationException'
-      if (!refused || without.length === first.content.length) throw error
+      if (asChat || !refused || without.length === first.content.length) throw error
       answer = await answerWith(without)
       result.detail = undefined
       result.reasons.push('refused its own reasoning sent back with the tool result; worked without it')
@@ -268,7 +291,7 @@ export async function probeTools(
     result.verdict = untested ? 'untested' : 'fail'
     return result
   }
-  await attempt('plain question', leftAlone)
+  result.usable = await attempt('plain question', leftAlone)
   result.verdict = untested ? 'untested' : result.reasons.length ? 'partial' : 'pass'
   return result
 }

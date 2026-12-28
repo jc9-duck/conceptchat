@@ -126,7 +126,9 @@ resource "aws_lambda_function" "model_check" {
   environment {
     variables = {
       # With chat off, no model is called.
-      CHAT_ENABLED      = tostring(var.chat_enabled)
+      CHAT_ENABLED = tostring(var.chat_enabled)
+      # With tools on, the check also tests which models can use one (#150).
+      TOOLS_ENABLED     = tostring(var.tools_enabled)
       MAX_OUTPUT_TOKENS = tostring(var.chat_max_output_tokens)
       # The time chat gives a model: its function's timeout less 5 seconds.
       CALL_TIMEOUT_MS = tostring((local.api_routes.chat.timeout - 5) * 1000)
