@@ -1,6 +1,6 @@
 # Tools from MCP servers (#150): design
 
-**Status: proposed. Nothing here is built.** Chat has no tools today. This design follows the [decisions on #150](https://github.com/jc9-duck/openchat/issues/150) and the [probe results](tool-use-results.md). AWS facts were read from AWS's documentation on 2026-12-28; nothing was deployed or called in an AWS account. What could not be confirmed is listed under [Unverified](#unverified).
+**Status: proposed. Only build step 1 is written (the Gateway, off by default, and the owner's check), and it has not been applied.** Chat has no tools today. The [threat review and DeepWiki's terms](mcp-tools-review.md) are recorded separately. This design follows the [decisions on #150](https://github.com/jc9-duck/openchat/issues/150) and the [probe results](tool-use-results.md). AWS facts were read from AWS's documentation on 2026-12-28; nothing was deployed or called in an AWS account. What could not be confirmed is listed under [Unverified](#unverified).
 
 ## In short
 
@@ -70,7 +70,7 @@ Called directly with no credentials on 2026-12-28, using a public repository:
 
 - Its answers are written by another model. They can be wrong, and the screen shows them as DeepWiki's.
 - One timed call each is not a guarantee. `ask_wiki_question` gets 45 seconds.
-- What it keeps of a question, and its terms of use, have not been read. **Read the terms before turning it on.**
+- Its terms [have been read](mcp-tools-review.md#deepwikis-terms). No document names DeepWiki, and Cognition's general terms may not allow passing it to other people. **Do not turn it on for users without Cognition's yes.**
 - Only public repositories are meant to be asked about. A repository name or question typed by the user leaves AWS.
 
 "No sign-in" is about the servers. Deploying the Gateway still takes the owner's AWS sign-in, and users still sign in to OpenChat.
@@ -197,14 +197,14 @@ IAM cannot allow one tool and not another here: the function enforces the list.
 | Gateway calls | USD 0.005 per 1,000 | 10,000 a month at the cap: USD 0.05 |
 | Model tokens | As today, per model | A larger request: up to about 66,000 input tokens instead of 32,000 |
 | Lambda time | As today | Waiting for tools is billed function time |
-| DeepWiki calls | Anonymous calls asked for no payment; its terms were not read | |
+| DeepWiki calls | Anonymous calls asked for no payment; no price was found in the [terms read](mcp-tools-review.md#deepwikis-terms) | |
 | Tool test | A few cents at most | Only when a model or level first appears. The owner's probe of 16 models was about USD 0.0034 |
 
 The largest reply-step on the default model goes from about USD 0.0081 to about USD 0.013. For a model at the price limit it can be about twice, so the [capped worst month](cost.md#chat-f-29-f-30) goes from about USD 21 to **about USD 42**. Typical chats are far smaller. These are calculations from list prices, not measurements.
 
 ## Threats
 
-The threat model (#37) had not landed when this was written. These are the tool risks, for it to take in and to be reviewed **before the first deployment**.
+The threat model (#37) had not landed when this was written. These are the tool risks, for it to take in. They were [reviewed before the first deployment](mcp-tools-review.md), with more findings there.
 
 | Threat | Control | What remains |
 | --- | --- | --- |
@@ -230,7 +230,7 @@ Each is one PR, and each can ship without the next.
 
 ## Unverified
 
-Check these in PR 1 unless said otherwise.
+Check these in PR 1 unless said otherwise. The owner's `npm run tools:check` answers the first and third once the Gateway is applied. Both servers' tool schemas and sample calls were checked directly, without a Gateway, on 2026-12-28.
 
 - That the AWS Knowledge MCP server and DeepWiki each work as a Gateway target without authorization.
 - What its rate limit is, and whether it is shared with other Gateway users through a common source address.

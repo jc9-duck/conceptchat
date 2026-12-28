@@ -2,6 +2,10 @@
 
 `models.json` holds the rules for which models are offered (#162, #171). **No model is picked by hand:** the list is what the [daily check](#daily-check) passed. The chat function, its IAM policy (`infra/dev/chat.tf`), the check, and the web app all read this file. A browser can name only a model and effort level the last check offers; the server checks it.
 
+## Tools
+
+`tools.json` lists the MCP servers and the only tools that may be called on them (#150). For each tool: the description and input schema the model will see, and arguments added to every call, such as 3 search results. The Gateway (`infra/dev/tools.tf`) makes one target for each server, and `npm run tools:check` compares the file with what the Gateway offers. **Chat does not read it yet.** Adding a server or a tool needs the owner's approval: review its [threats and terms](../docs/mcp-tools-review.md). A tool that changes anything also needs [single-use approval](../docs/mcp-tools-design.md#approval-with-no-state), which is not designed.
+
 ## Which models are offered
 
 Each check lists the Bedrock models in the Region and asks those that meet every rule below. A model is offered **only after it answers**, under its publisher.

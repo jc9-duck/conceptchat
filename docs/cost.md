@@ -21,6 +21,7 @@ What OpenChat is expected to be charged for. **In the owner's deployment, the Op
 | [CloudWatch Logs](https://aws.amazon.com/cloudwatch/pricing/) | Log ingestion and retention | Usage | Explicit retention period on every log group; no prompt or completion logging |
 | [Route 53](https://aws.amazon.com/route53/pricing/) | DNS queries. Alias queries to CloudFront are not charged. A hosted zone has its own monthly charge. Custom domain only | Usage | Reuse your existing zone; alias records; or [use the CloudFront address](../infra/README.md#choose-your-address) and no Route 53 |
 | [AWS WAF](https://aws.amazon.com/waf/pricing/) | One web ACL and one rate-based rule | Covered by the CloudFront Free plan | Billed separately if the plan is not in place (see below) |
+| [AgentCore Gateway](https://aws.amazon.com/bedrock/agentcore/pricing/) (#150) | Tool lists and calls, USD 0.005 per 1,000. No hourly or monthly charge | Usage | Off by default (`tools_enabled`); no semantic search, stored credential, or log delivery. Today only the owner's check calls it |
 | Any always-on resource (NAT gateway, EC2, containers, load balancer, provisioned concurrency) | Hourly, even when idle | **Fixed** | **Avoid.** Needs an explicit, reviewed decision |
 
 ## Sign-in (F-13, F-14)
