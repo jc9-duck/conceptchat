@@ -1,6 +1,6 @@
 # Reviewed configuration
 
-`models.json` is the list of models OpenChat offers (#148, #27). The chat function, its IAM policy (`infra/dev/chat.tf`), and the picker in the web app all read this file. A browser can name a model and effort level from it and nothing else; the server checks both.
+`models.json` is the list of models OpenChat offers (#148, #27). The chat function, its IAM policy (`infra/dev/chat.tf`), the [daily check](#daily-check), and the picker in the web app all read this file. The picker leaves out what the check finds not working. A browser can name a model and effort level from it and nothing else; the server checks both.
 
 ## Catalog
 
@@ -35,10 +35,32 @@ From `src/api`, with your AWS credentials, after `npm ci`:
 npm run probe
 ```
 
-It asks every model at every level, Medium included, to "say hello in 5 words" with the 4,096-token output limit, through the same `ConverseStream` call as chat, and passes only if the reply has text. `reasoning=yes` means the model sent reasoning. It cannot show that a level changed how hard the model thought. Set `MAX_OUTPUT_TOKENS` if you changed `chat_max_output_tokens`.
+It asks every model at every level (one level at a time for each model, the models side by side), Medium included, to "say hello in 5 words" with the 4,096-token output limit, through the same `ConverseStream` call as chat, and passes only if the reply has text. `reasoning=yes` means the model sent reasoning. It cannot show that a level changed how hard the model thought. Set `MAX_OUTPUT_TOKENS` if you changed `chat_max_output_tokens`.
 
 It uses your permissions, not the function's, so it does not test the IAM policy.
 
+## Daily check
+
+A function runs the same probe once a day (EventBridge Scheduler) and after each `deploy.sh`, with the deployed output limit, time limit, and one retry, under its own role, which may invoke only these models ([`infra/dev/model-check.tf`](../infra/dev/model-check.tf)). Opening the picker never calls a model. The app reads the result from `GET /models` when it loads.
+
+| Result for a level | Effect |
+| --- | --- |
+| Passes | Offered, at once, even if it was hidden |
+| Access denied or model not found | Hidden at once |
+| Anything else (throttle, timeout, service error, broken reply, no text) | Hidden after 3 checks in a row |
+
+Only the failing level is hidden; a model goes when none of its levels is left. If the default or the chosen model or level is hidden, the app selects the closest one offered and says so.
+
+**The whole catalog is offered** if there is no result, the last one is more than 3 days old, nothing passed in the last check, everything would be hidden, or the app cannot read the result. A check in which nothing passed counts against no level. A model added here is offered until a check says otherwise.
+
+Limits:
+
+- A check after a deploy counts like a daily one, so three deploys during a long throttle can hide a level until it next passes.
+- The server still accepts any catalog model: the check changes what the picker shows, not what is allowed.
+- A tab already open keeps the list it loaded.
+- No alarm watches the check, because the free alarm allowance is used up. The app shows when the models were last checked.
+- With `chat_enabled = false` it calls no model, so results age out.
+
 ## Changing the list
 
-Review the model's license and price first, then update this page and [`docs/cost.md`](../docs/cost.md), and run the probe. Remove any model or level that fails. `defaultEffort` must be `medium`, or `null` when the model has no levels. Also check the Zero Data Retention note against AWS's [abuse detection](https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html) page: on 2026-12-27 none of these four models was listed there.
+Review the model's license and price first, then update this page and [`docs/cost.md`](../docs/cost.md), and run the probe. Remove any model or level that fails. A model appears only after it is added here, reviewed. With many more levels per model, check the check still fits its 900 seconds (a test does). `defaultEffort` must be `medium`, or `null` when the model has no levels. Also check the Zero Data Retention note against AWS's [abuse detection](https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html) page: on 2026-12-27 none of these four models was listed there.

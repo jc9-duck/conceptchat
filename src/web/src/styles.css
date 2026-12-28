@@ -158,6 +158,16 @@ p {
   color: var(--muted);
 }
 
+/* #154: what the model check changed, and when it ran. */
+.model-moved {
+  font-size: 0.8125rem;
+}
+
+.model-checked {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
 .message-usage,
 .usage {
   font-size: 0.75rem;

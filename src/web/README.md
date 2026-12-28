@@ -57,6 +57,8 @@ Under each reply: its model, input and output tokens, and estimated cost. The **
 
 The **Model** and **Effort** menus, inside the message box under the text, list [`config/models.json`](../../config/README.md). The choice applies to the next reply and to **Regenerate**, lasts until a reload or sign-out, and is not saved with the conversation. **Effort** shows only for a model with levels. A model that is removed, refused, or not found reads "This model is unavailable. Pick another.", and the message and any earlier reply stay.
 
+The menus leave out what the [daily model check](../../config/README.md#daily-check) found not working, read once from `GET /models` when the app loads. If that moves the choice, a message under the box says so; another line says when the models were last checked. If the request fails, the whole catalog is listed.
+
 ## Saving and Zero Data Retention
 
 The **Zero Data Retention** toggle is On for every new conversation ([ADR 0001](../../docs/adr/0001-zero-data-retention.md)). While it is On the browser sends no save or delete request, and it asks for the saved list only when you open it.

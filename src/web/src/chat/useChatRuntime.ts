@@ -1,6 +1,7 @@
 import { useExternalStoreRuntime, type ThreadMessageLike } from '@assistant-ui/react'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createConversationsApi } from '../conversations/api'
+import { fetchAvailability } from './availability'
 import type { ChatMessage } from './history'
 import { createChatStore, hasUnsaved } from './store'
 
@@ -27,6 +28,19 @@ export function useChatRuntime(
     return { api, store: createChatStore({ apiUrl, getAccessToken, api }) }
   })
   const state = useSyncExternalStore(store.subscribe, store.getState)
+
+  // Asked once. Until it answers, and if it cannot, the whole catalog is offered.
+  useEffect(() => {
+    const token = getAccessToken()
+    if (!apiUrl || !token) return
+    let current = true
+    void fetchAvailability(apiUrl, token).then((found) => {
+      if (current && found) store.setAvailability(found)
+    })
+    return () => {
+      current = false
+    }
+  }, [apiUrl, getAccessToken, store])
 
   // Signing out removes the chat, so end any request with it.
   useEffect(() => () => store.stop(), [store])

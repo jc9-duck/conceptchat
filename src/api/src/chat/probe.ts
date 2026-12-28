@@ -1,7 +1,7 @@
 /**
  * Asks each catalog model, at each effort level, for a few words, through the
  * same call chat makes. It passes only if the reply has text. Used by the owner's
- * script (src/probe.ts); written so that a scheduled check can use it too (#154).
+ * script (src/probe.ts) and by the scheduled check (src/model-check.ts, #154).
  */
 import type { BedrockRuntimeClient, ConverseStreamOutput } from '@aws-sdk/client-bedrock-runtime'
 import { allChoices, type Choice } from './catalog'
@@ -67,18 +67,29 @@ export async function probeChoice(
   return result
 }
 
-/** One at a time, so that the probe does not throttle itself. */
+/**
+ * One level at a time for each model, so that the probe does not throttle
+ * itself, and the models side by side, so that a slow one does not hold up the
+ * rest. The scheduled check relies on this to finish within Lambda's limit.
+ */
 export async function probeAll(
   client: Client,
   maxTokens: number,
   timeoutMs: number,
   report: (result: ProbeResult) => void = () => {},
 ): Promise<ProbeResult[]> {
-  const results: ProbeResult[] = []
-  for (const choice of allChoices()) {
-    const result = await probeChoice(client, choice, maxTokens, timeoutMs)
-    report(result)
-    results.push(result)
-  }
-  return results
+  const byModel = new Map<string, Choice[]>()
+  for (const choice of allChoices()) byModel.set(choice.modelId, [...(byModel.get(choice.modelId) ?? []), choice])
+  const results = await Promise.all(
+    [...byModel.values()].map(async (choices) => {
+      const tried: ProbeResult[] = []
+      for (const choice of choices) {
+        const result = await probeChoice(client, choice, maxTokens, timeoutMs)
+        report(result)
+        tried.push(result)
+      }
+      return tried
+    }),
+  )
+  return results.flat()
 }

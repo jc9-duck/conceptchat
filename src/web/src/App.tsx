@@ -4,6 +4,7 @@ import { ApiStatus } from './api/ApiStatus'
 import type { Account } from './auth/AuthGate'
 import { useChatRuntime } from './chat/useChatRuntime'
 import { ModelPicker } from './components/ModelPicker'
+import { ModelStatus } from './components/ModelStatus'
 import { Retention } from './components/Retention'
 import { SavedList } from './components/SavedList'
 import { Thread } from './components/Thread'
@@ -70,6 +71,7 @@ export function App({ account, apiUrl }: { account: Account; apiUrl?: string | n
               controls={<ModelPicker store={store} state={state} />}
               below={
                 <>
+                  <ModelStatus offer={state.offer} />
                   <Retention store={store} state={state} />
                   <ConversationUsage state={state} />
                   {apiUrl && <ApiStatus apiUrl={apiUrl} getAccessToken={account.getAccessToken} />}
