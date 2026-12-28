@@ -34,7 +34,7 @@ Request body, and nothing else is accepted (no system prompt or token limit):
 
 `model` and `effort` are optional. Without them the default model and the model's default level apply. Both must be in [`config/models.json`](../../config/README.md); this is checked before the chat is counted. `effort` is refused for a model with no levels.
 
-Turns start and end with the user and alternate. At most 20 messages, 4,000 characters for a user message, 8,000 for an assistant one, and 32 KB in all. Nothing is stored: the browser resends recent turns, so a user could alter earlier "assistant" text. That affects only their own chat.
+Turns start and end with the user and alternate. At most 20 messages, 4,000 characters for a user message, 20,000 for an assistant one, and 32 KB in all. Nothing is stored: the browser resends recent turns, so a user could alter earlier "assistant" text. That affects only their own chat.
 
 Success is status 200 with `application/x-ndjson`, one JSON object per line:
 
@@ -72,7 +72,7 @@ Send the access token in `Authorization` and the ID token in `X-Id-Token`. The f
 { "version": 0, "messages": [{ "role": "user", "content": "Hello" }] }
 ```
 
-The first message is the user's. At most 4,000 characters for a user message and 20,000 for an assistant one.
+The first message is the user's. At most 4,000 characters for a user message and 64,000 for an assistant one.
 
 | Success (200) | Body |
 | --- | --- |

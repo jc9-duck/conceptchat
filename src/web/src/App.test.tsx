@@ -35,7 +35,7 @@ function liveReply() {
   }
 }
 
-const defaults = { model: catalog.defaultModel, effort: 'none' }
+const defaults = { model: catalog.defaultModel, effort: 'medium' }
 const reply = (...events: object[]) => new Response(events.map((event) => `${JSON.stringify(event)}\n`).join(''))
 const done = { type: 'done', stopReason: 'end_turn' }
 const answer = (chat: () => Response | Promise<Response>) =>
@@ -65,7 +65,7 @@ test('offers only the catalog, with the default model and its effort chosen', ()
   const options = within(picker('Model')).getAllByRole('option')
   expect(options.map((option) => option.textContent)).toEqual(catalog.models.map((model) => model.name))
   expect(picker('Model')).toHaveValue(catalog.defaultModel)
-  expect(picker('Effort')).toHaveValue('none')
+  expect(picker('Effort')).toHaveValue('medium')
 })
 
 test('shows only the chosen model’s effort levels, and sends the choice', async () => {
@@ -191,6 +191,8 @@ test.each([
   ['a stream with no end', () => reply({ type: 'delta', text: 'a' }), NOTICES.broken],
   ['an unreadable stream', () => new Response('not json\n'), NOTICES.broken],
   ['an empty reply', () => reply(done), NOTICES.empty],
+  ['a reply of blank lines', () => reply({ type: 'delta', text: '\n\n' }, done), NOTICES.empty],
+  ['reasoning that used the whole limit', () => reply({ type: 'done', stopReason: 'max_tokens' }), NOTICES.no_room],
   ['a reply at its limit', () => reply({ type: 'delta', text: 'a' }, { type: 'done', stopReason: 'max_tokens' }), NOTICES.max_tokens],
 ])('explains %s in fixed words', async (_, chat, notice) => {
   answer(chat)

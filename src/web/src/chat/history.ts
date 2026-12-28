@@ -6,7 +6,7 @@
 import type { Spend } from './usage'
 
 export const MAX_USER_CHARS = 4_000
-const MAX_ASSISTANT_CHARS = 8_000
+const MAX_ASSISTANT_CHARS = 20_000
 const MAX_MESSAGES = 20
 const MAX_BODY_BYTES = 32 * 1024
 /** Left for the model and effort names sent beside the messages. */
@@ -33,7 +33,8 @@ export interface Turn {
 
 /**
  * Earlier exchanges that got at least some reply, then the new message. The
- * oldest exchanges are left out to stay inside the limits.
+ * oldest exchanges are left out to stay inside the limits. The latest reply is
+ * shortened before it is left out.
  */
 export function recentTurns(messages: ChatMessage[], text: string): Turn[] {
   const turns: Turn[] = []
@@ -50,6 +51,11 @@ export function recentTurns(messages: ChatMessage[], text: string): Turn[] {
 
   const tooBig = () =>
     turns.length > MAX_MESSAGES || new TextEncoder().encode(JSON.stringify({ messages: turns })).length > MAX_BODY_BYTES - CHOICE_BYTES
-  while (turns.length > 1 && tooBig()) turns.splice(0, 2)
+  while (turns.length > 3 && tooBig()) turns.splice(0, 2)
+  // One exchange left: keep as much of its reply as fits.
+  while (turns.length === 3 && tooBig() && turns[1].content.length > 1_000) {
+    turns[1].content = turns[1].content.slice(0, Math.floor(turns[1].content.length * 0.9))
+  }
+  if (tooBig()) turns.splice(0, turns.length - 1)
   return turns
 }

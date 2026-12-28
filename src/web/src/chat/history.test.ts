@@ -30,5 +30,13 @@ test('stays inside the size limit with long multibyte replies', () => {
 
   expect(new TextEncoder().encode(JSON.stringify({ messages: turns })).length).toBeLessThanOrEqual(32 * 1024)
   expect(turns.length % 2).toBe(1)
-  expect(turns.every((turn) => turn.content.length <= 8_000)).toBe(true)
+  expect(turns.every((turn) => turn.content.length <= 20_000)).toBe(true)
+})
+
+test('shortens the latest reply rather than leaving it out', () => {
+  const turns = recentTurns(exchange(1, 'q', '€'.repeat(20_000)), 'new')
+
+  expect(turns.map((turn) => turn.role)).toEqual(['user', 'assistant', 'user'])
+  expect(turns[1].content.length).toBeGreaterThan(8_000)
+  expect(new TextEncoder().encode(JSON.stringify({ messages: turns })).length).toBeLessThanOrEqual(32 * 1024)
 })

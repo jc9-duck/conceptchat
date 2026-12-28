@@ -12,7 +12,7 @@ What OpenChat is expected to be charged for. **In the owner's deployment, the Op
 | [CloudFront](https://aws.amazon.com/cloudfront/pricing/) | Free flat-rate plan: no monthly charge and no overage charges | **Fixed** (USD 0) | 1 million requests and 100 GB a month; cache hashed static assets, compression |
 | CloudFront Functions | Included in the Free plan | Usage (covered) | Two small functions |
 | [Cognito user pool](https://aws.amazon.com/cognito/pricing/) | Monthly active users (Essentials plan) | Usage | Two users, far inside the free tier; no SMS, email, or Plus features |
-| [Lambda](https://aws.amazon.com/lambda/pricing/) | Requests and duration. The pre-sign-up function and four API functions (health, identity, chat, conversations) | Usage | arm64; 128 to 512 MB; 5 to 60 second timeouts; no provisioned concurrency |
+| [Lambda](https://aws.amazon.com/lambda/pricing/) | Requests and duration. The pre-sign-up function and four API functions (health, identity, chat, conversations) | Usage | arm64; 128 to 512 MB; 5 to 180 second timeouts; no provisioned concurrency |
 | [API Gateway REST](https://aws.amazon.com/api-gateway/pricing/) (F-16) | Requests and data transfer out. No free tier after an account's first 12 months | Usage | Stage throttling; no cache cluster |
 | [CloudWatch alarms](https://aws.amazon.com/cloudwatch/pricing/) (F-16) | Alarm metrics beyond 10 | Covered by the free allowance | Ten standard alarm metrics, the whole free allowance; no detailed API metrics |
 | [SNS](https://aws.amazon.com/sns/pricing/) (F-16) | Requests and email deliveries | Usage | Alarm email only |
@@ -49,29 +49,29 @@ Nothing added is billed while idle. New: one function, one on-demand DynamoDB ta
 
 | Model | Input | Output | Largest chat the limits allow | 2,000 of them |
 | --- | --- | --- | --- | --- |
-| NVIDIA Nemotron 3 Super 120B (default) | 0.15 | 0.65 | USD 0.0057 | USD 11.40 |
-| OpenAI gpt-oss-120b | 0.15 | 0.60 | USD 0.0056 | USD 11.20 |
-| OpenAI gpt-oss-20b | 0.07 | 0.30 | USD 0.0027 | USD 5.40 |
-| Qwen3 Next 80B A3B | 0.15 | 1.20 | **USD 0.0062** | **USD 12.40** |
+| NVIDIA Nemotron 3 Super 120B (default) | 0.15 | 0.65 | USD 0.0081 | USD 16.20 |
+| OpenAI gpt-oss-120b | 0.15 | 0.60 | USD 0.0079 | USD 15.80 |
+| OpenAI gpt-oss-20b | 0.07 | 0.30 | USD 0.0041 | USD 8.20 |
+| Qwen3 Next 80B A3B | 0.15 | 1.20 | **USD 0.0103** | **USD 20.60** |
 
 Sources: [AWS's price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json) for the first three. It has no `bedrock-runtime` Standard row for Qwen3 Next, so that price is from the [pricing page](https://aws.amazon.com/bedrock/pricing/); the price list's row for the same model on the other endpoint says USD 0.14 input.
 
-"Largest" is 32,000 input tokens (at least one byte per token for the 32 KB body limit) and 1,024 output tokens, with about USD 0.0002 of Lambda time for a 60-second run. A typical chat of 1,500 and 400 tokens on the default model is about USD 0.0005. API Gateway and DynamoDB add a few millionths of a dollar each. Lambda and DynamoDB rates were not re-read for this estimate. Nothing has been measured.
+"Largest" is 32,000 input tokens (at least one byte per token for the 32 KB body limit) and 4,096 output tokens, with about USD 0.0006 of Lambda time for a 180-second run. A typical chat of 1,500 input and 1,500 output tokens (answer and reasoning at Medium, a guess) on the default model is about USD 0.0012. API Gateway and DynamoDB add a few millionths of a dollar each. Lambda and DynamoDB rates were not re-read for this estimate. Nothing has been measured.
 
-**Effort** does not raise the largest case: reasoning is assumed to count as output and to stay inside the same output limit. It does make a typical chat cost more, and a long think can use the whole limit and leave no answer. AWS's pages do not confirm either assumption for these models.
+**Effort** does not raise the largest case: reasoning is assumed to count as output and to stay inside the same output limit. It does make a typical chat cost more. Models with levels default to Medium (#158), and the limit was raised from 1,024 to 4,096 tokens so that reasoning leaves room for an answer; a long think can still use it all, and the chat then says so. AWS's pages do not confirm either assumption for these models.
 
 **The cap.** 100 chats a day and 2,000 a month, for all users and both APIs together, counted in UTC. Stopped and failed chats count.
 
 | Held at the cap | Model and function cost, at most about |
 | --- | --- |
-| One day | USD 0.62 |
-| One month | **USD 12.40**, inside the USD 20 budget, which the whole account shares |
+| One day | USD 1.03 |
+| One month | **USD 20.60**, just over the USD 20 budget, which the whole account shares |
 
 The cap counts chats, not money, so the figures above assume every chat uses the dearest model.
 
-Raising `chat_max_output_tokens` to 4,096 raises the largest chat to about USD 0.0099 (Qwen3 Next), or USD 19.90 a month, which leaves almost none of the budget. To change a limit, see the [runbook](../infra/README.md#chat-f-29-f-30).
+**The worst case no longer fits the budget.** It needs all 2,000 chats to be on Qwen3 Next with the largest input, a 4,096-token reply, and a 180-second run. A monthly cap of 1,900 would bring it under USD 20, and 1,500 (about USD 15.50) would leave room for the KMS keys and the rest of the account. 4,096 is also the most `chat_max_output_tokens` accepts. To change a limit, see the [runbook](../infra/README.md#chat-f-29-f-30).
 
-**Without the cap**, the throttles alone would allow about 390,000 chats a month, roughly USD 2,400 if every one were the largest. Throttling is not a cap; the count is.
+**Without the cap**, the throttles alone would allow about 390,000 chats a month, roughly USD 4,000 if every one were the largest. Throttling is not a cap; the count is.
 
 **What the cap does not cover:** API requests that never reach the model (see [Abuse](#base-api-f-16-f-17)), and any other use of Bedrock in the account. The `chat-volume` alarm fires at 30 chat requests in an hour. Running the [probe](../config/README.md#probe) is outside the cap: 11 small calls, under USD 0.01 in all.
 

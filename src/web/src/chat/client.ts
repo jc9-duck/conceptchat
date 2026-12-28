@@ -5,8 +5,12 @@ import type { Choice } from './catalog'
 import type { Turn } from './history'
 import type { Tokens } from './usage'
 
-/** The reply must produce something this often, or it is abandoned. */
-const IDLE_TIMEOUT_MS = 65_000
+/**
+ * The reply must produce something this often, or it is abandoned. Nothing
+ * arrives while a model reasons, so this is just over the chat function's
+ * 180-second timeout (infra/dev/api.tf).
+ */
+const IDLE_TIMEOUT_MS = 185_000
 
 export const NOTICES = {
   expired: 'Your sign-in has expired. Sign out, then sign in again.',
@@ -25,7 +29,7 @@ export const NOTICES = {
   stopped: 'Stopped.',
   max_tokens: 'The reply reached its length limit.',
   no_room: 'The model used up its reply limit before answering. Try a lower effort or another model.',
-  empty: 'The model returned no text. Try again.',
+  empty: 'The model finished without writing an answer. Try again, or try a lower effort or another model.',
 }
 
 export type Notice = keyof typeof NOTICES
@@ -130,7 +134,8 @@ export async function streamReply(options: {
         for (const line of lines) {
           const event = JSON.parse(line) as { type?: unknown; text?: unknown; stopReason?: unknown; code?: unknown; usage?: unknown }
           if (event.type === 'delta' && typeof event.text === 'string') {
-            received = true
+            // Blank lines alone are not an answer.
+            received ||= event.text.trim() !== ''
             onText(event.text)
           } else if (event.type === 'done') {
             const tokens = tokensIn(event.usage)

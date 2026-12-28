@@ -453,10 +453,10 @@ The session also needs rights for `apigateway`, `cloudwatch` alarms, `sns`, and 
 | `openchat-dev-me-duration` | Identity function p95 duration is 3 seconds or more for 15 minutes |
 | `openchat-dev-me-errors` | The identity function fails |
 | `openchat-dev-me-throttles` | The identity function is throttled |
-| `openchat-dev-chat-errors` | The chat function crashes or reaches its 60-second timeout |
+| `openchat-dev-chat-errors` | The chat function crashes or reaches its 180-second timeout |
 | `openchat-dev-chat-throttles` | The chat function is throttled |
 | `openchat-dev-chat-failures` | A chat fails, including partway through a reply (HTTP 200, so not a 5xx) |
-| `openchat-dev-chat-duration` | A chat runs for 45 seconds or more |
+| `openchat-dev-chat-duration` | A chat runs for 150 seconds or more |
 | `openchat-dev-chat-volume` | 30 or more chat requests in an hour |
 | `openchat-dev-conversations-errors` | The saved-conversations function crashes or times out |
 
@@ -532,7 +532,7 @@ Set these in `dev/terraform.tfvars` (or `TF_VAR_*`) and apply. No code change is
 | `chat_enabled` | `true` | `false` turns chat off |
 | `chat_daily_limit` | `100` | Chats per UTC day, everyone together. `0` allows none |
 | `chat_monthly_limit` | `2000` | Chats per UTC month. See [cost](../docs/cost.md#chat-f-29-f-30) before raising |
-| `chat_max_output_tokens` | `1024` | Longest reply |
+| `chat_max_output_tokens` | `4096` | Longest reply, reasoning included |
 | `chat_reserved_concurrency` | `-1` | Most chats at once; `-1` reserves nothing |
 
 Request rate is fixed in `api.tf`: one chat every 10 seconds (burst 3) on the live API and every 20 seconds (burst 2) on the local one. A reserved concurrency needs spare account concurrency: check `aws lambda get-account-settings` first.

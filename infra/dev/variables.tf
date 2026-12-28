@@ -208,7 +208,7 @@ variable "chat_monthly_limit" {
 variable "chat_max_output_tokens" {
   description = "Longest reply, in model output tokens."
   type        = number
-  default     = 1024
+  default     = 4096
 
   validation {
     condition     = var.chat_max_output_tokens >= 1 && var.chat_max_output_tokens <= 4096 && floor(var.chat_max_output_tokens) == var.chat_max_output_tokens
