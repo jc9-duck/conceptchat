@@ -17,7 +17,8 @@ import {
   PutObjectCommand,
   type S3Client,
 } from '@aws-sdk/client-s3'
-import { titleOf, type Limits, type Message, type SaveRequest } from './limits'
+import { messagesOf, SCHEMA, type Message } from './format'
+import { titleOf, type Limits, type SaveRequest } from './limits'
 
 /**
  * One user's saved conversations. Every client here holds credentials for that
@@ -169,8 +170,10 @@ export async function read(store: Store, id: string): Promise<Conversation> {
   )
   const text = await Body!.transformToString('utf-8')
   if (sha256(text) !== sealed.sha256) throw new Refused(500, 'integrity_failed')
-  const document = JSON.parse(text) as { messages: Message[] }
-  return { ...summary(entry, sealed.title), messages: document.messages }
+  // A schema from a later version is refused rather than shown in part.
+  const messages = messagesOf(JSON.parse(text))
+  if (!messages) throw new Refused(500, 'failed')
+  return { ...summary(entry, sealed.title), messages }
 }
 
 /** Records a new conversation before any content is written, so none is ever unlisted. */
@@ -226,7 +229,7 @@ export async function save(store: Store, id: string, request: SaveRequest): Prom
   const updatedAt = store.now().toISOString()
   const title = titleOf(request.messages)
   const body = JSON.stringify({
-    schema: 1,
+    schema: SCHEMA,
     id,
     version,
     createdAt: entry.createdAt,

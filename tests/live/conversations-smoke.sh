@@ -89,8 +89,10 @@ item="{\"sub\":{\"S\":\"$sub\"},\"id\":{\"S\":\"$id\"}}"
 created=false
 trap '[ "$created" = false ] || { call DELETE "/conversations/$id"; echo "cleanup: delete returned $status"; }' EXIT
 
-first='[{"role":"user","content":"Smoke test, made-up text."},{"role":"assistant","content":"One."}]'
-second='[{"role":"user","content":"Smoke test, made-up text."},{"role":"assistant","content":"One."},{"role":"user","content":"Two."}]'
+asked='{"role":"user","parts":[{"type":"text","text":"Smoke test, made-up text."}]}'
+answered='{"role":"assistant","parts":[{"type":"text","text":"One."}],"reply":{"status":"complete","model":"qwen.qwen3-next-80b-a3b","usage":{"inputTokens":1,"outputTokens":1}}}'
+first="[$asked,$answered]"
+second="[$asked,$answered,{\"role\":\"user\",\"parts\":[{\"type\":\"text\",\"text\":\"Two.\"}]}]"
 
 created=true
 call PUT "/conversations/$id" "{\"version\":0,\"messages\":$first}"
@@ -99,7 +101,7 @@ check "save" 200 'r.version === 1 && r.state === "saved"'
 call GET /conversations
 check "list shows it" 200 "r.conversations.some((c) => c.id === '$id' && c.title !== null)"
 call GET "/conversations/$id"
-check "read" 200 'r.messages.length === 2 && r.messages[1].content === "One."'
+check "read" 200 'r.messages.length === 2 && r.messages[1].parts[0].text === "One." && r.messages[1].reply.status === "complete"'
 call PUT "/conversations/$id" "{\"version\":1,\"messages\":$second}"
 check "update" 200 'r.version === 2'
 call PUT "/conversations/$id" "{\"version\":1,\"messages\":$first}"

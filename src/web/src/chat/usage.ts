@@ -9,7 +9,10 @@ export interface Tokens {
 
 /** One request to a model. `tokens` is null when the counts never arrived. */
 export interface Spend {
+  /** The message ID of the reply it asked for, so it is counted once. */
+  replyId: string
   model: string
+  effort?: string
   tokens: Tokens | null
 }
 

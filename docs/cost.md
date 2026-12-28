@@ -99,7 +99,7 @@ Each deploy adds one run. These are estimates from AWS's prices; nothing has bee
 
 Everything else is billed by use: KMS requests (20,000 a month free), S3 storage and requests, on-demand DynamoDB, one function, its logs, and its routes. One new alarm makes ten alarm metrics, the whole free allowance.
 
-**Versions.** Every save stores the conversation again and keeps the old one. At the limits (100 conversations of 100 saves, averaging 128 KB) one user holds about 1.3 GB, about USD 0.03 a month at USD 0.023 per GB. These are estimates; nothing has been measured. Deleting a conversation removes its versions. Object Lock has no charge.
+**Versions.** Every save stores the conversation again and keeps the old one. With 100 conversations of 100 saves, averaging 128 KB, one user holds about 1.3 GB, about USD 0.03 a month at USD 0.023 per GB. At the hard limits (100 conversations, 200 saves, 384 KiB each) it is about 7.9 GB, about USD 0.18. Schema 2 (#59) adds about 27 KB to a 200-message conversation. These are estimates; nothing has been measured. Deleting a conversation removes its versions. Object Lock has no charge.
 
 The IAM roles, OIDC provider, and STS calls have no charge. There is no point-in-time recovery, S3 access logging, or CloudTrail data events.
 

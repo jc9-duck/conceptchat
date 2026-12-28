@@ -1,9 +1,12 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { ExpiredTokenException, InvalidIdentityTokenException } from '@aws-sdk/client-sts'
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { handleConversations } from '../src/conversations/handle'
-import { MAX_USER_CHARS, titleOf } from '../src/conversations/limits'
+import { EFFORTS, MAX_ASSISTANT_CHARS, MAX_TOKENS, MAX_USER_CHARS } from '../src/conversations/format'
+import { titleOf } from '../src/conversations/limits'
+import catalog from '../../../config/models.json'
 import { fakeAws, idToken, KEYS, ROLE } from './fake-aws'
 
 const SECRET = 'very-private-content'
@@ -21,9 +24,11 @@ const env = {
   MAX_VERSIONS: '5',
 }
 
+const text = (value: string) => [{ type: 'text', text: value }]
+const MODEL = 'qwen.qwen3-next-80b-a3b'
 const messages = [
-  { role: 'user', content: SECRET },
-  { role: 'assistant', content: 'reply' },
+  { role: 'user', parts: text(SECRET) },
+  { role: 'assistant', parts: text('reply') },
 ]
 
 let aws: ReturnType<typeof fakeAws>
@@ -85,7 +90,7 @@ describe('each operation', () => {
     expect(await put(0)).toMatchObject({ status: 200, body: { id: ID, version: 1, state: 'saved', title: SECRET } })
     expect(await listOf()).toEqual([expect.objectContaining({ id: ID, title: SECRET, version: 1 })])
 
-    const longer = [...messages, { role: 'user', content: 'again' }]
+    const longer = [...messages, { role: 'user', parts: text('again') }]
     expect((await call('PUT', { body: { version: 1, messages: longer } })).body.version).toBe(2)
     expect((await call('GET')).body.messages).toEqual(longer)
     expect(aws.objects.get(`users/alice/${ID}.json`)).toHaveLength(2)
@@ -272,7 +277,153 @@ describe('bad requests and limits', () => {
   })
 
   test('makes a one-line title that splits no character', () => {
-    expect(titleOf([{ role: 'user', content: `a\n\n b ${'🙂'.repeat(80)}` }])).toBe(`a b ${'🙂'.repeat(56)}`)
+    expect(titleOf([{ role: 'user', parts: [{ type: 'text', text: `a\n\n b ${'🙂'.repeat(80)}` }] }])).toBe(`a b ${'🙂'.repeat(56)}`)
+  })
+})
+
+describe('schema 2 (#59)', () => {
+  const ASKED = '33333333-3333-4333-8333-333333333333'
+  const REPLY = '44444444-4444-4444-8444-444444444444'
+  const asked = { id: ASKED, role: 'user', parts: text('question') }
+  const reply = {
+    id: REPLY,
+    role: 'assistant',
+    parts: [...text('first '), ...text('second')],
+    parentMessageId: ASKED,
+    attempt: { number: 2 },
+    reply: { status: 'stopped', model: MODEL, effort: 'high', usage: { inputTokens: 12, outputTokens: 0 } },
+  }
+  // Room for the longest reply, so that the shape is what refuses it.
+  const save = (list: unknown[], version = 0) =>
+    call('PUT', { body: { version, messages: list }, env: { MAX_BYTES: '400000' } })
+  const withReply = (change: object) => [asked, { ...reply, ...change }]
+  const withRecord = (change: object) => withReply({ reply: { ...reply.reply, ...change } })
+  const stored = (at: number) => aws.objects.get(`users/alice/${ID}.json`)![at].body
+
+  test('keeps parts in order, lineage and what a reply used', async () => {
+    expect((await save([asked, reply])).status).toBe(200)
+    expect(JSON.parse(stored(0))).toMatchObject({ schema: 2, messages: [asked, reply] })
+    expect((await call('GET')).body.messages).toEqual([asked, reply])
+  })
+
+  test.each(['complete', 'stopped', 'failed'])('accepts a %s reply without effort or counts', async (status) => {
+    expect((await save(withReply({ reply: { status, model: MODEL } }))).status).toBe(200)
+  })
+
+  test('accepts a discovered model from an approved family', async () => {
+    expect((await save(withRecord({ model: 'google.gemma-3-12b-it', effort: undefined }))).status).toBe(200)
+  })
+
+  test('every catalog model stays saveable after it leaves the catalog', () => {
+    for (const model of catalog.models) {
+      expect(catalog.discovery.families.some(({ prefix }) => model.id.startsWith(prefix))).toBe(true)
+      for (const { level } of model.efforts) expect(EFFORTS).toContain(level)
+    }
+  })
+
+  test.each([
+    ['an unknown part type', withReply({ parts: [{ type: 'image', text: 'x' }] })],
+    ['an unknown part field', withReply({ parts: [{ type: 'text', text: 'x', url: 'y' }] })],
+    ['no parts', withReply({ parts: [] })],
+    ['too many parts', withReply({ parts: Array(17).fill(text('x')[0]) })],
+    ['an empty part', withReply({ parts: [...text('x'), ...text('')] })],
+    ['only blank parts', withReply({ parts: text('  ') })],
+    ['parts too long together', withReply({ parts: [...text('x'.repeat(MAX_ASSISTANT_CHARS)), ...text('x')] })],
+    ['both content and parts', withReply({ content: 'x' })],
+    ['an unknown message field', withReply({ notice: 'x' })],
+    ['a bad message id', withReply({ id: 'nope' })],
+    ['a repeated message id', withReply({ id: ASKED })],
+    ['a parent that is not there', withReply({ parentMessageId: OTHER })],
+    ['a parent that is itself', withReply({ parentMessageId: REPLY })],
+    ['a parent that comes later', [{ ...asked, parentMessageId: REPLY }, reply]],
+    ['an attempt on a user message', [{ ...asked, attempt: { number: 1 } }]],
+    ['attempt 0', withReply({ attempt: { number: 0 } })],
+    ['an unknown attempt field', withReply({ attempt: { number: 1, of: 2 } })],
+    ['a reply record on a user message', [{ ...asked, reply: reply.reply }]],
+    ['an unknown reply field', withRecord({ cost: 1 })],
+    ['an unknown status', withRecord({ status: 'running' })],
+    ['an unknown model', withRecord({ model: 'anthropic.claude' })],
+    ['a model that is not an ID', withRecord({ model: 'qwen.qwen3 <b>' })],
+    ['an unknown effort', withRecord({ effort: 'max' })],
+    ['negative tokens', withRecord({ usage: { inputTokens: -1, outputTokens: 1 } })],
+    ['a fraction of a token', withRecord({ usage: { inputTokens: 1, outputTokens: 1.5 } })],
+    ['too many tokens', withRecord({ usage: { inputTokens: MAX_TOKENS + 1, outputTokens: 1 } })],
+    ['tokens as text', withRecord({ usage: { inputTokens: '1', outputTokens: 1 } })],
+    ['one count only', withRecord({ usage: { inputTokens: 1 } })],
+    ['an unknown usage field', withRecord({ usage: { inputTokens: 1, outputTokens: 1, total: 2 } })],
+  ])('refuses %s', async (_, list) => {
+    expect(await save(list)).toEqual({ status: 400, body: { code: 'invalid_request' } })
+    expect(aws.calls).toEqual([])
+  })
+
+  /** Replaces the stored object, keeping its entry's sealed hash in step. */
+  function rewrite(body: string) {
+    aws.objects.get(`users/alice/${ID}.json`)![0].body = body
+    const item = aws.items.get(`alice/${ID}`)!
+    const [tag, data] = JSON.parse(Buffer.from(item.sealed.B!).toString()) as string[]
+    const sealed = { ...JSON.parse(Buffer.from(data, 'base64').toString()), sha256: createHash('sha256').update(body).digest('hex') }
+    item.sealed = { B: Buffer.from(JSON.stringify([tag, Buffer.from(JSON.stringify(sealed)).toString('base64')])) }
+  }
+
+  /** A conversation as the previous version of this code stored it. */
+  async function savedAsSchema1(list: { role: string; content: string }[], schema = 1) {
+    await save(list)
+    rewrite(JSON.stringify({ schema, id: ID, version: 1, messages: list }))
+  }
+
+  const old = [
+    { role: 'user', content: SECRET },
+    { role: 'assistant', content: 'from before' },
+  ]
+
+  test('opens, saves and deletes a schema 1 conversation, rewriting no old version', async () => {
+    await savedAsSchema1(old)
+    const before = stored(0)
+
+    const opened = await call('GET')
+    expect(opened.body.messages).toEqual([
+      { role: 'user', parts: text(SECRET) },
+      { role: 'assistant', parts: text('from before') },
+    ])
+    expect(aws.objects.get(`users/alice/${ID}.json`)).toHaveLength(1)
+
+    expect((await save([...opened.body.messages, asked, reply], 1)).status).toBe(200)
+    expect(stored(0)).toBe(before)
+    expect(JSON.parse(stored(1)).schema).toBe(2)
+
+    expect((await call('DELETE')).status).toBe(200)
+    expect(aws.objects.size + aws.items.size).toBe(0)
+  })
+
+  test('still takes the schema 1 form from a tab loaded before this format', async () => {
+    expect((await save(old)).status).toBe(200)
+    expect(JSON.parse(stored(0))).toMatchObject({ schema: 2, messages: [{ parts: text(SECRET) }, {}] })
+  })
+
+  test('refuses to show a schema it does not know', async () => {
+    await savedAsSchema1(old, 3)
+    expect(await call('GET')).toEqual({ status: 500, body: { code: 'failed' } })
+  })
+
+  test('fits the most messages with full metadata, and a full schema 1 save, in the default size', async () => {
+    const variables = readFileSync(new URL('../../../infra/dev/variables.tf', import.meta.url), 'utf8')
+    const limit = (name: string) => Number(new RegExp(`"conversation_max_${name}"[^}]*?default\\s*=\\s*(\\d+)`).exec(variables)![1])
+    const [count, bytes] = [limit('messages'), limit('bytes')]
+    const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+    const longest = catalog.models.map((model) => model.id).sort((a, b) => b.length - a.length)[0]
+    const overhead = Array.from({ length: count }, (_, n) => ({
+      id: uuid(n),
+      role: n % 2 ? 'assistant' : 'user',
+      parts: text(''),
+      ...(n > 0 && { parentMessageId: uuid(n - 1) }),
+      ...(n % 2 && {
+        attempt: { number: 1000 },
+        reply: { status: 'complete', model: longest, effort: 'medium', usage: { inputTokens: MAX_TOKENS, outputTokens: MAX_TOKENS } },
+      }),
+    }))
+    const added = Buffer.byteLength(JSON.stringify({ version: 200, messages: overhead }))
+    // 262,144 was the schema 1 default: all of it can still be saved again.
+    expect(262_144 + added).toBeLessThanOrEqual(bytes)
   })
 })
 

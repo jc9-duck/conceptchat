@@ -54,6 +54,8 @@ The price limit keeps the chat cap meaningful, so dearer open models (DeepSeek V
 
 **The licenses of discovered models have not been reviewed one by one.** Approving a family approves what Bedrock lists under it. Nor have their entries on AWS's abuse detection page been checked, which the Zero Data Retention note relies on for the catalog.
 
+These families, with the catalog, are also the models a [saved reply](../src/api/README.md#saved-format-schema-2) may name. **Do not remove a family** that saved conversations may name, or they can no longer be saved. To stop offering one, add its prefix to `discovery.exclude`.
+
 ## Daily check
 
 A function runs the probe once a day (EventBridge Scheduler) and after each `deploy.sh`, with the deployed output limit, time limit, and one retry, under its own role, which may invoke only the catalog's models and the approved families ([`infra/dev/model-check.tf`](../infra/dev/model-check.tf)). Every call starts with a 100-token budget and 30 seconds; a model that only reasoned is asked again with the full limit. Opening the picker never calls a model. The app reads the result from `GET /models` when it loads.
