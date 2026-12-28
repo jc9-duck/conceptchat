@@ -1,7 +1,6 @@
 // The welcome for testers (#167). Every sentence describes what the app does;
 // change it when that changes, and keep the README's short version in step.
 import { useEffect, useRef, useState } from 'react'
-import { MODELS } from '../chat/catalog'
 import { remember, welcomeHidden } from './welcomeChoice'
 
 const REPOSITORY = 'https://github.com/jc9-duck/openchat'
@@ -49,9 +48,9 @@ export function Welcome({ onClose }: { onClose: () => void }) {
 
         <h3>Why not every open model</h3>
         <p>
-          Expensive models are left out to keep this demo’s cost down. {MODELS.length} models were picked by hand. Others
-          are added automatically, from approved model families on Amazon Bedrock, if they are under a price limit and
-          answer a short test. The licenses of those have not been reviewed one by one.
+          Expensive models are left out to keep this demo’s cost down. No model is picked by hand: they are added
+          automatically, from approved model families on Amazon Bedrock, if they are under a price limit and answer a
+          short test. Their licenses have not been reviewed one by one.
         </p>
 
         <h3>What happens to your data</h3>

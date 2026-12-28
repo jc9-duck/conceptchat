@@ -1,14 +1,15 @@
-# #154, #162: which models answer. A function asks each catalog model, and each
-# open-weight model Bedrock lists, once a day and after each deploy (deploy.sh),
-# and stores the result. GET /models and chat (api.tf) read it. No alarm: the free allowance of ten is used up, and results that stop
-# arriving hide nothing after three days. Costs: docs/cost.md.
+# #154, #162: which models answer. A function asks each open-weight model
+# Bedrock lists, once a day and after each deploy (deploy.sh),
+# and stores the result. GET /models and chat (api.tf) read it. No alarm: the free allowance of ten is used up.
+# This result is the whole model list, and it is kept however old (#171). Costs:
+# docs/cost.md.
 
 locals {
   model_check_name = "openchat-dev-model-check"
 }
 
 # One item holding the latest result. Billed only per request and for storage.
-# Deleting it makes the app offer the whole catalog until the next check.
+# Deleting it leaves no model to offer until the next check.
 resource "aws_dynamodb_table" "model_status" {
   count = local.cognito_count
 

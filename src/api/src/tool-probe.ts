@@ -3,15 +3,14 @@
  * Bedrock calls outside the app's usage cap. Run from src/api:
  *
  *   npm run probe:tools -- --dry-run     what it would call, and the cost; no model is called
- *   npm run probe:tools                  every catalog and discovered model, at every level
+ *   npm run probe:tools                  every discovered model, at every level
  *   npm run probe:tools -- qwen gemma    only model IDs containing one of these
  *
  * Exits 1 if any model does not pass.
  */
 import { BedrockClient } from '@aws-sdk/client-bedrock'
 import { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime'
-import catalog from '../../../config/models.json'
-import { allChoices } from './chat/catalog'
+import { choicesOf } from './chat/catalog'
 import { CALLS_PER_CHOICE, INPUT_TOKENS_PER_CALL, MAX_CALLS_PER_CHOICE, modelVerdict, probeAllTools } from './chat/tool-probe'
 import { discover, type Price } from './models/discovery'
 
@@ -30,19 +29,10 @@ async function main() {
   if (args.some((arg) => arg.startsWith('--') && arg !== '--dry-run')) throw new Error('the only option is --dry-run')
   if (!(maxTokens >= 1)) throw new Error('MAX_OUTPUT_TOKENS must be a number')
 
-  const prices = new Map<string, Price>(catalog.models.map((model) => [model.id, model.price]))
-  const choices = allChoices()
-  try {
-    // Lists models and reads the public price list, as the daily check does. No model is called.
-    const { found } = await discover(new BedrockClient({ region }), fetch, region, maxTokens)
-    for (const { id, price } of found) {
-      prices.set(id, price)
-      choices.push({ modelId: id, effort: null })
-    }
-  } catch (error) {
-    console.log(`Could not discover models, so only the catalog is covered: ${(error as Error).name}`)
-    process.exitCode = 1
-  }
+  // Lists models and reads the public price list, as the daily check does. No model is called.
+  const { found } = await discover(new BedrockClient({ region }), fetch, region, maxTokens)
+  const prices = new Map<string, Price>(found.map(({ id, price }) => [id, price]))
+  const choices = found.flatMap(({ id }) => choicesOf(id))
 
   const picked = choices.filter((choice) => !wanted.length || wanted.some((part) => choice.modelId.includes(part)))
   if (!picked.length) throw new Error('no model matches')

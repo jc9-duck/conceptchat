@@ -1,6 +1,6 @@
 /**
  * Run by EventBridge Scheduler once a day and by infra/deploy.sh (#154, #162).
- * It takes nothing from the event: what is checked comes from the catalog and
+ * It takes nothing from the event: what is checked comes from config/models.json and
  * from what Bedrock lists.
  */
 import { BedrockClient } from '@aws-sdk/client-bedrock'

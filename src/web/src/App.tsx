@@ -2,6 +2,7 @@ import { AssistantRuntimeProvider } from '@assistant-ui/react'
 import { useRef, useState } from 'react'
 import { ApiStatus } from './api/ApiStatus'
 import type { Account } from './auth/AuthGate'
+import type { Availability } from './chat/availability'
 import { useChatRuntime } from './chat/useChatRuntime'
 import { ModelPicker } from './components/ModelPicker'
 import { ModelStatus } from './components/ModelStatus'
@@ -13,8 +14,17 @@ import { Welcome } from './components/Welcome'
 import { welcomeHidden } from './components/welcomeChoice'
 import { Version } from './Version'
 
-export function App({ account, apiUrl }: { account: Account; apiUrl?: string | null }) {
-  const { runtime, store, state, api } = useChatRuntime(apiUrl, account.getAccessToken, account.getIdToken)
+export function App({
+  account,
+  apiUrl,
+  models,
+}: {
+  account: Account
+  apiUrl?: string | null
+  /** A model list already in hand, for tests. */
+  models?: Availability
+}) {
+  const { runtime, store, state, api } = useChatRuntime(apiUrl, account.getAccessToken, account.getIdToken, models)
   const [listOpen, setListOpen] = useState(false)
   const listButton = useRef<HTMLButtonElement>(null)
   // The list stays open during a delete from it, so its outcome is always seen.

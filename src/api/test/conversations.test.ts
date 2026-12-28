@@ -314,11 +314,8 @@ describe('schema 2 (#59)', () => {
     expect((await save(withRecord({ model: 'google.gemma-3-12b-it', effort: undefined }))).status).toBe(200)
   })
 
-  test('every catalog model stays saveable after it leaves the catalog', () => {
-    for (const model of catalog.models) {
-      expect(catalog.discovery.families.some(({ prefix }) => model.id.startsWith(prefix))).toBe(true)
-      for (const { level } of model.efforts) expect(EFFORTS).toContain(level)
-    }
+  test('every configured effort level can be saved', () => {
+    for (const { levels } of catalog.effortLevels) for (const level of levels) expect(EFFORTS).toContain(level)
   })
 
   test.each([
@@ -410,7 +407,8 @@ describe('schema 2 (#59)', () => {
     const limit = (name: string) => Number(new RegExp(`"conversation_max_${name}"[^}]*?default\\s*=\\s*(\\d+)`).exec(variables)![1])
     const [count, bytes] = [limit('messages'), limit('bytes')]
     const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
-    const longest = catalog.models.map((model) => model.id).sort((a, b) => b.length - a.length)[0]
+    // Longer than any model ID Bedrock lists in an approved family.
+    const longest = 'nvidia.nemotron-super-3-120b'.padEnd(64, 'x')
     const overhead = Array.from({ length: count }, (_, n) => ({
       id: uuid(n),
       role: n % 2 ? 'assistant' : 'user',

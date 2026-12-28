@@ -1,13 +1,21 @@
 import type { Offer } from '../chat/store'
 
-/** Says when the check changed the choice, and when the models were last checked (#154). */
+const NOTES = {
+  loading: 'Loading the model list…',
+  failed: 'The model list couldn’t be loaded. Reload the page to try again.',
+  unset: 'Chat isn’t set up for this copy of OpenChat.',
+  empty: 'Chat isn’t ready yet: no model has passed a check.',
+}
+
+/** Says why there is no model to use, and when the models were last checked (#154). */
 export function ModelStatus({ offer }: { offer: Offer }) {
-  const { moved, checkedAt } = offer
+  const { list, models, checkedAt } = offer
+  const note = list !== 'ready' ? NOTES[list] : models.length ? null : NOTES.empty
   return (
     <div className="model-status">
       {/* Always present, so that a new message is announced. */}
-      <p role="status" className="model-moved">
-        {moved}
+      <p role="status" aria-label="Model list" className="model-note">
+        {note}
       </p>
       {checkedAt && (
         <p className="model-checked">

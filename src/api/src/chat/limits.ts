@@ -27,7 +27,7 @@ const hasOnly = (value: Record<string, unknown>, keys: string[]) => Object.keys(
 /**
  * The turns and the chosen model in a request body, or null if anything about it
  * is unexpected. A system prompt or token limit is refused. The model and effort
- * are only names here; catalog.ts decides whether they are allowed. Turns start
+ * are only names here; catalog.ts decides whether they are offered. Turns start
  * and end with the user and alternate.
  */
 export function readRequest(body: string | null, isBase64Encoded = false): ChatRequest | null {

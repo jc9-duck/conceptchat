@@ -1,5 +1,5 @@
 /**
- * Open-weight models beyond the catalog (#162): what Bedrock lists in this
+ * The models to offer (#162, #171): open-weight ones that Bedrock lists in this
  * Region, narrowed to the families the owner approved (config/models.json) and
  * to a price that keeps the chat cap meaningful. Being listed proves nothing:
  * the check still has to get an answer from each one.
@@ -90,7 +90,7 @@ const usable = (model: FoundationModelSummary) =>
   Boolean(model.inferenceTypesSupported?.includes('ON_DEMAND')) &&
   (model.modelLifecycle?.status ?? 'ACTIVE') === 'ACTIVE'
 
-/** Which listed models are worth asking. Catalog models are checked separately. */
+/** Which listed models are worth asking. */
 export function candidates(listed: FoundationModelSummary[], prices: Map<string, Price>, maxTokens: number) {
   const { families, exclude, maxModelUsdPerChat } = catalog.discovery
   const found: Found[] = []
@@ -99,7 +99,6 @@ export function candidates(listed: FoundationModelSummary[], prices: Map<string,
     const id = model.modelId ?? ''
     const family = families.find(({ prefix }) => id.startsWith(prefix))
     if (!family || exclude.some((part) => id.includes(part)) || !usable(model)) continue
-    if (catalog.models.some((entry) => entry.id === id)) continue
     const price = prices.get(key(id)) ?? prices.get(key(model.modelName ?? ''))
     if (!price) skipped.push({ id, reason: 'no_price' })
     else if (largestChatUsd(price, maxTokens) > maxModelUsdPerChat) skipped.push({ id, reason: 'too_dear' })

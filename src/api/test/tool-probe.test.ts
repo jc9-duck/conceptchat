@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vitest'
-import { allChoices } from '../src/chat/catalog'
 import {
   inputProblem,
   modelVerdict,
@@ -10,8 +9,9 @@ import {
   TOOL_NAME,
   TOOL_QUESTION,
 } from '../src/chat/tool-probe'
+import { CHOICES } from './offered'
 
-const [choice] = allChoices()
+const [choice] = CHOICES
 const delta = (value: object, contentBlockIndex = 0) => ({ contentBlockDelta: { delta: value, contentBlockIndex } })
 const stop = (stopReason = 'end_turn') => ({ messageStop: { stopReason } })
 const usage = { metadata: { usage: { inputTokens: 10, outputTokens: 5 } } }
@@ -129,7 +129,7 @@ test('sums up a model across its levels', async () => {
 })
 
 test('carries on to every level of every model after a failure', async () => {
-  const choices = allChoices()
+  const choices = CHOICES
   const results = await probeAllTools(client(choices.map(() => 'ValidationException')), choices, 4096, 1000)
 
   expect([...results.values()].flat().map((result) => result.choice)).toEqual(choices)

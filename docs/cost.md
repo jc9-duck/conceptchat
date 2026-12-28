@@ -45,11 +45,11 @@ Nothing added is billed while idle: two REST APIs, two functions, and log groups
 
 Nothing added is billed while idle. New: one function, one on-demand DynamoDB table holding two counters, one log metric filter and its custom metric, and five more alarms (nine alarm metrics in all, inside the free 10). No KMS key, cache, or provisioned capacity.
 
-**Model prices** (`us-east-1`, Standard tier, USD per million tokens, read 2026-12-27; also in [`config/models.json`](../config/models.json)):
+**Model prices, for example** (`us-east-1`, Standard tier, USD per million tokens, read 2026-12-27). These four were the first models offered; the list is now [whatever passes the check](../config/README.md#which-models-are-offered), and the app reads each price from AWS's price list:
 
 | Model | Input | Output | Largest chat the limits allow | 2,000 of them |
 | --- | --- | --- | --- | --- |
-| NVIDIA Nemotron 3 Super 120B (default) | 0.15 | 0.65 | USD 0.0081 | USD 16.20 |
+| NVIDIA Nemotron 3 Super 120B (preferred) | 0.15 | 0.65 | USD 0.0081 | USD 16.20 |
 | OpenAI gpt-oss-120b | 0.15 | 0.60 | USD 0.0079 | USD 15.80 |
 | OpenAI gpt-oss-20b | 0.07 | 0.30 | USD 0.0041 | USD 8.20 |
 | Qwen3 Next 80B A3B | 0.15 | 1.20 | **USD 0.0103** | **USD 20.60** |
@@ -64,22 +64,22 @@ Sources: [AWS's price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/
 
 | Held at the cap | Model and function cost, at most about |
 | --- | --- |
-| One day | USD 1.03 |
-| One month | **USD 20.60**, just over the USD 20 budget, which the whole account shares |
+| One day | USD 1.06 |
+| One month | **USD 21.20**, just over the USD 20 budget, which the whole account shares |
 
-The cap counts chats, not money, so the figures above assume every chat uses the dearest model.
+The cap counts chats, not money, so the figures above assume every chat uses a model at the [price limit](../config/README.md#which-models-are-offered) (USD 0.01 in model charges for the largest chat, about USD 0.0106 with function time).
 
-**The worst case no longer fits the budget.** It needs all 2,000 chats to be on Qwen3 Next with the largest input, a 4,096-token reply, and a 180-second run. A monthly cap of 1,900 would bring it under USD 20, and 1,500 (about USD 15.50) would leave room for the KMS keys and the rest of the account. 4,096 is also the most `chat_max_output_tokens` accepts. To change a limit, see the [runbook](../infra/README.md#chat-f-29-f-30).
+**The worst case does not fit the budget.** It needs all 2,000 chats at the price limit with the largest input, a 4,096-token reply, and a 180-second run. A monthly cap of 1,800 would bring it under USD 20, and 1,500 (about USD 15.90) would leave room for the KMS keys and the rest of the account. 4,096 is also the most `chat_max_output_tokens` accepts. To change a limit, see the [runbook](../infra/README.md#chat-f-29-f-30).
 
 **Without the cap**, the throttles alone would allow about 390,000 chats a month, roughly USD 4,000 if every one were the largest. Throttling is not a cap; the count is.
 
-**What the cap does not cover:** API requests that never reach the model (see [Abuse](#base-api-f-16-f-17)), and any other use of Bedrock in the account. The `chat-volume` alarm fires at 30 chat requests in an hour. Running the [probe](../config/README.md#probe) is outside the cap: 11 small calls, under USD 0.01 in all. The owner's [tool-use probe](tool-use-results.md#calls-and-cost) (#150) is outside it too: 3 calls for each model and effort level, about USD 0.01 expected for the catalog, plus discovered models. So is the [model check](#model-check-154-162).
+**What the cap does not cover:** API requests that never reach the model (see [Abuse](#base-api-f-16-f-17)), and any other use of Bedrock in the account. The `chat-volume` alarm fires at 30 chat requests in an hour. Running the [probe](../config/README.md#probe) is outside the cap: one or two small calls for each model and effort level, expected under USD 0.01 in all. The owner's [tool-use probe](tool-use-results.md#calls-and-cost) (#150) is outside it too: 3 calls for each model and effort level, a few cents at most expected. So is the [model check](#model-check-154-162).
 
 ## Model check (#154, #162)
 
 Nothing added is billed while idle, but **the daily run is a steady usage cost**: it happens whether or not anyone chats. It adds one scheduled function, one on-demand DynamoDB table with one item, one schedule, a log group, and the `GET /models` route. No alarm, so the ten in use stay the free ten. Listing models and reading the public price list cost nothing.
 
-Each run asks the 11 catalog model and effort pairs, and each [discovered model](../config/README.md#discovered-models), for five words. The table assumes 30 discovered models; the real number is not known until a run.
+Each run asks each [discovered model](../config/README.md#which-models-are-offered), at each effort level, for five words. The table assumes about 40 model and level pairs; the real number is not known until a run.
 
 | | Per run | 31 daily runs |
 | --- | --- | --- |
@@ -89,9 +89,9 @@ Each run asks the 11 catalog model and effort pairs, and each [discovered model]
 
 Each deploy adds one run. These are estimates from AWS's prices; nothing has been measured. The bounds are the price limit, the schedule (once a day), no rerun of a failed run, at most one retry of a request, `chat_max_output_tokens`, and the time limit of each call. The chat cap does not count these calls, so add them to the [capped figures](#chat-f-29-f-30). `chat_enabled = false` stops them.
 
-**Discovered models and the chat cap.** A discovered model's largest chat costs at most USD 0.01 in model charges, about USD 0.0106 with function time: 2,000 of them are about **USD 21.20**, slightly above the dearest catalog model.
+**Models and the chat cap.** Every offered model is within the price limit, so the [capped figures](#chat-f-29-f-30) bound all of them.
 
-[EventBridge Scheduler](https://aws.amazon.com/eventbridge/pricing/) includes 14 million invocations a month free (read 2026-12-28); this uses about 31. Lambda and DynamoDB use is a few requests a day. Each app load adds one `GET /models` request and one read, and each chat with a discovered model one more read.
+[EventBridge Scheduler](https://aws.amazon.com/eventbridge/pricing/) includes 14 million invocations a month free (read 2026-12-28); this uses about 31. Lambda and DynamoDB use is a few requests a day. Each app load adds one `GET /models` request and one read, and each chat one more read.
 
 ## Saved conversations (#139)
 

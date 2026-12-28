@@ -1,14 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { allChoices, type Choice } from '../src/chat/catalog'
+import type { Choice } from '../src/chat/catalog'
 import type { ProbeResult } from '../src/chat/probe'
 import { checkModels } from '../src/models/check'
 import { handleModels } from '../src/models/handle'
-import { hiddenChoices, nextStatus, STALE_AFTER_MS, type Status } from '../src/models/status'
+import { addedModels, nextStatus, type Status } from '../src/models/status'
+import { CHOICES, IDS, passed } from './offered'
 
 const NOW = new Date('2026-12-28T12:00:00Z')
-const choices = allChoices()
+const choices = CHOICES
 const [first] = choices
-const hiddenFirst = [{ model: first.modelId, effort: first.effort }]
+const found = passed.found!
+const efforts = (status: Status | null) => addedModels(status).find(({ id }) => id === first.modelId)?.efforts
+const all = ['none', 'low', 'medium', 'high']
+const withoutFirst = all.slice(1)
 
 /** Every level passes, except the first, which fails as given. */
 const run = (failure?: ProbeResult['failure']): ProbeResult[] =>
@@ -20,60 +24,44 @@ const allFail = (failure: ProbeResult['failure']): ProbeResult[] =>
   choices.map((choice) => ({ choice, ok: false, text: '', reasoned: false, failure }))
 
 const after = (...runs: ProbeResult[][]) =>
-  runs.reduce<Status | null>((status, results) => nextStatus(status, results, NOW), null)
+  runs.reduce<Status | null>((status, results) => nextStatus(status, results, NOW, found), null)
 
-describe('what is hidden', () => {
-  test('access denied or not found hides that level at once, and only that level', () => {
-    expect(hiddenChoices(after(run('model_unavailable')), NOW)).toEqual(hiddenFirst)
+describe('what is offered', () => {
+  test('a level is offered only once it has passed', () => {
+    expect(efforts(after(run('throttled')))).toEqual(withoutFirst)
+    expect(efforts(after(run('throttled'), run()))).toEqual(all)
+  })
+
+  test('access denied or not found hides a level at once, and only that level', () => {
+    expect(efforts(after(run(), run('model_unavailable')))).toEqual(withoutFirst)
   })
 
   test.each(['throttled', 'timeout', 'unavailable', 'broken', 'no_text', 'failed'] as const)(
     '%s hides only after three checks in a row',
     (failure) => {
-      expect(hiddenChoices(after(run(failure), run(failure)), NOW)).toEqual([])
-      expect(hiddenChoices(after(run(failure), run(failure), run(failure)), NOW)).toEqual(hiddenFirst)
+      expect(efforts(after(run(), run(failure), run(failure)))).toEqual(all)
+      expect(efforts(after(run(), run(failure), run(failure), run(failure)))).toEqual(withoutFirst)
     },
   )
 
   test('a pass starts the count again', () => {
-    const status = after(run('throttled'), run('throttled'), run(), run('throttled'), run('throttled'))
-    expect(hiddenChoices(status, NOW)).toEqual([])
+    expect(efforts(after(run(), run('throttled'), run('throttled'), run(), run('throttled'), run('throttled')))).toEqual(all)
   })
 
-  test('a hidden level stays hidden while it fails, and returns when it passes', () => {
-    expect(hiddenChoices(after(run('model_unavailable'), run('throttled')), NOW)).toEqual(hiddenFirst)
-    expect(hiddenChoices(after(run('model_unavailable'), run()), NOW)).toEqual([])
-  })
-})
-
-describe('fails safe', () => {
-  const status = after(run('model_unavailable'))!
-  const later = (ms: number) => new Date(NOW.getTime() + ms)
-
-  test('with no result', () => {
-    expect(hiddenChoices(null, NOW)).toEqual([])
+  test('nothing, before any check has passed', () => {
+    expect(addedModels(null)).toEqual([])
+    expect(addedModels(after(allFail('throttled')))).toEqual([])
   })
 
-  test('with results older than three days', () => {
-    expect(hiddenChoices(status, later(STALE_AFTER_MS))).toEqual(hiddenFirst)
-    expect(hiddenChoices(status, later(STALE_AFTER_MS + 1))).toEqual([])
-    expect(hiddenChoices({ ...status, checkedAt: 'never' }, NOW)).toEqual([])
+  test('the last list, when a check in which everything failed follows it', () => {
+    const before = after(run())!
+    const next = after(run(), allFail('model_unavailable'), allFail('throttled'))!
+    expect(next).toMatchObject({ choices: before.choices, found: before.found })
+    expect(addedModels(next).map(({ id }) => id)).toEqual(IDS)
   })
 
-  test.each(['model_unavailable', 'throttled'] as const)('when everything fails with %s', (failure) => {
-    const failed = after(allFail(failure), allFail(failure), allFail(failure))
-    expect(hiddenChoices(failed, NOW)).toEqual([])
-  })
-
-  test('without counting a check in which everything failed against any level', () => {
-    const next = after(run('model_unavailable'), allFail('throttled'))!
-    expect(next).toMatchObject({ allFailed: true, choices: status.choices })
-    expect(hiddenChoices(after(run('throttled'), run('throttled'), allFail('throttled')), NOW)).toEqual([])
-  })
-
-  test('rather than hide every level', () => {
-    const everything = { ...status, choices: status.choices.map((entry) => ({ ...entry, hidden: true })) }
-    expect(hiddenChoices(everything, NOW)).toEqual([])
+  test('the last list, however old it is', () => {
+    expect(addedModels({ ...passed, checkedAt: '2020-01-01T00:00:00.000Z' })).toHaveLength(IDS.length)
   })
 })
 
@@ -91,10 +79,39 @@ function table() {
   }
 }
 
-/** Nothing listed beyond the catalog; discovery.test.ts covers that. */
+/** Bedrock lists the four, and the price list has them. discovery.test.ts covers the rules. */
+const sku = (id: string, side: string) => `${id}-${side}`
 const listing = {
-  models: { send: async () => ({ modelSummaries: [] }) } as never,
-  fetch: (async () => new Response(JSON.stringify({ products: {}, terms: { OnDemand: {} } }))) as typeof fetch,
+  models: {
+    send: async () => ({
+      modelSummaries: IDS.map((modelId) => ({
+        modelId,
+        modelName: modelId,
+        inputModalities: ['TEXT'],
+        outputModalities: ['TEXT'],
+        responseStreamingSupported: true,
+        inferenceTypesSupported: ['ON_DEMAND'],
+      })),
+    }),
+  } as never,
+  fetch: (async () => {
+    const rows = IDS.flatMap((id) => ['input', 'output'].map((side) => [id, side]))
+    return new Response(
+      JSON.stringify({
+        products: Object.fromEntries(
+          rows.map(([id, side]) => [sku(id, side), { attributes: { model: id, usagetype: `USE1-x-${side}-tokens` } }]),
+        ),
+        terms: {
+          OnDemand: Object.fromEntries(
+            rows.map(([id, side]) => [
+              sku(id, side),
+              { t: { priceDimensions: { d: { unit: '1M tokens', pricePerUnit: { USD: '0.1' } } } } },
+            ]),
+          ),
+        },
+      }),
+    )
+  }) as typeof fetch,
 }
 
 const env = { CHAT_ENABLED: 'true', STATUS_TABLE: 'status', MAX_OUTPUT_TOKENS: '4096', CALL_TIMEOUT_MS: '1000' }
@@ -139,14 +156,21 @@ test('checks every level with chat’s settings, stores the result, and the app 
   const model = bedrock(first)
   const summary = await checkModels({ ...listing, bedrock: model as never, dynamo: dynamo as never, env, now: () => NOW })
 
-  expect(summary).toEqual({ check: 'done', passed: choices.length - 1, failed: 1, hidden: 1, added: 0 })
+  expect(summary).toEqual({ check: 'done', passed: choices.length - 1, failed: 1, hidden: 1, added: IDS.length })
   expect(model.sent).toHaveLength(choices.length)
   expect(model.sent[0]).toMatchObject({ inferenceConfig: { maxTokens: 100 } })
   expect(JSON.stringify(vi.mocked(console.log).mock.calls)).not.toContain('very-private')
 
   const response = await handleModels(request(user), reading(dynamo))
   expect(response.statusCode).toBe(200)
-  expect(JSON.parse(response.body)).toEqual({ checkedAt: NOW.toISOString(), hidden: hiddenFirst, added: [], released: {} })
+  const body = JSON.parse(response.body) as { checkedAt: string; added: { id: string; efforts?: string[] }[] }
+  expect(body.checkedAt).toBe(NOW.toISOString())
+  expect(body.added.map(({ id, efforts }) => [id, efforts])).toEqual([
+    [IDS[0], withoutFirst],
+    [IDS[1], ['low', 'medium', 'high']],
+    [IDS[2], ['low', 'medium', 'high']],
+    [IDS[3], undefined],
+  ])
 })
 
 test('calls no model while chat is off', async () => {
@@ -161,9 +185,9 @@ test('calls no model while chat is off', async () => {
 })
 
 describe('GET /models', () => {
-  test('says nothing was checked, and hides nothing, before the first check', async () => {
+  test('says nothing was checked, and offers nothing, before the first check', async () => {
     const response = await handleModels(request(user), reading(table()))
-    expect(JSON.parse(response.body)).toEqual({ checkedAt: null, hidden: [], added: [], released: {} })
+    expect(JSON.parse(response.body)).toEqual({ checkedAt: null, added: [], released: {} })
   })
 
   test('refuses another client’s token without reading anything', async () => {

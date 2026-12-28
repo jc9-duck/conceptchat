@@ -7,6 +7,7 @@ import { App } from '../App'
 import type { SavedMessage } from '../conversations/api'
 import { chooseModel } from '../test/picker'
 import { Markdown } from '../components/Markdown'
+import { LIST } from '../test/models'
 
 const apiUrl = 'https://abc123.execute-api.us-east-1.amazonaws.com/dev'
 const account = {
@@ -67,7 +68,7 @@ const idle = () => screen.findByRole('button', { name: 'Send' })
 async function start(...replies: typeof chat) {
   chat = replies
   const user = userEvent.setup()
-  render(<App account={account} apiUrl={apiUrl} />)
+  render(<App models={LIST} account={account} apiUrl={apiUrl} />)
   await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Hello{Enter}')
   await idle()
   return user

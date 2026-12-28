@@ -1,9 +1,10 @@
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import catalog from '../../../config/models.json'
-import { allChoices, findChoice } from '../src/chat/catalog'
+import { effortsFor, findChoice } from '../src/chat/catalog'
 import { handleChat, type Deps } from '../src/chat/handle'
 import { MAX_ASSISTANT_CHARS, MAX_MESSAGES, MAX_USER_CHARS, readRequest } from '../src/chat/limits'
+import { CHOICES, IDS, passed } from './offered'
 
 const ORIGIN = 'https://chat.example.com'
 const SECRET = 'very-private-prompt'
@@ -15,6 +16,7 @@ const env = {
   DAILY_LIMIT: '100',
   MONTHLY_LIMIT: '2000',
   USAGE_TABLE: 'usage',
+  STATUS_TABLE: 'status',
 }
 
 const user = (content: string) => ({ role: 'user', content })
@@ -35,6 +37,8 @@ interface Setup {
   streamFailure?: Error
   modelFailure?: Error
   counterFailure?: unknown
+  statusFailure?: Error
+  status?: object | null
   env?: Record<string, string>
   body?: string | null
   claims?: object
@@ -49,7 +53,7 @@ async function run(setup: Setup = {}) {
     if (setup.modelFailure) throw setup.modelFailure
     return { stream: stream(setup.events ?? [delta('Hel'), delta('lo'), stop], setup.streamFailure) }
   })
-  const dynamo = vi.fn(async () => {
+  const dynamo = vi.fn<(command?: unknown) => Promise<object>>(async () => {
     if (setup.counterFailure) throw setup.counterFailure
     return {}
   })
@@ -62,7 +66,15 @@ async function run(setup: Setup = {}) {
 
   await handleChat(event, {
     bedrock: { send: bedrock } as unknown as Deps['bedrock'],
-    dynamo: { send: dynamo } as unknown as Deps['dynamo'],
+    // `dynamo` counts only the usage table: reading the model list is not a cost.
+    dynamo: {
+      send: async (command: { constructor: { name: string } }) => {
+        if (command.constructor.name !== 'GetItemCommand') return dynamo(command)
+        if (setup.statusFailure) throw setup.statusFailure
+        const status = setup.status === undefined ? passed : setup.status
+        return { Item: status ? { status: { S: JSON.stringify(status) } } : undefined }
+      },
+    } as unknown as Deps['dynamo'],
     open: (status, headers) => {
       opened.push({ status, headers })
       return {
@@ -219,7 +231,9 @@ test('reports a timeout when the model takes too long', async () => {
         send: (_: unknown, { abortSignal }: { abortSignal: AbortSignal }) =>
           new Promise((_, reject) => abortSignal.addEventListener('abort', () => reject(named('Anything')))),
       } as unknown as Deps['bedrock'],
-      dynamo: { send: async () => ({}) } as unknown as Deps['dynamo'],
+      dynamo: {
+        send: async () => ({ Item: { status: { S: JSON.stringify(passed) } } }),
+      } as unknown as Deps['dynamo'],
       open: () => ({ write: (chunk) => void chunks.push(chunk), end: () => {} }),
       env,
       now: () => new Date(),
@@ -337,12 +351,12 @@ describe('request validation', () => {
   ])('refuses %s', (_, value) => expect(readRequest(value)).toBeNull())
 })
 
-describe('the model catalog', () => {
+describe('which model is called', () => {
   const asking = (choice: object) => JSON.stringify({ messages: [user('hi')], ...choice })
   const input = (result: Awaited<ReturnType<typeof run>>) =>
     (result.bedrock.mock.calls[0] as unknown as [{ input: Record<string, unknown> }])[0].input
 
-  test.each(allChoices())('sends $modelId at effort $effort', async ({ modelId, effort, requestFields }) => {
+  test.each(CHOICES)('sends $modelId at effort $effort', async ({ modelId, effort, requestFields }) => {
     const result = await run({ body: asking({ model: modelId, ...(effort && { effort }) }) })
 
     expect(result.status).toBe(200)
@@ -351,15 +365,32 @@ describe('the model catalog', () => {
   })
 
   test.each([
-    ['a model outside the catalog', { model: 'anthropic.claude-opus-5-6' }, 'model_unavailable'],
-    ['an inference profile of a catalog model', { model: `us.${catalog.defaultModel}` }, 'model_unavailable'],
-    ['a level the model does not offer', { model: 'openai.gpt-oss-120b-1:0', effort: 'none' }, 'invalid_request'],
+    ['a model that is not offered', { model: 'anthropic.claude-opus-5-6' }, 'model_unavailable'],
+    ['an inference profile of an offered model', { model: `us.${catalog.defaultModel}` }, 'model_unavailable'],
+    ['a level the model does not take', { model: 'openai.gpt-oss-120b-1:0', effort: 'none' }, 'invalid_request'],
     ['a level for a model without one', { model: 'qwen.qwen3-next-80b-a3b', effort: 'low' }, 'invalid_request'],
   ])('refuses %s before counting or calling anything', async (_, choice, code) => {
     const result = await run({ body: asking(choice) })
 
     expect(result.status).toBe(400)
     expect(result.lines).toEqual([{ code }])
+    expect(result.dynamo).not.toHaveBeenCalled()
+    expect(result.bedrock).not.toHaveBeenCalled()
+  })
+
+  test('calls nothing before a check has passed, even the preferred model', async () => {
+    const result = await run({ status: null, body: asking({ model: catalog.defaultModel }) })
+
+    expect(result.lines).toEqual([{ code: 'model_unavailable' }])
+    expect(result.dynamo).not.toHaveBeenCalled()
+    expect(result.bedrock).not.toHaveBeenCalled()
+  })
+
+  test('calls nothing when the list cannot be read', async () => {
+    const result = await run({ statusFailure: named('InternalServerError') })
+
+    expect(result.status).toBe(503)
+    expect(result.lines).toEqual([{ code: 'unavailable' }])
     expect(result.dynamo).not.toHaveBeenCalled()
     expect(result.bedrock).not.toHaveBeenCalled()
   })
@@ -380,23 +411,11 @@ describe('the model catalog', () => {
     expect(result.lines).toEqual([{ code: 'failed' }])
   })
 
-  test.each(catalog.models)('$id defaults to medium, or has no effort levels', ({ defaultEffort, efforts }) => {
-    expect(defaultEffort).toBe(efforts.length ? 'medium' : null)
-    if (efforts.length) expect(efforts.map((entry) => entry.level)).toContain('medium')
-  })
-
-  test('has a usable default and complete entries', () => {
-    expect(findChoice()).toMatchObject({ modelId: catalog.defaultModel })
-    expect(catalog.models.map((model) => model.id)).toContain(catalog.defaultModel)
-    expect(catalog.models.some((model) => model.provider === 'OpenAI')).toBe(true)
-    for (const model of catalog.models) {
-      // Each ID goes into an IAM resource, so no wildcards.
-      expect(model.id).toMatch(/^[a-z0-9.:-]+$/)
-      expect(model.licenseUrl).toMatch(/^https:/)
-      expect(model.price.checked).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-      const levels = model.efforts.map((effort) => effort.level)
-      if (model.defaultEffort === null) expect(levels).toEqual([])
-      else expect(levels).toContain(model.defaultEffort)
-    }
+  test('without a model, takes the preferred one, or else the first offered', () => {
+    const offered = IDS.map((id) => ({ id, efforts: effortsFor(id) }))
+    expect(findChoice(offered)).toMatchObject({ modelId: catalog.defaultModel, effort: 'medium' })
+    expect(findChoice(offered.slice(1))).toMatchObject({ modelId: IDS[1], effort: 'medium' })
+    expect(findChoice([])).toBe('unknown_model')
+    expect(findChoice([{ id: IDS[0], efforts: ['none', 'high'] }])).toMatchObject({ effort: 'high' })
   })
 })

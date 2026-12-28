@@ -1,17 +1,16 @@
 # F-29: what the chat function needs beyond its route (api.tf): the usage count
-# that caps spending, and permission to invoke the reviewed models.
+# that caps spending, and permission to invoke the approved model families.
 
 locals {
   # Also read by the chat function and the web app. See config/README.md.
   model_config = jsondecode(file("${path.module}/../../config/models.json"))
-  models       = local.model_config.models
 
-  # The catalog's models, and the families the daily check may discover (#162).
-  # Chat and the check share this, so a model chat may not call never passes.
-  model_arns = [for id in concat(
-    [for model in local.models : model.id],
-    [for family in local.model_config.discovery.families : "${family.prefix}*"],
-  ) : "arn:aws:bedrock:${var.aws_region}::foundation-model/${id}"]
+  # The families the daily check may discover (#162). Chat and the check share
+  # this, so a model chat may not call never passes.
+  model_arns = [
+    for family in local.model_config.discovery.families :
+    "arn:aws:bedrock:${var.aws_region}::foundation-model/${family.prefix}*"
+  ]
 }
 
 # One item per UTC day and month, holding a date and a number. Billed only per

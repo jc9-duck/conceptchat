@@ -1,5 +1,5 @@
 import type { Snapshot } from '../chat/store'
-import { costOf, formatCost, formatCount, formatPercent, modelOf, totalOf, type Spend } from '../chat/usage'
+import { costOf, formatCost, formatCount, modelOf, totalOf, type Spend } from '../chat/usage'
 
 /** The line under one reply. */
 export function ReplyUsage({ usage }: { usage?: Spend }) {
@@ -21,7 +21,7 @@ export function ReplyUsage({ usage }: { usage?: Spend }) {
 /** Totals for this conversation, and the selected model's price and limit. */
 export function ConversationUsage({ state }: { state: Snapshot }) {
   const { choice, messages, spent, reopened } = state
-  const model = modelOf(choice.model)!
+  const model = modelOf(choice.model)
   const { input, output, cost, known, unknown } = totalOf(spent)
   // Nothing counted is not the same as nothing used.
   const nothingKnown = known === 0 && (unknown > 0 || reopened)
@@ -48,19 +48,17 @@ export function ConversationUsage({ state }: { state: Snapshot }) {
         </dd>
         <dt>Context used</dt>
         <dd>
-          {typeof context === 'number'
-            ? model.contextTokens
-              ? `${formatCount(context)} tokens, ${formatPercent(context, model.contextTokens)} of ${formatCount(model.contextTokens)}`
-              : `${formatCount(context)} tokens`
-            : latest
-              ? 'unknown'
-              : 'no replies yet'}
+          {typeof context === 'number' ? `${formatCount(context)} tokens` : latest ? 'unknown' : 'no replies yet'}
         </dd>
-        <dt>Selected model price</dt>
-        <dd>
-          {formatCost(model.price.inputUsdPerMillion)} input, {formatCost(model.price.outputUsdPerMillion)} output per
-          million tokens ({model.price.checked ? `checked ${model.price.checked}` : "from AWS's price list"})
-        </dd>
+        {model && (
+          <>
+            <dt>Selected model price</dt>
+            <dd>
+              {formatCost(model.price.inputUsdPerMillion)} input, {formatCost(model.price.outputUsdPerMillion)} output
+              per million tokens (from AWS's price list)
+            </dd>
+          </>
+        )}
       </dl>
       {unknown > 0 && (
         <p>

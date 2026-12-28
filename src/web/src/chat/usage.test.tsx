@@ -6,7 +6,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
 import type { SavedMessage } from '../conversations/api'
 import { chooseModel } from '../test/picker'
-import { formatCost, formatPercent } from './usage'
+import { formatCost } from './usage'
+import { LIST } from '../test/models'
 
 const apiUrl = 'https://abc123.execute-api.us-east-1.amazonaws.com/dev'
 const account = {
@@ -74,7 +75,7 @@ const ask = async (user: ReturnType<typeof userEvent.setup>, text: string) => {
   await idle()
 }
 const start = () => {
-  render(<App account={account} apiUrl={apiUrl} />)
+  render(<App models={LIST} account={account} apiUrl={apiUrl} />)
   return userEvent.setup()
 }
 const choose = chooseModel
@@ -90,14 +91,14 @@ test('shows each reply and the total, pricing each reply at the model that produ
   expect(log()).toHaveTextContent('1,000 input tokens, 200 output tokens, estimated $0.00028')
 
   await choose(user, 'openai.gpt-oss-20b-1:0')
-  expect(panel()).toHaveTextContent('$0.070 input, $0.30 output per million tokens (checked 2026-12-27)')
+  expect(panel()).toHaveTextContent('$0.070 input, $0.30 output per million tokens (from AWS\'s price list)')
   await ask(user, 'second')
 
   // 2000 x 0.07 + 300 x 0.30, per million; the first reply keeps its own price.
   expect(log()).toHaveTextContent('OpenAI gpt-oss-20b: 2,000 input tokens, 300 output tokens, estimated $0.00023')
   expect(log()).toHaveTextContent('estimated $0.00028')
   expect(panel()).toHaveTextContent('3,000 input tokens, 500 output tokens, $0.00051')
-  expect(panel()).toHaveTextContent('2,300 tokens, 1.8% of 128,000')
+  expect(panel()).toHaveTextContent('Context used2,300 tokens')
   expect(panel()).toHaveTextContent('estimate of model tokens only, not a bill')
   expect(panel()).not.toHaveTextContent('incomplete')
   expect(await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).toMatchObject({
@@ -286,5 +287,4 @@ test('a small amount never reads as zero', () => {
   expect(formatCost(0.0049)).toBe('$0.0049')
   expect(formatCost(0.15)).toBe('$0.15')
   expect(formatCost(12.4)).toBe('$12.40')
-  expect(formatPercent(40, 256_000)).toBe('under 0.1%')
 })

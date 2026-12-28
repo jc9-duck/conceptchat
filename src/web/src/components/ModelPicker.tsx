@@ -52,12 +52,12 @@ export function ModelPicker({ store, state }: { store: ChatStore; state: Snapsho
           ref={button}
           type="button"
           className="model-select model-button"
-          aria-label={`Model: ${nameOf(model)}`}
+          aria-label={`Model: ${nameOf(model) || 'none yet'}`}
           aria-expanded={open}
-          disabled={state.running}
+          disabled={state.running || !models.length}
           onClick={() => setOpen(!open)}
         >
-          {nameOf(model)} <span aria-hidden="true">▾</span>
+          {nameOf(model) || 'No model'} <span aria-hidden="true">▾</span>
         </button>
         {open && (
           <div className="model-menu" role="group" aria-label="Choose a model">

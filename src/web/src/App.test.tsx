@@ -7,6 +7,7 @@ import { App } from './App'
 import { chooseModel, modelButton } from './test/picker'
 import { hideWelcome } from './test/welcome'
 import { NOTICES } from './chat/client'
+import { LIST } from './test/models'
 
 const apiUrl = 'https://abc123.execute-api.us-east-1.amazonaws.com/dev'
 let token: string | undefined = 'access-token'
@@ -63,15 +64,15 @@ async function ask(user: ReturnType<typeof userEvent.setup>, text: string) {
 }
 
 test('starts on the default model and its effort', () => {
-  render(<App account={account} apiUrl={apiUrl} />)
+  render(<App models={LIST} account={account} apiUrl={apiUrl} />)
 
-  expect(modelButton()).toHaveTextContent(catalog.models[0].name)
+  expect(modelButton()).toHaveTextContent(LIST.added[0].name)
   expect(picker('Effort')).toHaveValue('medium')
 })
 
 test('shows only the chosen model’s effort levels, and sends the choice', async () => {
   const user = userEvent.setup()
-  render(<App account={account} apiUrl={apiUrl} />)
+  render(<App models={LIST} account={account} apiUrl={apiUrl} />)
   const levels = () => within(picker('Effort')).getAllByRole('option').map((option) => option.textContent)
   expect(levels()).toEqual(['Off', 'Low', 'Medium', 'High'])
 
@@ -97,7 +98,7 @@ test('sends the message with the token and shows the reply as it arrives', async
   const stream = liveReply()
   answer(() => stream.response)
   const user = userEvent.setup()
-  render(<App account={account} apiUrl={apiUrl} />)
+  render(<App models={LIST} account={account} apiUrl={apiUrl} />)
 
   await ask(user, 'Hello')
   expect(within(messages()).getByText('Waiting for the model…')).toBeInTheDocument()
@@ -125,7 +126,7 @@ test('sends the message with the token and shows the reply as it arrives', async
 
 test('resends recent turns and nothing else', async () => {
   const user = userEvent.setup()
-  render(<App account={account} apiUrl={apiUrl} />)
+  render(<App models={LIST} account={account} apiUrl={apiUrl} />)
 
   await ask(user, 'first')
   await screen.findByRole('button', { name: 'Send' })
@@ -145,7 +146,7 @@ test('Stop cancels the request and keeps what had arrived', async () => {
   const stream = liveReply()
   answer(() => stream.response)
   const user = userEvent.setup()
-  render(<App account={account} apiUrl={apiUrl} />)
+  render(<App models={LIST} account={account} apiUrl={apiUrl} />)
 
   await ask(user, 'Hello')
   stream.send({ type: 'delta', text: 'Partial' })
@@ -162,7 +163,7 @@ test('New chat cancels the request and forgets the turns', async () => {
   const stream = liveReply()
   answer(() => stream.response)
   const user = userEvent.setup()
-  render(<App account={account} apiUrl={apiUrl} />)
+  render(<App models={LIST} account={account} apiUrl={apiUrl} />)
 
   await ask(user, 'forget me')
   await user.click(screen.getByRole('button', { name: 'New chat' }))
@@ -198,7 +199,7 @@ test.each([
 ])('explains %s in fixed words', async (_, chat, notice) => {
   answer(chat)
   const user = userEvent.setup()
-  render(<App account={account} apiUrl={apiUrl} />)
+  render(<App models={LIST} account={account} apiUrl={apiUrl} />)
 
   await ask(user, 'Hello')
 
@@ -211,7 +212,7 @@ test('reports a connection lost partway through', async () => {
   const stream = liveReply()
   answer(() => stream.response)
   const user = userEvent.setup()
-  render(<App account={account} apiUrl={apiUrl} />)
+  render(<App models={LIST} account={account} apiUrl={apiUrl} />)
 
   await ask(user, 'Hello')
   stream.send({ type: 'delta', text: 'Half' })
@@ -224,7 +225,7 @@ test('reports a connection lost partway through', async () => {
 test('sends nothing without a token', async () => {
   token = undefined
   const user = userEvent.setup()
-  render(<App account={account} apiUrl={apiUrl} />)
+  render(<App models={LIST} account={account} apiUrl={apiUrl} />)
 
   await ask(user, 'Hello')
 
@@ -236,7 +237,7 @@ test('shows markup in a reply as text', async () => {
   const markup = '<img src=x onerror=alert(1)>'
   answer(() => reply({ type: 'delta', text: markup }, done))
   const user = userEvent.setup()
-  render(<App account={account} apiUrl={apiUrl} />)
+  render(<App models={LIST} account={account} apiUrl={apiUrl} />)
 
   await ask(user, 'Hello')
 
@@ -246,7 +247,7 @@ test('shows markup in a reply as text', async () => {
 
 test('reaches every control in order with Tab', async () => {
   const user = userEvent.setup()
-  render(<App account={account} />)
+  render(<App models={LIST} account={account} />)
 
   const expected = [
     screen.getByRole('link', { name: 'Skip to message input' }),
@@ -274,7 +275,7 @@ test('reaches every control in order with Tab', async () => {
 test('has no automatically detectable accessibility violations', async () => {
   answer(refusal(429, { code: 'day_limit' }))
   const user = userEvent.setup()
-  const { baseElement } = render(<App account={account} apiUrl={apiUrl} />)
+  const { baseElement } = render(<App models={LIST} account={account} apiUrl={apiUrl} />)
   await ask(user, 'Hello')
   await within(messages()).findByRole('alert')
 

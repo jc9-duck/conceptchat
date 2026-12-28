@@ -51,8 +51,3 @@ export const formatCost = (usd: number) =>
     currency: 'USD',
     ...(usd > 0 && usd < 1 ? { minimumSignificantDigits: 2, maximumSignificantDigits: 2 } : {}),
   })
-
-export function formatPercent(part: number, whole: number) {
-  const percent = (part / whole) * 100
-  return percent > 0 && percent < 0.1 ? 'under 0.1%' : `${percent.toFixed(1)}%`
-}

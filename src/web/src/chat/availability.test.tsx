@@ -2,117 +2,104 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import catalog from '../../../../config/models.json'
 import { App } from '../App'
+import { hideWelcome } from '../test/welcome'
+import { GPT_120, NEMOTRON, QWEN } from '../test/models'
 import { chooseModel, listedModels, modelButton } from '../test/picker'
-import { byProvider, moveToOffered, offered } from './catalog'
+import { byProvider, choiceFor, offered } from './catalog'
 
 const apiUrl = 'https://abc123.execute-api.us-east-1.amazonaws.com/dev'
 const account = { label: 'demo', onSignOut: () => {}, getAccessToken: () => 'access', getIdToken: () => 'id' }
 const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>()
 
-const [nemotron, large] = catalog.models
-const qwen = catalog.models.find((model) => model.efforts.length === 0)!
-const whole = (id: string) => {
-  const model = catalog.models.find((entry) => entry.id === id)!
-  return model.efforts.length
-    ? model.efforts.map(({ level }) => ({ model: id, effort: level as string | null }))
-    : [{ model: id, effort: null }]
-}
-
-const answer = (models: () => Response) =>
+const answer = (models: () => Response | Promise<Response>) =>
   fetchMock.mockImplementation(async (url) => {
     if (url.endsWith('/models')) return models()
     if (url.endsWith('/chat')) return new Response('{"type":"done","stopReason":"end_turn"}\n')
     return new Response('{"sub":"user-1"}')
   })
-const checked = (hidden: object[], more: object = {}) => () =>
-  new Response(JSON.stringify({ checkedAt: '2026-12-28T09:00:00.000Z', hidden, ...more }))
+const checked = (added: object[], more: object = {}) => () =>
+  new Response(JSON.stringify({ checkedAt: '2026-12-28T09:00:00.000Z', added, ...more }))
 
-beforeEach(() => vi.stubGlobal('fetch', fetchMock))
+beforeEach(() => {
+  hideWelcome()
+  vi.stubGlobal('fetch', fetchMock)
+})
 afterEach(() => {
   vi.unstubAllGlobals()
   fetchMock.mockReset()
 })
 
 const picker = (name: string) => screen.getByRole('combobox', { name })
-const listed = async () => (await listedModels(userEvent.setup())).flatMap(([, ...models]) => models)
 const options = (name: string) => within(picker(name)).getAllByRole('option').map((option) => option.textContent)
-/** A name as the list shows it, under its publisher's heading. */
-const short = ({ name, provider }: { name: string; provider: string }) => name.replace(`${provider} `, '')
-const names = catalog.models.map(short)
 const lastChecked = () => screen.findByText(/Models last checked/)
+const note = () => screen.getByRole('status', { name: 'Model list' })
+const input = () => screen.getByRole('textbox', { name: 'Message' })
+const sent = () => fetchMock.mock.calls.filter(([url]) => url.endsWith('/chat'))
 
-test('asks with the access token, and shows when the models were checked', async () => {
-  answer(checked([]))
+test('offers no model, and takes no message, until the list arrives', async () => {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  answer(async () => {
+    await held
+    return checked([NEMOTRON, QWEN])()
+  })
   render(<App account={account} apiUrl={apiUrl} />)
 
+  expect(note()).toHaveTextContent('Loading the model list…')
+  expect(screen.getByRole('button', { name: 'Model: none yet' })).toBeDisabled()
+  expect(input()).toBeDisabled()
+
+  release()
   await lastChecked()
-  expect(await listed()).toEqual(names)
+  expect(note()).toBeEmptyDOMElement()
+  expect(modelButton()).toHaveTextContent(NEMOTRON.name)
+  expect(input()).toBeEnabled()
   const [, init] = fetchMock.mock.calls.find(([url]) => url === `${apiUrl}/models`)!
   expect(init.headers).toEqual({ authorization: 'Bearer access' })
 })
 
-test('leaves out a level, not its model, and says the choice moved', async () => {
-  answer(checked([{ model: nemotron.id, effort: 'medium' }]))
+test('shows only the levels that passed, and sends the closest to Medium', async () => {
+  const user = userEvent.setup()
+  answer(checked([{ ...NEMOTRON, efforts: ['none', 'low', 'high'] }]))
   render(<App account={account} apiUrl={apiUrl} />)
 
   await lastChecked()
-  expect(await listed()).toEqual(names)
   expect(options('Effort')).toEqual(['Off', 'Low', 'High'])
   expect(picker('Effort')).toHaveValue('low')
-  expect(screen.getByText(`Medium effort is unavailable for ${nemotron.name} right now, so Low is selected.`)).toBeVisible()
+  await user.type(input(), 'Hi{Enter}')
+  expect(JSON.parse(sent()[0][1].body as string)).toMatchObject({ model: NEMOTRON.id, effort: 'low' })
 })
 
-test('moves off a hidden default, says so, and sends the new choice', async () => {
-  const user = userEvent.setup()
-  answer(checked(whole(nemotron.id)))
+test('takes the first model when the preferred one is not offered', async () => {
+  answer(checked([GPT_120, QWEN]))
   render(<App account={account} apiUrl={apiUrl} />)
 
   await lastChecked()
-  expect(await listed()).toEqual(names.slice(1))
-  expect(modelButton()).toHaveTextContent(large.name)
-  expect(screen.getByText(`${nemotron.name} is unavailable right now, so ${large.name} is selected.`)).toBeVisible()
-
-  await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Hi{Enter}')
-  const chat = fetchMock.mock.calls.find(([url]) => url.endsWith('/chat'))!
-  expect(JSON.parse(chat[1].body as string)).toMatchObject({ model: large.id, effort: 'medium' })
-
-  await chooseModel(user, qwen.id)
-  expect(screen.queryByText(/is selected\./)).toBeNull()
-})
-
-test('moves a choice the user made before the answer arrived', async () => {
-  const user = userEvent.setup()
-  let release!: () => void
-  const held = new Promise<void>((resolve) => (release = resolve))
-  fetchMock.mockImplementation(async (url) => {
-    if (!url.endsWith('/models')) return new Response('{"sub":"user-1"}')
-    await held
-    return checked(whole(qwen.id))()
-  })
-  render(<App account={account} apiUrl={apiUrl} />)
-
-  await chooseModel(user, qwen.id)
-  release()
-  await lastChecked()
-  expect(modelButton()).toHaveTextContent(nemotron.name)
-  expect(screen.getByText(`${qwen.name} is unavailable right now, so ${nemotron.name} is selected.`)).toBeVisible()
+  expect(modelButton()).toHaveTextContent(GPT_120.name)
+  expect(picker('Effort')).toHaveValue('medium')
 })
 
 test.each([
   ['an error', () => new Response('{}', { status: 503 })],
   ['something unexpected', () => new Response('<html>')],
-  ['a malformed list', () => new Response('{"checkedAt":null,"hidden":[1]}')],
-  ['everything hidden', () => checked(catalog.models.flatMap((model) => whole(model.id)))()],
-])('offers the whole catalog on %s', async (_, models) => {
+  ['a malformed list', () => new Response('{"checkedAt":null,"added":[1]}')],
+])('says the list could not be loaded on %s', async (_, models) => {
   answer(models)
   render(<App account={account} apiUrl={apiUrl} />)
 
-  // The answer has been read once the other request made on load has shown.
-  await screen.findByText('API access verified')
-  expect(await listed()).toEqual(names)
-  expect(modelButton()).toHaveTextContent(nemotron.name)
+  await screen.findByText(/couldn’t be loaded/)
+  expect(input()).toBeDisabled()
+})
+
+test('says chat is not ready when no model has passed a check', async () => {
+  answer(checked([]))
+  render(<App account={account} apiUrl={apiUrl} />)
+
+  await lastChecked()
+  expect(note()).toHaveTextContent('Chat isn’t ready yet: no model has passed a check.')
+  expect(input()).toBeDisabled()
+  expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
 })
 
 const gemma = (id: string, name: string) => ({
@@ -122,16 +109,16 @@ const gemma = (id: string, name: string) => ({
   price: { inputUsdPerMillion: 0.09, outputUsdPerMillion: 0.29 },
 })
 
-test('lists publishers A to Z with their models newest first, and sends a discovered choice', async () => {
+test('lists publishers A to Z with their models newest first, and sends the choice', async () => {
   const user = userEvent.setup()
-  const added = [gemma('google.gemma-3-12b-it', 'Google Gemma 3'), gemma('google.gemma-4-31b', 'Google Gemma 4')]
+  const added = [gemma('google.gemma-3-12b-it', 'Google Gemma 3'), gemma('google.gemma-4-31b', 'Google Gemma 4'), QWEN]
   const released = { 'google.gemma-3-12b-it': '2025-03-01T00:00:00.000Z', 'google.gemma-4-31b': '2026-04-01T00:00:00.000Z' }
-  answer(checked([], { added, released }))
+  answer(checked(added, { released }))
   render(<App account={account} apiUrl={apiUrl} />)
   await lastChecked()
 
   const list = await listedModels(user)
-  expect(list.map(([provider]) => provider)).toEqual(['Google', 'NVIDIA', 'OpenAI', 'Qwen'])
+  expect(list.map(([provider]) => provider)).toEqual(['Google', 'Qwen'])
   expect(list[0]).toEqual(['Google', 'Gemma 4', 'Gemma 3'])
 
   await chooseModel(user, 'google.gemma-4-31b')
@@ -139,9 +126,8 @@ test('lists publishers A to Z with their models newest first, and sends a discov
   expect(screen.queryByRole('group', { name: 'Choose a model' })).toBeNull()
   expect(screen.queryByRole('combobox', { name: 'Effort' })).toBeNull()
 
-  await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Hi{Enter}')
-  const chat = fetchMock.mock.calls.find(([url]) => url.endsWith('/chat'))!
-  expect(JSON.parse(chat[1].body as string)).toEqual({
+  await user.type(input(), 'Hi{Enter}')
+  expect(JSON.parse(sent()[0][1].body as string)).toEqual({
     messages: [{ role: 'user', content: 'Hi' }],
     model: 'google.gemma-4-31b',
   })
@@ -149,11 +135,12 @@ test('lists publishers A to Z with their models newest first, and sends a discov
 
 test('the list opens on the chosen model, and closes on Escape', async () => {
   const user = userEvent.setup()
-  answer(checked([]))
+  answer(checked([NEMOTRON]))
   render(<App account={account} apiUrl={apiUrl} />)
+  await lastChecked()
 
   await user.click(modelButton())
-  expect(screen.getByRole('button', { name: short(nemotron) })).toHaveFocus()
+  expect(screen.getByRole('button', { name: 'Nemotron 3 Super 120B' })).toHaveFocus()
   expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
   await user.keyboard('{Escape}')
   expect(screen.queryByRole('group', { name: 'Choose a model' })).toBeNull()
@@ -162,18 +149,12 @@ test('the list opens on the chosen model, and closes on Escape', async () => {
 
 describe('the offered list', () => {
   test('orders undated models by name, the higher number first', () => {
-    const [, openai] = byProvider(offered([]))
-    expect(openai[1].map((model) => model.name)).toEqual(['OpenAI gpt-oss-120b', 'OpenAI gpt-oss-20b'])
+    const named = (name: string) => ({ ...gemma(name, name), provider: 'Google' })
+    const [[, google]] = byProvider(offered([named('Gemma 2'), named('Gemma 10')]))
+    expect(google.map((model) => model.name)).toEqual(['Gemma 10', 'Gemma 2'])
   })
 
-  test('hides a model with no levels, or with none left', () => {
-    const ids = (hidden: Parameters<typeof offered>[0]) => offered(hidden).map((model) => model.id)
-    expect(ids(whole(qwen.id))).not.toContain(qwen.id)
-    expect(ids(whole(large.id))).not.toContain(large.id)
-  })
-
-  test('keeps a choice that is still offered', () => {
-    const choice = { model: large.id, effort: 'high' }
-    expect(moveToOffered(choice, offered(whole(qwen.id)))).toBe(choice)
+  test('has no choice to make while it is empty', () => {
+    expect(choiceFor('', [])).toEqual({ model: '' })
   })
 })

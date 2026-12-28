@@ -68,7 +68,7 @@ export interface Usage {
 export type ModelEvent = { type: 'delta'; text: string } | { type: 'done'; stopReason: string; usage?: Usage }
 
 /**
- * Sends the turns to a reviewed model. Resolves once the model has
+ * Sends the turns to an offered model. Resolves once the model has
  * accepted the request, so a refusal can still set the HTTP status. Only text
  * and token counts are passed on: reasoning and anything unrecognized is
  * dropped. A stream that ends without a stop reason is a failure, not a short

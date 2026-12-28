@@ -17,7 +17,7 @@ export const MAX_ATTEMPT = 1_000
 export const MAX_TOKENS = 1_000_000
 
 export const STATUSES = ['complete', 'stopped', 'failed'] as const
-/** Every effort level a model has had. A test keeps the catalog within these. */
+/** Every effort level a model has had. A test keeps the configured ones within these. */
 export const EFFORTS = ['none', 'low', 'medium', 'high']
 
 /** Text only. Another type is refused until it is designed. */
@@ -61,15 +61,13 @@ const isWhole = (value: unknown, min: number, max: number): value is number =>
 export const textOf = (message: Message) => message.parts.map((part) => part.text).join('')
 
 /**
- * A catalog model, or one in an approved family: discovered models (#162) come
- * and go, and a saved reply must outlive its model. So this is wider than what
- * chat accepts, and calls nothing.
+ * A model in an approved family: models come and go, and a saved reply must
+ * outlive its model. So this is wider than what chat accepts, and calls nothing.
  */
 const isKnownModel = (id: unknown): id is string =>
   typeof id === 'string' &&
   /^[a-z0-9][a-z0-9.:-]{0,99}$/.test(id) &&
-  (catalog.models.some((model) => model.id === id) ||
-    catalog.discovery.families.some(({ prefix }) => id.startsWith(prefix)))
+  catalog.discovery.families.some(({ prefix }) => id.startsWith(prefix))
 
 function readParts(value: unknown, max: number): Part[] | null {
   if (!Array.isArray(value) || value.length < 1 || value.length > MAX_PARTS) return null
