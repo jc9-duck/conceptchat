@@ -7,6 +7,7 @@ import axe from 'axe-core'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
 import { textOf, type SavedMessage } from './api'
+import { hideWelcome } from '../test/welcome'
 
 const apiUrl = 'https://abc123.execute-api.us-east-1.amazonaws.com/dev'
 const account = {
@@ -71,6 +72,7 @@ const savedCalls = () => fetchMock.mock.calls.filter(([url]) => url.includes('/c
 const methods = () => savedCalls().map(([, init]) => init.method)
 
 beforeEach(() => {
+  hideWelcome()
   replies = 0
   server.clear()
   failures.length = 0

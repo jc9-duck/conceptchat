@@ -9,6 +9,8 @@ import { Retention } from './components/Retention'
 import { SavedList } from './components/SavedList'
 import { Thread } from './components/Thread'
 import { ConversationUsage } from './components/Usage'
+import { Welcome } from './components/Welcome'
+import { welcomeHidden } from './components/welcomeChoice'
 import { Version } from './Version'
 
 export function App({ account, apiUrl }: { account: Account; apiUrl?: string | null }) {
@@ -17,6 +19,13 @@ export function App({ account, apiUrl }: { account: Account; apiUrl?: string | n
   const listButton = useRef<HTMLButtonElement>(null)
   // The list stays open during a delete from it, so its outcome is always seen.
   const [deleting, setDeleting] = useState<string | null>(null)
+  // Shown after sign-in until the user asks not to see it (#167).
+  const [welcome, setWelcome] = useState(() => !welcomeHidden())
+  const aboutButton = useRef<HTMLButtonElement>(null)
+  const closeWelcome = () => {
+    setWelcome(false)
+    aboutButton.current?.focus()
+  }
   const closeList = () => {
     if (deleting) return
     setListOpen(false)
@@ -31,7 +40,21 @@ export function App({ account, apiUrl }: { account: Account; apiUrl?: string | n
       <div className="app">
         <header className="header">
           <div>
-            <h1 className="brand">OpenChat</h1>
+            <div className="brand-row">
+              <h1 className="brand">OpenChat</h1>
+              {/* Beside the title, so that a phone's header stays one row. */}
+              <button
+                type="button"
+                className="about"
+                ref={aboutButton}
+                aria-haspopup="dialog"
+                aria-label="About OpenChat"
+                title="About OpenChat"
+                onClick={() => setWelcome(true)}
+              >
+                ?
+              </button>
+            </div>
             <Version />
           </div>
           <button
@@ -81,6 +104,7 @@ export function App({ account, apiUrl }: { account: Account; apiUrl?: string | n
           </main>
         </div>
       </div>
+      {welcome && <Welcome onClose={closeWelcome} />}
     </AssistantRuntimeProvider>
   )
 }
