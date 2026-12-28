@@ -54,7 +54,7 @@ So the Knowledge server is the simpler one. Against it:
 - No limit was found in AWS's docs, and third-party reports say it throttles hard. A throttled call is shown as failed, not retried.
 - AWS [recommends the AWS MCP Server in its place](https://aws.amazon.com/blogs/networking-and-content-delivery/how-amazon-cloudfront-secures-and-accelerates-the-aws-mcp-server/), so it may be retired. Changing server is a change to `config/tools.json` and the Gateway target.
 
-**It works behind a Gateway:** the owner's check on 2026-12-28 listed its 5 tools and called both allowed ones. On paper a Gateway [MCP server target](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-target-MCPservers.html) fits: it needs tool capability and a supported protocol version (`2025-03-26` is one), and allows no authorization, which AWS does not recommend but is acceptable for a public read-only server. 
+**It works behind a Gateway:** the owner's check on 2026-12-28 listed its 5 tools and called both allowed ones. On paper a Gateway [MCP server target](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-target-MCPservers.html) fits: it needs tool capability and a supported protocol version (`2025-03-26` is one), and allows no authorization, which AWS does not recommend but is acceptable for a public read-only server.
 
 "No sign-in" is about the server. Deploying the Gateway still takes the owner's AWS sign-in, and users still sign in to OpenChat.
 
