@@ -5,6 +5,8 @@ import type { Added } from './catalog'
 export interface Availability {
   checkedAt: string | null
   added: Added[]
+  /** The model that starts selected, as the server picked it (#173). */
+  default?: string
   /** When models arrived on Bedrock, by ID. */
   released: Record<string, string>
 }
@@ -27,13 +29,14 @@ export async function fetchAvailability(apiUrl: string, token: string): Promise<
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
     if (!response.ok) return null
-    const { checkedAt, added, released } = ((await response.json()) ?? {}) as Record<string, unknown>
+    const { checkedAt, added, released, default: preferred } = ((await response.json()) ?? {}) as Record<string, unknown>
     if (!Array.isArray(added) || !added.every(isAdded)) return null
     const when = typeof checkedAt === 'string' && !Number.isNaN(Date.parse(checkedAt)) ? checkedAt : null
     const dates = Object.entries((released ?? {}) as object).filter(([, value]) => typeof value === 'string')
     return {
       checkedAt: when,
       added,
+      ...(typeof preferred === 'string' && { default: preferred }),
       released: Object.fromEntries(dates) as Record<string, string>,
     }
   } catch {

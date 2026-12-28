@@ -33,15 +33,16 @@ const DEFAULT_ORDER = ['medium', 'low', 'high', 'none']
 
 /**
  * The request as it may be sent, given what is offered. Without a model, the
- * preferred one applies, or failing that the first.
+ * default applies (models/default.ts).
  */
 export function findChoice(
   offered: { id: string; efforts?: string[] }[],
   modelId?: string,
   effort?: string,
+  fallback?: string,
 ): Choice | Refusal {
   const named = (id: string) => offered.find((entry) => entry.id === id)
-  const model = modelId === undefined ? (named(config.defaultModel) ?? offered[0]) : named(modelId)
+  const model = named(modelId ?? fallback ?? '')
   if (!model) return 'unknown_model'
   const levels = model.efforts ?? []
   if (!levels.length) return effort === undefined ? choiceOf(model.id, null) : 'unknown_effort'

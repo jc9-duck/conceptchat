@@ -33,7 +33,7 @@ Request body, and nothing else is accepted (no system prompt or token limit):
 { "messages": [{ "role": "user", "content": "Hello" }], "model": "openai.gpt-oss-20b-1:0", "effort": "low" }
 ```
 
-`model` and `effort` are optional. Without them the preferred model (or the first offered) and Medium, or the closest level, apply. Both must be offered by the last [model check](../../config/README.md#daily-check); this is checked before the chat is counted. `effort` is refused for a model with no levels.
+`model` and `effort` are optional. Without them the [default model](../../config/README.md#the-default-model) and Medium, or the closest level, apply. Both must be offered by the last [model check](../../config/README.md#daily-check); this is checked before the chat is counted. `effort` is refused for a model with no levels.
 
 Turns start and end with the user and alternate. At most 20 messages, 4,000 characters for a user message, 20,000 for an assistant one, and 32 KB in all. Nothing is stored: the browser resends recent turns, so a user could alter earlier "assistant" text. That affects only their own chat.
 
@@ -66,12 +66,12 @@ The final `done` event carries `"usage": {"inputTokens": 12, "outputTokens": 34}
 [`model-check.ts`](src/model-check.ts) is not behind the API. Scheduler and `deploy.sh` run it ([rules](../../config/README.md#daily-check)). `GET /models` answers, for any signed-in user:
 
 ```json
-{ "checkedAt": "2026-12-28T09:00:00.000Z",
+{ "checkedAt": "2026-12-28T09:00:00.000Z", "default": "openai.gpt-oss-20b-1:0",
   "added": [{ "id": "openai.gpt-oss-20b-1:0", "name": "OpenAI gpt-oss-20b", "provider": "OpenAI", "price": { "inputUsdPerMillion": 0.07, "outputUsdPerMillion": 0.3 }, "efforts": ["low", "medium", "high"] }],
   "released": { "openai.gpt-oss-20b-1:0": "2025-08-05T00:00:00.000Z" } }
 ```
 
-`added` is every model on offer; `efforts` is left out for a model with no levels. `released` is when models arrived on Bedrock, for ordering. `checkedAt` is null before the first check, and `added` is then empty. It answers 503 if the result cannot be read, and the app then says the list could not be loaded.
+`default` is the [default model](../../config/README.md#the-default-model), or null when none is offered. `added` is every model on offer; `efforts` is left out for a model with no levels. `released` is when models arrived on Bedrock, for ordering. `checkedAt` is null before the first check, and `added` is then empty. It answers 503 if the result cannot be read, and the app then says the list could not be loaded.
 
 ## Saved conversations
 

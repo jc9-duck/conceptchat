@@ -1,6 +1,5 @@
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import catalog from '../../../config/models.json'
 import { effortsFor, findChoice } from '../src/chat/catalog'
 import { handleChat, type Deps } from '../src/chat/handle'
 import { MAX_ASSISTANT_CHARS, MAX_MESSAGES, MAX_USER_CHARS, readRequest } from '../src/chat/limits'
@@ -158,7 +157,7 @@ test('sends the default model, its effort, the turns, and a token limit', async 
 
   const [command, options] = bedrock.mock.calls[0] as unknown as [{ input: unknown }, { abortSignal: AbortSignal }]
   expect(command.input).toEqual({
-    modelId: catalog.defaultModel,
+    modelId: IDS[0],
     messages: [
       { role: 'user', content: [{ text: 'a' }] },
       { role: 'assistant', content: [{ text: 'b' }] },
@@ -366,7 +365,7 @@ describe('which model is called', () => {
 
   test.each([
     ['a model that is not offered', { model: 'anthropic.claude-opus-5-6' }, 'model_unavailable'],
-    ['an inference profile of an offered model', { model: `us.${catalog.defaultModel}` }, 'model_unavailable'],
+    ['an inference profile of an offered model', { model: `us.${IDS[0]}` }, 'model_unavailable'],
     ['a level the model does not take', { model: 'openai.gpt-oss-120b-1:0', effort: 'none' }, 'invalid_request'],
     ['a level for a model without one', { model: 'qwen.qwen3-next-80b-a3b', effort: 'low' }, 'invalid_request'],
   ])('refuses %s before counting or calling anything', async (_, choice, code) => {
@@ -379,7 +378,7 @@ describe('which model is called', () => {
   })
 
   test('calls nothing before a check has passed, even the preferred model', async () => {
-    const result = await run({ status: null, body: asking({ model: catalog.defaultModel }) })
+    const result = await run({ status: null, body: asking({ model: IDS[0] }) })
 
     expect(result.lines).toEqual([{ code: 'model_unavailable' }])
     expect(result.dynamo).not.toHaveBeenCalled()
@@ -411,11 +410,11 @@ describe('which model is called', () => {
     expect(result.lines).toEqual([{ code: 'failed' }])
   })
 
-  test('without a model, takes the preferred one, or else the first offered', () => {
+  test('without a model, takes the default', async () => {
+    expect(input(await run({ body: asking({}) })).modelId).toBe(IDS[0])
     const offered = IDS.map((id) => ({ id, efforts: effortsFor(id) }))
-    expect(findChoice(offered)).toMatchObject({ modelId: catalog.defaultModel, effort: 'medium' })
-    expect(findChoice(offered.slice(1))).toMatchObject({ modelId: IDS[1], effort: 'medium' })
-    expect(findChoice([])).toBe('unknown_model')
-    expect(findChoice([{ id: IDS[0], efforts: ['none', 'high'] }])).toMatchObject({ effort: 'high' })
+    expect(findChoice(offered, undefined, undefined, IDS[1])).toMatchObject({ modelId: IDS[1], effort: 'medium' })
+    expect(findChoice([], undefined, undefined, undefined)).toBe('unknown_model')
+    expect(findChoice([{ id: IDS[0], efforts: ['none', 'high'] }], IDS[0])).toMatchObject({ effort: 'high' })
   })
 })

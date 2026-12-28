@@ -12,6 +12,8 @@ import type { Spend, Tokens } from './usage'
 export interface Offer {
   models: Model[]
   checkedAt: string | null
+  /** The model that starts selected. */
+  default?: string
   /** 'unset': there is no API to ask. */
   list: 'loading' | 'ready' | 'failed' | 'unset'
 }
@@ -148,9 +150,10 @@ export function createChatStore(options: {
     models: offered(found.added, found.released),
     checkedAt: found.checkedAt,
     list: 'ready',
+    default: found.default,
   })
   const first: Offer = initial ? listed(initial) : { models: [], checkedAt: null, list: apiUrl ? 'loading' : 'unset' }
-  let state: Snapshot = { ...fresh(choiceFor('', first.models)), offer: first }
+  let state: Snapshot = { ...fresh(choiceFor('', first.models, first.default)), offer: first }
   /** The saved version to build on, or 0 for none. */
   let version = 0
   /** A copy may exist on the server, confirmed or not. */
@@ -370,7 +373,7 @@ export function createChatStore(options: {
       }
       const offer = listed(found)
       const kept = offer.models.some((model) => model.id === state.choice.model)
-      set({ offer, choice: kept ? state.choice : choiceFor(state.choice.model, offer.models) })
+      set({ offer, choice: kept ? state.choice : choiceFor(state.choice.model, offer.models, offer.default) })
     },
 
     /** The Zero Data Retention toggle. */

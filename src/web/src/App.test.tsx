@@ -2,7 +2,6 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import catalog from '../../../config/models.json'
 import { App } from './App'
 import { chooseModel, modelButton } from './test/picker'
 import { hideWelcome } from './test/welcome'
@@ -38,7 +37,7 @@ function liveReply() {
   }
 }
 
-const defaults = { model: catalog.defaultModel, effort: 'medium' }
+const defaults = { model: LIST.default, effort: 'medium' }
 const reply = (...events: object[]) => new Response(events.map((event) => `${JSON.stringify(event)}\n`).join(''))
 const done = { type: 'done', stopReason: 'end_turn' }
 const answer = (chat: () => Response | Promise<Response>) =>
