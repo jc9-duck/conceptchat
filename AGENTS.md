@@ -30,7 +30,7 @@ Stable design direction from the approved plan:
 - Cognito with Google federation (Apple deferred until there is a paid membership); no application-managed passwords.
 - For saved conversations only: DynamoDB entries and one versioned S3 object each ([ADR 0001](docs/adr/0001-zero-data-retention.md)).
 - OpenTofu for infrastructure; GitHub Actions with OIDC to AWS for delivery.
-- A curated model catalog limited to reviewed open-weight models.
+- Open-weight models only: a hand-reviewed catalog, plus models discovered on Bedrock from families the owner approves (#162).
 
 This is direction, not a claim that each part exists. Do not add architecture, services, or deployment paths that are not supported by the approved plan, a merged ADR, or a scoped issue.
 
@@ -54,10 +54,10 @@ If these sources conflict, stop and clarify rather than silently choosing a broa
 - The browser must not receive direct access to DynamoDB, S3, KMS, or Bedrock; reads and writes go through the authorized backend. The one accepted exception is in ADR 0001: a user's own ID token can unlock that user's saved data.
 - Saved conversations: the chat route never writes content; the conversations function's own role gets no data or key access (only the user's token unlocks it); never log titles, messages, or tokens.
 - Do not log prompts, completions, tokens, or authorization headers. The chat function logs fixed codes only; never log an error object or message from Bedrock, which can quote the request.
-- Every model call must pass the usage cap (`src/api/src/chat/usage.ts`) first, and the server accepts only a model and effort level from `config/models.json`, never settings from the browser. The only exceptions to the cap are the owner's probe (`npm run probe` in `src/api`) and the scheduled model check (#154, `src/api/src/model-check.ts`), which calls only catalog models, once a day and after a deploy, and nothing while chat is off. Do not add another caller, a route that starts it, or a shorter schedule without review.
+- Every model call must pass the usage cap (`src/api/src/chat/usage.ts`) first, and the server accepts only a model and effort level from `config/models.json`, or a discovered model that the last model check offers, never settings from the browser. The only exceptions to the cap are the owner's probe (`npm run probe` in `src/api`) and the scheduled model check (#154, `src/api/src/model-check.ts`), which calls only catalog models and listed models from the approved families within the price limit, once a day and after a deploy, and nothing while chat is off. Do not add another caller, a route that starts it, or a shorter schedule without review.
 - Browser auth (F-15): keep access and ID tokens in memory and only the refresh token in `sessionStorage`; keep PKCE S256, `state`, and `nonce`; never show provider error text; do not loosen the site's Content Security Policy without review. See `src/web/README.md`.
 - Preserve least-privilege IAM, tenant-isolation checks, and safe error handling in any future implementation. Do not weaken security checks to make work pass.
-- Review third-party model licenses separately from this repository's MIT license. Bedrock availability alone does not make a model suitable for the catalog.
+- Review third-party model licenses separately from this repository's MIT license. Bedrock availability alone does not make a model suitable. Adding a family or raising the price limit in `config/models.json` needs the owner's approval.
 - Report vulnerabilities through the process in `SECURITY.md`, not through public issues.
 
 ## Well-Architected expectations

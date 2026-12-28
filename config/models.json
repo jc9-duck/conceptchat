@@ -1,5 +1,21 @@
 {
   "defaultModel": "nvidia.nemotron-super-3-120b",
+  "discovery": {
+    "maxModelUsdPerChat": 0.01,
+    "testTokens": 100,
+    "families": [
+      { "prefix": "nvidia.nemotron", "publisher": "NVIDIA" },
+      { "prefix": "openai.gpt-oss", "publisher": "OpenAI" },
+      { "prefix": "qwen.qwen3", "publisher": "Qwen" },
+      { "prefix": "google.gemma", "publisher": "Google" },
+      { "prefix": "mistral.ministral-3", "publisher": "Mistral AI" },
+      { "prefix": "zai.glm", "publisher": "Z.ai" },
+      { "prefix": "deepseek.", "publisher": "DeepSeek" },
+      { "prefix": "moonshotai.kimi", "publisher": "Moonshot AI" },
+      { "prefix": "minimax.minimax", "publisher": "MiniMax" }
+    ],
+    "exclude": ["guard", "embed", "-max"]
+  },
   "models": [
     {
       "id": "nvidia.nemotron-super-3-120b",

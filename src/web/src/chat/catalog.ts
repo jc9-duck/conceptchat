@@ -1,5 +1,6 @@
-// The models offered (config/models.json), less any the daily check found not
-// working (#154). The server checks every choice against the catalog again.
+// The models offered: the catalog (config/models.json), less any the daily check
+// found not working (#154), plus the open-weight models it discovered (#162).
+// The server checks every choice again.
 import catalog from '../../../../config/models.json'
 
 export const MODELS = catalog.models
@@ -8,9 +9,33 @@ export const MODELS = catalog.models
 export interface Model {
   id: string
   name: string
+  provider: string
+  /** When it arrived on Bedrock, if the check has said. */
+  released?: string
   defaultEffort: string | null
   efforts: { level: string }[]
 }
+
+/** A discovered model. It has no effort setting. */
+export interface Added {
+  id: string
+  name: string
+  provider: string
+  price: { inputUsdPerMillion: number; outputUsdPerMillion: number }
+}
+
+/** What is known of a model for names and costs. */
+export interface Info {
+  name: string
+  price: { inputUsdPerMillion: number; outputUsdPerMillion: number; checked?: string }
+  /** Unknown for a discovered model. */
+  contextTokens?: number
+}
+
+// Kept once seen, so an earlier reply keeps its name and cost.
+const known = new Map<string, Info & Model>(MODELS.map((entry) => [entry.id, entry]))
+
+export const infoOf = (modelId: string): Info | undefined => known.get(modelId)
 
 /** A model and, if it has one, an effort level. */
 export interface Choice {
@@ -25,10 +50,11 @@ export interface Hidden {
 }
 
 /**
- * The catalog without the hidden levels, and without a model that has none left.
- * Never empty: if everything would go, the whole catalog is offered.
+ * The catalog without the hidden levels, and without a model that has none left,
+ * followed by the discovered models. Never empty: if everything would go, the
+ * whole catalog is offered.
  */
-export function offered(hidden: Hidden[]): Model[] {
+export function offered(hidden: Hidden[], added: Added[] = [], released: Record<string, string> = {}): Model[] {
   const all: Model[] = MODELS
   const gone = (model: string, effort: string | null) =>
     hidden.some((entry) => entry.model === model && entry.effort === effort)
@@ -37,12 +63,28 @@ export function offered(hidden: Hidden[]): Model[] {
     const efforts = model.efforts.filter(({ level }) => !gone(model.id, level))
     return efforts.length ? [{ ...model, efforts }] : []
   })
-  return models.length ? models : all
+  const extra = added
+    .filter(({ id }) => !all.some((model) => model.id === id))
+    .map((model) => {
+      const entry = { ...model, defaultEffort: null, efforts: [] }
+      known.set(model.id, entry)
+      return entry
+    })
+  const offer = [...models, ...extra]
+  return (offer.length ? offer : all).map((model) => ({ ...model, released: released[model.id] }))
+}
+
+/** Publishers A to Z, and each one's models newest first. */
+export function byProvider(models: Model[]): [string, Model[]][] {
+  const newestFirst = (a: Model, b: Model) =>
+    (b.released ?? '').localeCompare(a.released ?? '') || b.name.localeCompare(a.name, 'en', { numeric: true })
+  const providers = [...new Set(models.map((model) => model.provider))].sort((a, b) => a.localeCompare(b, 'en'))
+  return providers.map((provider) => [provider, models.filter((model) => model.provider === provider).sort(newestFirst)])
 }
 
 /** The wanted level if it is offered, otherwise the closest one, lower first. */
 function nearestEffort(model: Model, wanted: string | undefined) {
-  const order = MODELS.find((entry) => entry.id === model.id)!.efforts.map(({ level }) => level)
+  const order = (known.get(model.id) ?? model).efforts.map(({ level }) => level)
   const from = order.indexOf(wanted ?? model.defaultEffort ?? '')
   const distance = (level: string) => Math.abs(order.indexOf(level) - from)
   const levels = model.efforts.map(({ level }) => level)
@@ -67,7 +109,7 @@ export function moveToOffered(choice: Choice, models: Model[]): Choice {
   return effort === choice.effort ? choice : { model: model.id, effort }
 }
 
-export const nameOf = (modelId: string) => MODELS.find((entry) => entry.id === modelId)?.name ?? modelId
+export const nameOf = (modelId: string) => known.get(modelId)?.name ?? modelId
 
 export const effortLabel = (level: string) => (level === 'none' ? 'Off' : level[0].toUpperCase() + level.slice(1))
 

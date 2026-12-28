@@ -91,6 +91,12 @@ function table() {
   }
 }
 
+/** Nothing listed beyond the catalog; discovery.test.ts covers that. */
+const listing = {
+  models: { send: async () => ({ modelSummaries: [] }) } as never,
+  fetch: (async () => new Response(JSON.stringify({ products: {}, terms: { OnDemand: {} } }))) as typeof fetch,
+}
+
 const env = { CHAT_ENABLED: 'true', STATUS_TABLE: 'status', MAX_OUTPUT_TOKENS: '4096', CALL_TIMEOUT_MS: '1000' }
 
 /** Refuses one level, and answers the rest. */
@@ -131,23 +137,23 @@ afterEach(() => vi.restoreAllMocks())
 test('checks every level with chat’s settings, stores the result, and the app is told', async () => {
   const dynamo = table()
   const model = bedrock(first)
-  const summary = await checkModels({ bedrock: model as never, dynamo: dynamo as never, env, now: () => NOW })
+  const summary = await checkModels({ ...listing, bedrock: model as never, dynamo: dynamo as never, env, now: () => NOW })
 
-  expect(summary).toEqual({ check: 'done', passed: choices.length - 1, failed: 1, hidden: 1 })
+  expect(summary).toEqual({ check: 'done', passed: choices.length - 1, failed: 1, hidden: 1, added: 0 })
   expect(model.sent).toHaveLength(choices.length)
-  expect(model.sent[0]).toMatchObject({ inferenceConfig: { maxTokens: 4096 } })
+  expect(model.sent[0]).toMatchObject({ inferenceConfig: { maxTokens: 100 } })
   expect(JSON.stringify(vi.mocked(console.log).mock.calls)).not.toContain('very-private')
 
   const response = await handleModels(request(user), reading(dynamo))
   expect(response.statusCode).toBe(200)
-  expect(JSON.parse(response.body)).toEqual({ checkedAt: NOW.toISOString(), hidden: hiddenFirst })
+  expect(JSON.parse(response.body)).toEqual({ checkedAt: NOW.toISOString(), hidden: hiddenFirst, added: [], released: {} })
 })
 
 test('calls no model while chat is off', async () => {
   const model = bedrock()
   const dynamo = table()
   const off = { ...env, CHAT_ENABLED: 'false' }
-  const summary = await checkModels({ bedrock: model as never, dynamo: dynamo as never, env: off, now: () => NOW })
+  const summary = await checkModels({ ...listing, bedrock: model as never, dynamo: dynamo as never, env: off, now: () => NOW })
 
   expect(summary.check).toBe('off')
   expect(model.sent).toEqual([])
@@ -157,7 +163,7 @@ test('calls no model while chat is off', async () => {
 describe('GET /models', () => {
   test('says nothing was checked, and hides nothing, before the first check', async () => {
     const response = await handleModels(request(user), reading(table()))
-    expect(JSON.parse(response.body)).toEqual({ checkedAt: null, hidden: [] })
+    expect(JSON.parse(response.body)).toEqual({ checkedAt: null, hidden: [], added: [], released: {} })
   })
 
   test('refuses another client’s token without reading anything', async () => {
@@ -179,7 +185,7 @@ describe('GET /models', () => {
   })
 })
 
-test('one model’s levels fit the scheduled function’s 900 seconds at chat’s 175 each', () => {
+test('one model’s levels fit the function’s 900 seconds, each tested and then retried', () => {
   const most = Math.max(...choices.map((choice) => choices.filter((other) => other.modelId === choice.modelId).length))
-  expect(most * 175).toBeLessThan(900)
+  expect(most * (30 + 175)).toBeLessThan(900 - 60)
 })

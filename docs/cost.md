@@ -12,7 +12,7 @@ What OpenChat is expected to be charged for. **In the owner's deployment, the Op
 | [CloudFront](https://aws.amazon.com/cloudfront/pricing/) | Free flat-rate plan: no monthly charge and no overage charges | **Fixed** (USD 0) | 1 million requests and 100 GB a month; cache hashed static assets, compression |
 | CloudFront Functions | Included in the Free plan | Usage (covered) | Two small functions |
 | [Cognito user pool](https://aws.amazon.com/cognito/pricing/) | Monthly active users (Essentials plan) | Usage | Two users, far inside the free tier; no SMS, email, or Plus features |
-| [Lambda](https://aws.amazon.com/lambda/pricing/) | Requests and duration. The pre-sign-up function, five API functions (health, identity, model list, chat, conversations), and the [model check](#model-check-154) | Usage | arm64; 128 to 512 MB; 5 to 180 second timeouts; no provisioned concurrency |
+| [Lambda](https://aws.amazon.com/lambda/pricing/) | Requests and duration. The pre-sign-up function, five API functions (health, identity, model list, chat, conversations), and the [model check](#model-check-154-162) | Usage | arm64; 128 to 512 MB; 5 to 180 second timeouts; no provisioned concurrency |
 | [API Gateway REST](https://aws.amazon.com/api-gateway/pricing/) (F-16) | Requests and data transfer out. No free tier after an account's first 12 months | Usage | Stage throttling; no cache cluster |
 | [CloudWatch alarms](https://aws.amazon.com/cloudwatch/pricing/) (F-16) | Alarm metrics beyond 10 | Covered by the free allowance | Ten standard alarm metrics, the whole free allowance; no detailed API metrics |
 | [SNS](https://aws.amazon.com/sns/pricing/) (F-16) | Requests and email deliveries | Usage | Alarm email only |
@@ -73,23 +73,25 @@ The cap counts chats, not money, so the figures above assume every chat uses the
 
 **Without the cap**, the throttles alone would allow about 390,000 chats a month, roughly USD 4,000 if every one were the largest. Throttling is not a cap; the count is.
 
-**What the cap does not cover:** API requests that never reach the model (see [Abuse](#base-api-f-16-f-17)), and any other use of Bedrock in the account. The `chat-volume` alarm fires at 30 chat requests in an hour. Running the [probe](../config/README.md#probe) is outside the cap: 11 small calls, under USD 0.01 in all. So is the [model check](#model-check-154).
+**What the cap does not cover:** API requests that never reach the model (see [Abuse](#base-api-f-16-f-17)), and any other use of Bedrock in the account. The `chat-volume` alarm fires at 30 chat requests in an hour. Running the [probe](../config/README.md#probe) is outside the cap: 11 small calls, under USD 0.01 in all. So is the [model check](#model-check-154-162).
 
-## Model check (#154)
+## Model check (#154, #162)
 
-Nothing added is billed while idle, but **the daily run is a steady usage cost**: it happens whether or not anyone chats. It adds one scheduled function, one on-demand DynamoDB table with one item, one schedule, a log group, and the `GET /models` route. No alarm, so the ten in use stay the free ten.
+Nothing added is billed while idle, but **the daily run is a steady usage cost**: it happens whether or not anyone chats. It adds one scheduled function, one on-demand DynamoDB table with one item, one schedule, a log group, and the `GET /models` route. No alarm, so the ten in use stay the free ten. Listing models and reading the public price list cost nothing.
 
-Each run asks all 11 model and effort pairs for five words.
+Each run asks the 11 catalog model and effort pairs, and each [discovered model](../config/README.md#discovered-models), for five words. The table assumes 30 discovered models; the real number is not known until a run.
 
 | | Per run | 31 daily runs |
 | --- | --- | --- |
-| Expected (short replies) | Under USD 0.01 | Under USD 0.30 |
-| Worst: every reply uses all 4,096 output tokens | About USD 0.03 | About **USD 0.85** |
+| Expected (100-token budget) | Under USD 0.01 | Under USD 0.30 |
+| Worst: every model only reasons and each retry uses 4,096 tokens | About USD 0.30 | About **USD 9** |
 | Function time, worst: 900 seconds at 256 MB | Under USD 0.01 | About USD 0.10 |
 
-Each deploy adds one run. These are estimates from the prices above; nothing has been measured. The bounds are the schedule (once a day), no rerun of a failed run, at most one retry of a request, `chat_max_output_tokens`, and 175 seconds a call. The chat cap does not count these calls, so add them to the [capped figures](#chat-f-29-f-30). `chat_enabled = false` stops them.
+Each deploy adds one run. These are estimates from AWS's prices; nothing has been measured. The bounds are the price limit, the schedule (once a day), no rerun of a failed run, at most one retry of a request, `chat_max_output_tokens`, and the time limit of each call. The chat cap does not count these calls, so add them to the [capped figures](#chat-f-29-f-30). `chat_enabled = false` stops them.
 
-[EventBridge Scheduler](https://aws.amazon.com/eventbridge/pricing/) includes 14 million invocations a month free (read 2026-12-28); this uses about 31. Lambda and DynamoDB use is a few requests a day. Each app load adds one `GET /models` request and one read.
+**Discovered models and the chat cap.** A discovered model's largest chat costs at most USD 0.01 in model charges, about USD 0.0106 with function time: 2,000 of them are about **USD 21.20**, slightly above the dearest catalog model.
+
+[EventBridge Scheduler](https://aws.amazon.com/eventbridge/pricing/) includes 14 million invocations a month free (read 2026-12-28); this uses about 31. Lambda and DynamoDB use is a few requests a day. Each app load adds one `GET /models` request and one read, and each chat with a discovered model one more read.
 
 ## Saved conversations (#139)
 

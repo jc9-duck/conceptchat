@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
+import { chooseModel } from '../test/picker'
 import { Markdown } from '../components/Markdown'
 
 const apiUrl = 'https://abc123.execute-api.us-east-1.amazonaws.com/dev'
@@ -262,8 +263,7 @@ test('a reply too deeply nested to render is shown as text', () => {
 })
 
 const unavailable = () => json(502, { code: 'model_unavailable' })
-const pick = (user: ReturnType<typeof userEvent.setup>, id: string) =>
-  user.selectOptions(screen.getByRole('combobox', { name: 'Model' }), id)
+const pick = chooseModel
 const sentModel = (n: number) => JSON.parse(calls('/chat')[n][1].body as string).model
 
 test('keeps the message when the model is unavailable, and retries with another', async () => {

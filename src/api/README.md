@@ -6,7 +6,7 @@ The Lambda functions behind the REST API (F-16, F-17, F-29). Infrastructure: [`i
 | --- | --- | --- |
 | `GET /health` | None | `{"status":"ok"}` |
 | `GET /me` | Cognito access token | `{"sub":"..."}`, the caller's tenant identifier and nothing else |
-| `GET /models` | Cognito access token | When the models were last checked, and which levels to leave out (see [Model check](#model-check)) |
+| `GET /models` | Cognito access token | When the models were last checked, which levels to leave out, and which discovered models to add (see [Model check](#model-check)) |
 | `POST /chat` | Cognito access token | The chosen model's reply, streamed (see [Chat](#chat)) |
 | `GET /conversations` | Access and ID token | The caller's saved conversations (see [Saved conversations](#saved-conversations)) |
 | `GET`, `PUT`, `DELETE /conversations/{id}` | Access and ID token | Read, save, or delete one |
@@ -49,7 +49,7 @@ A stream with neither `done` nor `error` is broken. A failure before the reply s
 
 | Status | Codes |
 | --- | --- |
-| 400 | `invalid_request` (including an unknown level), `model_unavailable` (not in the catalog) |
+| 400 | `invalid_request` (including an unknown level), `model_unavailable` (not in the catalog, and not a discovered model the check offers) |
 | 401 | `unauthorized` (API Gateway's own 401 and 429 carry `message`, not `code`) |
 | 429 | `day_limit`, `month_limit`, `throttled` |
 | 500, 502 | `failed`, `model_unavailable` (Bedrock refused or did not find it), `broken` |

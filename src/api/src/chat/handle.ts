@@ -2,7 +2,8 @@ import type { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime'
 import type { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { readIdentity } from '../claims'
-import { findChoice } from './catalog'
+import { addedModels, readStatus } from '../models/status'
+import { findChoice, type Choice, type Refusal } from './catalog'
 import { readRequest } from './limits'
 import { startReply, toFailure, type Failure } from './model'
 import { reserveChat } from './usage'
@@ -30,6 +31,22 @@ const STATUS: Record<Failure, number> = {
   unavailable: 503,
   broken: 502,
   failed: 500,
+}
+
+/**
+ * A discovered model (#162) is allowed only while the last check offers it, and
+ * has no effort setting. If that cannot be read, only the catalog is allowed.
+ */
+async function findAdded(model: string, effort: string | undefined, deps: Deps): Promise<Choice | Refusal> {
+  try {
+    const table = deps.env.STATUS_TABLE
+    if (!table) return 'unknown_model'
+    const added = addedModels(await readStatus(deps.dynamo, table), deps.now())
+    if (!added.some(({ id }) => id === model)) return 'unknown_model'
+    return effort === undefined ? { modelId: model, effort: null } : 'unknown_effort'
+  } catch {
+    return 'unknown_model'
+  }
 }
 
 /**
@@ -65,7 +82,8 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
     const request = readRequest(event.body, event.isBase64Encoded)
     if (!request) return refuse(400, 'invalid_request')
     // Refused before counting: nothing outside the catalog costs anything.
-    const choice = findChoice(request.model, request.effort)
+    let choice = findChoice(request.model, request.effort)
+    if (choice === 'unknown_model' && request.model) choice = await findAdded(request.model, request.effort, deps)
     if (choice === 'unknown_model') return refuse(400, 'model_unavailable')
     if (choice === 'unknown_effort') return refuse(400, 'invalid_request')
 

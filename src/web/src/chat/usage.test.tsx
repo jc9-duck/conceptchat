@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
+import { chooseModel } from '../test/picker'
 import { formatCost, formatPercent } from './usage'
 
 const apiUrl = 'https://abc123.execute-api.us-east-1.amazonaws.com/dev'
@@ -71,8 +72,7 @@ const start = () => {
   render(<App account={account} apiUrl={apiUrl} />)
   return userEvent.setup()
 }
-const choose = (user: ReturnType<typeof userEvent.setup>, model: string) =>
-  user.selectOptions(screen.getByRole('combobox', { name: 'Model' }), model)
+const choose = chooseModel
 
 test('shows each reply and the total, pricing each reply at the model that produced it', async () => {
   chat = [answer('One', 1000, 200), answer('Two', 2000, 300)]

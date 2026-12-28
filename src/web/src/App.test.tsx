@@ -4,6 +4,7 @@ import axe from 'axe-core'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import catalog from '../../../config/models.json'
 import { App } from './App'
+import { chooseModel, modelButton } from './test/picker'
 import { NOTICES } from './chat/client'
 
 const apiUrl = 'https://abc123.execute-api.us-east-1.amazonaws.com/dev'
@@ -59,12 +60,10 @@ async function ask(user: ReturnType<typeof userEvent.setup>, text: string) {
   await user.type(input(), `${text}{Enter}`)
 }
 
-test('offers only the catalog, with the default model and its effort chosen', () => {
+test('starts on the default model and its effort', () => {
   render(<App account={account} apiUrl={apiUrl} />)
 
-  const options = within(picker('Model')).getAllByRole('option')
-  expect(options.map((option) => option.textContent)).toEqual(catalog.models.map((model) => model.name))
-  expect(picker('Model')).toHaveValue(catalog.defaultModel)
+  expect(modelButton()).toHaveTextContent(catalog.models[0].name)
   expect(picker('Effort')).toHaveValue('medium')
 })
 
@@ -74,7 +73,7 @@ test('shows only the chosen model’s effort levels, and sends the choice', asyn
   const levels = () => within(picker('Effort')).getAllByRole('option').map((option) => option.textContent)
   expect(levels()).toEqual(['Off', 'Low', 'Medium', 'High'])
 
-  await user.selectOptions(picker('Model'), 'openai.gpt-oss-120b-1:0')
+  await chooseModel(user, 'openai.gpt-oss-120b-1:0')
   expect(levels()).toEqual(['Low', 'Medium', 'High'])
   await user.selectOptions(picker('Effort'), 'high')
   await ask(user, 'One')
@@ -84,7 +83,7 @@ test('shows only the chosen model’s effort levels, and sends the choice', asyn
   // The choice outlives the conversation; a model without levels shows none.
   await user.click(screen.getByRole('button', { name: 'New chat' }))
   expect(picker('Effort')).toHaveValue('high')
-  await user.selectOptions(picker('Model'), 'qwen.qwen3-next-80b-a3b')
+  await chooseModel(user, 'qwen.qwen3-next-80b-a3b')
   expect(screen.queryByRole('combobox', { name: 'Effort' })).not.toBeInTheDocument()
   await ask(user, 'Two')
   await screen.findByRole('button', { name: 'Send' })
@@ -254,7 +253,7 @@ test('reaches every control in order with Tab', async () => {
     screen.getByRole('button', { name: 'Sign out' }),
     messages(),
     input(),
-    picker('Model'),
+    modelButton(),
     picker('Effort'),
     screen.getByRole('switch', { name: 'Zero Data Retention' }),
     screen.getByText('What is still kept when this is On'),

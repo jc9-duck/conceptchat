@@ -49,7 +49,9 @@ export function ConversationUsage({ state }: { state: Snapshot }) {
         <dt>Context used</dt>
         <dd>
           {typeof context === 'number'
-            ? `${formatCount(context)} tokens, ${formatPercent(context, model.contextTokens)} of ${formatCount(model.contextTokens)}`
+            ? model.contextTokens
+              ? `${formatCount(context)} tokens, ${formatPercent(context, model.contextTokens)} of ${formatCount(model.contextTokens)}`
+              : `${formatCount(context)} tokens`
             : latest
               ? 'unknown'
               : 'no replies yet'}
@@ -57,7 +59,7 @@ export function ConversationUsage({ state }: { state: Snapshot }) {
         <dt>Selected model price</dt>
         <dd>
           {formatCost(model.price.inputUsdPerMillion)} input, {formatCost(model.price.outputUsdPerMillion)} output per
-          million tokens (checked {model.price.checked})
+          million tokens ({model.price.checked ? `checked ${model.price.checked}` : "from AWS's price list"})
         </dd>
       </dl>
       {unknown > 0 && (
