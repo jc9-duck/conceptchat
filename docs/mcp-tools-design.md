@@ -15,7 +15,7 @@
 
 | Question | Recommendation |
 | --- | --- |
-| First server | The AWS MCP Server, search and read documentation only ([why](#first-server)) |
+| First server | The AWS Knowledge MCP server, search and read documentation only ([why](#first-server)) |
 | Worst month rises from about USD 21 to about USD 42 | Keep the caps as they are for the demo; lower `chat_monthly_limit` to 1,000 if that is too much |
 | Chat's request burst | Raise from 3 to 8, so approving calls one after another is not throttled. The steady rate stays at one every 10 seconds |
 
@@ -34,14 +34,24 @@ browser ── POST /chat ──> chat function ── ConverseStream ──> Be
 
 ## First server
 
-**Proposed: the AWS MCP Server, `https://aws-mcp.us-east-1.api.aws/mcp`, with no authorization, allowing only `aws___search_documentation` and `aws___read_documentation`.** It is read-only, needs no key, and its results are easy to check.
+**Proposed: the AWS Knowledge MCP server, `https://knowledge-mcp.global.api.aws`, with no authorization, allowing only `aws___search_documentation` and `aws___read_documentation`.** The owner wants a server that needs no sign-in, to show MCP working. It is read-only, needs no key or account, and its results are easy to check.
 
-**The AWS Knowledge MCP server** (`https://knowledge-mcp.global.api.aws`), which was to be checked, also needs no authentication and offers the same kind of tools. Whether it works as a Gateway target **is not confirmed**: no AWS page read says so either way, and nothing was deployed. It is not proposed because:
+Called directly from a laptop on 2026-12-28, with no credentials:
 
-- AWS now recommends the AWS MCP Server [in its place](https://aws.amazon.com/blogs/networking-and-content-delivery/how-amazon-cloudfront-secures-and-accelerates-the-aws-mcp-server/).
-- The AWS MCP Server publishes its [anonymous limit](https://docs.aws.amazon.com/agent-toolkit/latest/userguide/aws-mcp-limits.html), 5 requests a second for each source IP address. No limit was found in AWS's docs for the Knowledge server, and third-party reports say it throttles hard.
+| | AWS Knowledge MCP server | AWS MCP Server (`https://aws-mcp.us-east-1.api.aws/mcp`) |
+| --- | --- | --- |
+| `initialize` | Answered, protocol `2025-03-26` | Answered, protocol `2025-06-18` |
+| `tools/list` without initializing | Five knowledge tools | Eight tools, including ones that need sign-in |
+| Documentation search without initializing | **Worked** | Refused: a session ID is required |
 
-On paper a Gateway [MCP server target](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-target-MCPservers.html) fits: it needs tool capability and a supported protocol version, and allows no authorization (which AWS does not recommend, here acceptable for a public read-only server). The first PR proves it. If it fails, try the Knowledge server before anything else.
+So the Knowledge server is the simpler one. Against it:
+
+- No limit was found in AWS's docs, and third-party reports say it throttles hard. A throttled call is shown as failed, not retried.
+- AWS [recommends the AWS MCP Server in its place](https://aws.amazon.com/blogs/networking-and-content-delivery/how-amazon-cloudfront-secures-and-accelerates-the-aws-mcp-server/), so it may be retired. Changing server is a change to `config/tools.json` and the Gateway target.
+
+**That it works behind a Gateway is still not confirmed.** The direct calls show only that it needs no sign-in. On paper a Gateway [MCP server target](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-target-MCPservers.html) fits: it needs tool capability and a supported protocol version (`2025-03-26` is one), and allows no authorization, which AWS does not recommend but is acceptable for a public read-only server. The first PR proves it.
+
+"No sign-in" is about the server. Deploying the Gateway still takes the owner's AWS sign-in, and users still sign in to OpenChat.
 
 ## Which models get tools
 
@@ -126,7 +136,7 @@ A call's input must match the pinned schema. Only text content from a result is 
 ## The screen
 
 - A **Tools** switch, off for every new or opened conversation. Shown only when tools are configured and the model can use them.
-- Turning it on shows: "Tool calls send what the model asks for, which can include your words, to the AWS MCP Server. Its own retention rules apply, not this app's Zero Data Retention."
+- Turning it on shows: "Tool calls send what the model asks for, which can include your words, to the AWS Knowledge MCP server. Its own retention rules apply, not this app's Zero Data Retention."
 - Each waiting call shows the server, the tool and **the full arguments**, with Approve and Don't allow. There is no "always allow".
 - Results are shown closed, as plain text, never as Markdown or links.
 - Sending a new message instead of answering abandons the call.
@@ -197,11 +207,11 @@ Each is one PR, and each can ship without the next.
 
 Check these in PR 1 unless said otherwise.
 
-- That the AWS MCP Server works as a Gateway target without authorization, and which tools it lists then. AWS says anonymous callers get the documentation tools; the Gateway case is not described.
-- Whether the 5 a second anonymous limit is shared with other Gateway users through a common source address.
+- That the AWS Knowledge MCP server works as a Gateway target without authorization.
+- What its rate limit is, and whether it is shared with other Gateway users through a common source address.
 - Whether calling `tools/call` needs an MCP `initialize` first. AWS's [call example](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-using-mcp-call.html) has none.
 - That the OpenTofu AWS provider can create a target with no credential provider, and that the role needs no permissions.
-- Whether the Gateway keeps anything of a call, and what the AWS MCP Server keeps of an anonymous query. Its [data protection page](https://docs.aws.amazon.com/agent-toolkit/latest/userguide/data-protection.html) does not say. The screen claims nothing about it.
+- Whether the Gateway keeps anything of a call, and what the Knowledge server keeps of a query. No page read says. The screen claims nothing about it.
 - Whether the Gateway calls the server while nobody is using it. It has no charge to us either way, as far as the price list shows.
 - That Bedrock requires the tool definitions on any request whose history holds tool calls, so that they cannot be removed to force a final answer. The design assumes so (PR 3).
 - That models other than Nemotron Super work with their reasoning dropped. PR 2's test shows it.
