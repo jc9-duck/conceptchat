@@ -2,10 +2,14 @@
 # Build the web app and API functions, then apply infra/dev. Run by the repository owner, not by
 # coding agents (see AGENTS.md). Needs an AWS session, for example:
 #
-#   AWS_PROFILE=your-sso-profile bash infra/deploy.sh [--yes]
+#   AWS_PROFILE=your-sso-profile bash infra/deploy.sh [--yes] [--check-models]
 #
 # Nothing is changed in AWS until you type "yes" after reading the plan. With
 # --yes it applies the plan without asking, including anything it destroys.
+#
+# --check-models asks every model again after the apply (billed, a few minutes).
+# Without it the daily check does that, except on the deploy that creates the
+# check, which runs it so that the app has models to offer.
 set -euo pipefail
 
 die() {
@@ -18,11 +22,14 @@ step() {
 }
 
 assume_yes=false
-if [ "$#" -eq 1 ] && [ "$1" = "--yes" ]; then
-  assume_yes=true
-elif [ "$#" -ne 0 ]; then
-  die "usage: bash infra/deploy.sh [--yes]"
-fi
+check_models=false
+for arg in "$@"; do
+  case "$arg" in
+    --yes) assume_yes=true ;;
+    --check-models) check_models=true ;;
+    *) die "usage: bash infra/deploy.sh [--yes] [--check-models]" ;;
+  esac
+done
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -64,6 +71,8 @@ login_url="$(output_value cognito_hosted_ui_url)"
 client_id="$(output_value cognito_app_client_id)"
 issuer="$(output_value cognito_issuer_url)"
 api_url="$(output_value api_url)"
+# Empty until the model check exists, so this apply would be the one creating it.
+check_arn_before="$(output_value model_check_function_arn)"
 
 if [ -z "$login_url$client_id$issuer" ]; then
   echo "WARNING: no Cognito outputs yet. This build will show \"Sign-in isn't set up\"."
@@ -176,13 +185,20 @@ if [ -n "$api_url" ]; then
   echo "API health returned 200"
 fi
 
-# #154: ask every model now, so the app's list matches this deployment. A failure
-# here does not undo the deployment: the daily run tries again.
+# #154, #185: ask every model now, if asked to, or if this apply created the
+# check. A failure here does not undo the deployment: the daily run tries again.
 check_arn="$(tofu -chdir=infra/dev output -json | node -e '
   const all = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
   process.stdout.write(all.model_check_function_arn?.value ?? "")
 ')"
-if [ -n "$check_arn" ]; then
+if [ -z "$check_arn" ]; then
+  if "$check_models"; then
+    echo "WARNING: there is no model check yet, so no model was checked."
+  fi
+elif ! "$check_models" && [ -n "$check_arn_before" ]; then
+  step "Not checking the models"
+  echo "The daily check will. To check now: bash infra/deploy.sh --check-models"
+else
   step "Checking which models answer (billed; usually under a few minutes)"
   # New permissions can take a moment to apply, and a refusal hides a model.
   [ "$code" != 2 ] || sleep 15
