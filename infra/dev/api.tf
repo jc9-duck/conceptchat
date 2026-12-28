@@ -50,6 +50,17 @@ locals {
       timeout       = 5
       environment   = { CLIENT_ID = aws_cognito_user_pool_client.web[0].id }
     }
+    models = {
+      method        = "GET"
+      authenticated = true
+      stream        = false
+      memory        = 256
+      timeout       = 10
+      environment = {
+        CLIENT_ID    = aws_cognito_user_pool_client.web[0].id
+        STATUS_TABLE = aws_dynamodb_table.model_status[0].name
+      }
+    }
     chat = {
       method        = "POST"
       authenticated = true
@@ -113,7 +124,8 @@ resource "aws_iam_role" "api_function" {
   })
 }
 
-# Every function may write its own logs. Only chat has more (chat.tf).
+# Every function may write its own logs. Chat has more (chat.tf), and so does
+# the model list (model-check.tf).
 resource "aws_iam_role_policy" "api_function" {
   for_each = local.api_routes
 
@@ -155,7 +167,12 @@ resource "aws_lambda_function" "api" {
     }
   }
 
-  depends_on = [aws_iam_role_policy.api_function, aws_iam_role_policy.chat, aws_cloudwatch_log_group.api_function]
+  depends_on = [
+    aws_iam_role_policy.api_function,
+    aws_iam_role_policy.chat,
+    aws_iam_role_policy.models,
+    aws_cloudwatch_log_group.api_function,
+  ]
 }
 
 # Only this route on these APIs, in this account, may invoke the function.

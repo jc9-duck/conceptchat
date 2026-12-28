@@ -2,12 +2,22 @@
 // is saved. Held in memory. A conversation is written only while Zero Data
 // Retention is Off, which only the user can choose (docs/adr/0001).
 import type { Code, ConversationsApi, Result, SavedMessage } from '../conversations/api'
-import { choiceFor, type Choice } from './catalog'
+import type { Availability } from './availability'
+import { choiceFor, MODELS, movedNotice, moveToOffered, offered, type Choice, type Model } from './catalog'
 import { NOTICES, streamReply } from './client'
 import { recentTurns, type ChatMessage, type Turn } from './history'
 import type { Spend, Tokens } from './usage'
 
+/** What the picker may show, from the daily model check (#154). */
+export interface Offer {
+  models: Model[]
+  checkedAt: string | null
+  /** Set when the check moved the choice, until the user chooses. */
+  moved: string | null
+}
+
 export interface Snapshot {
+  offer: Offer
   id: string
   /** The model for the next reply. Kept across conversations; never saved. */
   choice: Choice
@@ -65,7 +75,7 @@ export const hasUnsaved = ({ retention, running, saved, messages }: Snapshot) =>
 const sameMessages = (a: SavedMessage[], b: SavedMessage[]) =>
   a.length === b.length && a.every((message, i) => message.role === b[i].role && message.content === b[i].content)
 
-const fresh = (choice: Choice = choiceFor()): Snapshot => ({
+const fresh = (choice: Choice = choiceFor()): Omit<Snapshot, 'offer'> => ({
   id: crypto.randomUUID(),
   choice,
   messages: [],
@@ -87,7 +97,7 @@ export function createChatStore(options: {
   api: ConversationsApi
 }) {
   const { apiUrl, getAccessToken, api } = options
-  let state = fresh()
+  let state: Snapshot = { ...fresh(), offer: { models: MODELS, checkedAt: null, moved: null } }
   /** The saved version to build on, or 0 for none. */
   let version = 0
   /** A copy may exist on the server, confirmed or not. */
@@ -117,7 +127,7 @@ export function createChatStore(options: {
     set({ id: crypto.randomUUID(), retention: 'on', saved: null, problem: null, notice })
   }
 
-  const replace = (next: Snapshot) => {
+  const replace = (next: Omit<Snapshot, 'offer'>) => {
     epoch++
     request?.abort()
     request = null
@@ -292,7 +302,15 @@ export function createChatStore(options: {
 
     /** The model picker. A reply already on its way keeps the model it was asked with. */
     choose(choice: Choice) {
-      set({ choice })
+      set({ choice, offer: { ...state.offer, moved: null } })
+    },
+
+    /** Leaves out what failed the check, and moves the choice if it was one of those. */
+    setAvailability({ checkedAt, hidden }: Availability) {
+      const models = offered(hidden)
+      const choice = moveToOffered(state.choice, models)
+      const moved = choice === state.choice ? state.offer.moved : movedNotice(state.choice, choice)
+      set({ choice, offer: { models, checkedAt, moved } })
     },
 
     /** The Zero Data Retention toggle. */

@@ -73,6 +73,11 @@ output "alarm_topic_arn" {
   value       = one(aws_sns_topic.alarms[*].arn)
 }
 
+output "model_check_function_arn" {
+  description = "Function that checks which models answer. deploy.sh runs it."
+  value       = one(aws_lambda_function.model_check[*].arn)
+}
+
 # #139: saved conversations. Used by tests/live/conversations-smoke.sh.
 
 output "conversations_bucket_name" {

@@ -175,3 +175,27 @@ if [ -n "$api_url" ]; then
   [ "$status" = "200" ] || die "the API health route returned $status"
   echo "API health returned 200"
 fi
+
+# #154: ask every model now, so the app's list matches this deployment. A failure
+# here does not undo the deployment: the daily run tries again.
+check_arn="$(tofu -chdir=infra/dev output -json | node -e '
+  const all = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+  process.stdout.write(all.model_check_function_arn?.value ?? "")
+')"
+if [ -n "$check_arn" ]; then
+  step "Checking which models answer (billed; usually under a few minutes)"
+  # New permissions can take a moment to apply, and a refusal hides a model.
+  [ "$code" != 2 ] || sleep 15
+  result="$(mktemp)"
+  # One attempt and a read timeout past the function's own, so that the models
+  # are not asked twice.
+  if error="$(AWS_MAX_ATTEMPTS=1 aws lambda invoke --region "$(printf '%s' "$check_arn" | cut -d: -f4)" \
+    --function-name "$check_arn" --cli-read-timeout 910 \
+    --query FunctionError --output text "$result")" && [ "$error" = "None" ]; then
+    printf '%s\n' "$(cat "$result")"
+    echo "See infra/README.md to read which levels passed."
+  else
+    echo "WARNING: the model check did not finish. The app keeps its last result, or the whole list."
+  fi
+  rm -f "$result"
+fi

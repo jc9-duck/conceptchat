@@ -6,13 +6,14 @@ The Lambda functions behind the REST API (F-16, F-17, F-29). Infrastructure: [`i
 | --- | --- | --- |
 | `GET /health` | None | `{"status":"ok"}` |
 | `GET /me` | Cognito access token | `{"sub":"..."}`, the caller's tenant identifier and nothing else |
+| `GET /models` | Cognito access token | When the models were last checked, and which levels to leave out (see [Model check](#model-check)) |
 | `POST /chat` | Cognito access token | The chosen model's reply, streamed (see [Chat](#chat)) |
 | `GET /conversations` | Access and ID token | The caller's saved conversations (see [Saved conversations](#saved-conversations)) |
 | `GET`, `PUT`, `DELETE /conversations/{id}` | Access and ID token | Read, save, or delete one |
 
 ## Commands
 
-Node.js 22 LTS. Run from `src/api`: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`. The build writes one bundled ES module per function to `dist/`, which OpenTofu zips. The chat and conversations functions bundle the AWS SDK clients they use; the others have no dependencies.
+Node.js 22 LTS. Run from `src/api`: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`. The build writes one bundled ES module per function to `dist/`, which OpenTofu zips. The chat, conversations, model list, and model check functions bundle the AWS SDK clients they use; the others have no dependencies.
 
 ## How a request is checked
 
@@ -59,6 +60,16 @@ Order of work: check the caller, then whether chat is on, then the body; count t
 The final `done` event carries `"usage": {"inputTokens": 12, "outputTokens": 34}`, the counts Bedrock reports after the reply stops (cached input, if any were reported, counts as input). `usage` is left out when Bedrock does not report it. The counts are never logged.
 
 **Stop does not stop the model.** Lambda does not interrupt a streaming function when the client disconnects, so generation can continue, and be billed, up to the output limit. A stopped chat also counts toward the cap.
+
+## Model check
+
+[`model-check.ts`](src/model-check.ts) is not behind the API. Scheduler and `deploy.sh` run it ([rules](../../config/README.md#daily-check)). `GET /models` answers, for any signed-in user:
+
+```json
+{ "checkedAt": "2026-12-28T09:00:00.000Z", "hidden": [{ "model": "openai.gpt-oss-20b-1:0", "effort": "high" }] }
+```
+
+`effort` is null for a model with no levels. `checkedAt` is null before the first check. `hidden` is empty whenever the result should not be trusted. It answers 503 if the result cannot be read, and the app then offers everything.
 
 ## Saved conversations
 

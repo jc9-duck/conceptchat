@@ -1,10 +1,11 @@
-import { choiceFor, effortLabel, effortsOf, MODELS } from '../chat/catalog'
+import { choiceFor, effortLabel } from '../chat/catalog'
 import type { ChatStore, Snapshot } from '../chat/store'
 
 /** Chooses the model for the next reply, and for Regenerate. */
 export function ModelPicker({ store, state }: { store: ChatStore; state: Snapshot }) {
   const { model, effort } = state.choice
-  const efforts = effortsOf(model)
+  const { models } = state.offer
+  const efforts = models.find((entry) => entry.id === model)?.efforts ?? []
 
   return (
     <div className="model">
@@ -14,9 +15,9 @@ export function ModelPicker({ store, state }: { store: ChatStore; state: Snapsho
           className="model-select"
           value={model}
           disabled={state.running}
-          onChange={(event) => store.choose(choiceFor(event.target.value))}
+          onChange={(event) => store.choose(choiceFor(event.target.value, models))}
         >
-          {MODELS.map((entry) => (
+          {models.map((entry) => (
             <option key={entry.id} value={entry.id}>
               {entry.name}
             </option>

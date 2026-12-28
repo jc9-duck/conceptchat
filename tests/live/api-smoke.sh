@@ -41,6 +41,8 @@ request GET /me "$origin" -H 'Authorization: Bearer not-a-token'
 check "invalid token" 401
 request OPTIONS /me "$origin" -H 'Access-Control-Request-Method: GET' -H 'Access-Control-Request-Headers: authorization'
 check "preflight" 200
+request GET /models "$origin"
+check "model list without a token" 401
 request POST /chat "$origin" -H 'Content-Type: application/json' --data '{}'
 check "chat without a token" 401
 request OPTIONS /chat "$origin" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type'
