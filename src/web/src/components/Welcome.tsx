@@ -65,12 +65,12 @@ export function Welcome({ onClose }: { onClose: () => void }) {
           requests, including IP addresses.
         </p>
         <p>
-          Amazon Bedrock processes every message. AWS may store and review content it flags as possible child sexual
-          abuse material. AWS does not list the hand-picked models among those whose prompts and replies it keeps for{' '}
+          Amazon Bedrock processes every message, and AWS may check it automatically for abuse. AWS does not list any
+          model offered here among those whose prompts and replies it keeps for{' '}
           <a href={ABUSE_DETECTION} target="_blank" rel="noreferrer">
             abuse detection
           </a>
-          ; we have not checked the models added automatically.
+          , but it may store and review content flagged as possible child sexual abuse material.
         </p>
         <p>
           If you turn Zero Data Retention off, the conversation is saved, encrypted with a key for your account. This is

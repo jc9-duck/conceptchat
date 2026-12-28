@@ -52,7 +52,7 @@ Each check also lists the Bedrock models in the Region and asks those that meet 
 
 The price limit keeps the chat cap meaningful, so dearer open models (DeepSeek V3.2, Kimi, MiniMax, the large Qwen3 and GLM) are left out although their families are listed. Amazon Ergo is left out: it needs cross-Region inference and is far above the limit.
 
-**The licenses of discovered models have not been reviewed one by one.** Approving a family approves what Bedrock lists under it. Nor have their entries on AWS's abuse detection page been checked, which the Zero Data Retention note relies on for the catalog.
+**The licenses of discovered models have not been reviewed one by one.** Approving a family approves what Bedrock lists under it. The Zero Data Retention note and the welcome (#167) rely on AWS's [abuse detection](https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html) page, which names the models whose traffic it keeps: on 2026-12-28 it named none in any approved family. **Check it before approving a family.**
 
 These families, with the catalog, are also the models a [saved reply](../src/api/README.md#saved-format-schema-2) may name. **Do not remove a family** that saved conversations may name, or they can no longer be saved. To stop offering one, add its prefix to `discovery.exclude`.
 
