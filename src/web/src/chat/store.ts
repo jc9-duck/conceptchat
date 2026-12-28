@@ -305,9 +305,9 @@ export function createChatStore(options: {
       set({ choice, offer: { ...state.offer, moved: null } })
     },
 
-    /** Leaves out what failed the check, and moves the choice if it was one of those. */
-    setAvailability({ checkedAt, hidden }: Availability) {
-      const models = offered(hidden)
+    /** Applies the daily check, and moves the choice if it is no longer offered. */
+    setAvailability({ checkedAt, hidden, added, released }: Availability) {
+      const models = offered(hidden, added, released)
       const choice = moveToOffered(state.choice, models)
       const moved = choice === state.choice ? state.offer.moved : movedNotice(state.choice, choice)
       set({ choice, offer: { models, checkedAt, moved } })

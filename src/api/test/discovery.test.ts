@@ -1,0 +1,257 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { allChoices } from '../src/chat/catalog'
+import { handleChat } from '../src/chat/handle'
+import { testChoice } from '../src/chat/probe'
+import { checkModels } from '../src/models/check'
+import { candidates, largestChatUsd, readPrices } from '../src/models/discovery'
+import { addedModels, STALE_AFTER_MS, type Status } from '../src/models/status'
+
+const NOW = new Date('2026-12-28T12:00:00Z')
+
+/** One price list row, as AWS publishes them: USD per thousand tokens. */
+const rows = (entries: [string, string | undefined, number, number][]) => {
+  const products: Record<string, unknown> = {}
+  const OnDemand: Record<string, unknown> = {}
+  for (const [base, model, input, output] of entries) {
+    for (const [side, usd] of [['input', input], ['output', output]] as const) {
+      const sku = `${base}-${side}`
+      products[sku] = { attributes: { model, usagetype: `USE1-${base}-${side}-tokens-standard` } }
+      OnDemand[sku] = { t: { priceDimensions: { d: { unit: '1K tokens', pricePerUnit: { USD: String(usd / 1000) } } } } }
+    }
+  }
+  return { products, terms: { OnDemand } } as never
+}
+
+const listed = (modelId: string, modelName: string, more: object = {}) => ({
+  modelId,
+  modelName,
+  inputModalities: ['TEXT'],
+  outputModalities: ['TEXT'],
+  responseStreamingSupported: true,
+  inferenceTypesSupported: ['ON_DEMAND'],
+  modelLifecycle: { status: 'ACTIVE' },
+  ...more,
+}) as never
+
+const GEMMA = 'google.gemma-3-12b-it'
+const list = rows([
+  ['google.gemma-3-12b-it-mantle', 'Gemma 3 12B', 0.09, 0.29],
+  ['Qwen3-32B', 'Qwen3 32B', 0.15, 0.6],
+  ['deepseek.v3.2', 'DeepSeek v3.2', 0.62, 1.85],
+])
+const prices = readPrices(list)
+
+describe('which listed models are asked', () => {
+  test('approved families with a price within the limit, matched by ID or by name', () => {
+    const { found, skipped } = candidates(
+      [
+        listed(GEMMA, 'Gemma 3 12B IT'),
+        listed('qwen.qwen3-32b-v1:0', 'Qwen3 32B'),
+        listed('deepseek.v3.2', 'DeepSeek V3.2'),
+        listed('zai.glm-9', 'GLM 9'),
+      ],
+      prices,
+      4096,
+    )
+    expect(found.map(({ id }) => id)).toEqual([GEMMA, 'qwen.qwen3-32b-v1:0'])
+    expect(found[0]).toMatchObject({ name: 'Google Gemma 3 12B IT', price: { inputUsdPerMillion: 0.09 } })
+    expect(skipped).toEqual([
+      { id: 'deepseek.v3.2', reason: 'too_dear' },
+      { id: 'zai.glm-9', reason: 'no_price' },
+    ])
+  })
+
+  test.each([
+    ['a closed model', listed('anthropic.claude-x', 'Claude')],
+    ['a closed model from an approved publisher', listed('qwen.qwen3-max', 'Qwen3 Max')],
+    ['a safety classifier', listed('openai.gpt-oss-safeguard-20b', 'Safeguard')],
+    ['a catalog model', listed('openai.gpt-oss-20b-1:0', 'gpt-oss-20b')],
+    ['one that needs an inference profile', listed(GEMMA, 'Gemma', { inferenceTypesSupported: ['INFERENCE_PROFILE'] })],
+    ['one being retired', listed(GEMMA, 'Gemma', { modelLifecycle: { status: 'LEGACY' } })],
+    ['one that cannot stream', listed(GEMMA, 'Gemma', { responseStreamingSupported: false })],
+    ['one that writes no text', listed(GEMMA, 'Gemma', { outputModalities: ['EMBEDDING'] })],
+  ])('never %s', (_, model) => {
+    expect(candidates([model], prices, 4096)).toEqual({ found: [], skipped: [] })
+  })
+
+  test('no catalog model is dearer than the limit given to discovered ones', () => {
+    expect(largestChatUsd({ inputUsdPerMillion: 0.15, outputUsdPerMillion: 1.2 }, 4096)).toBeLessThanOrEqual(0.01)
+  })
+})
+
+/** Answers with these events, one list per call. */
+function answering(...replies: object[][]) {
+  const sent: { modelId: string; inferenceConfig: { maxTokens: number } }[] = []
+  return {
+    sent,
+    send: async (command: { input: (typeof sent)[number] }) => {
+      sent.push(command.input)
+      const events = replies[Math.min(sent.length, replies.length) - 1]
+      return { stream: (async function* () { yield* events })() }
+    },
+  }
+}
+const said = [{ contentBlockDelta: { delta: { text: 'Hello' } } }, { messageStop: { stopReason: 'end_turn' } }]
+const thought = [
+  { contentBlockDelta: { delta: { reasoningContent: { text: 'hm' } } } },
+  { messageStop: { stopReason: 'max_tokens' } },
+]
+const silent = [{ messageStop: { stopReason: 'end_turn' } }]
+
+describe('the hello test', () => {
+  const choice = { modelId: GEMMA, effort: null }
+
+  test.each([
+    ['passes on a short reply', [said], true, [100]],
+    ['asks again with chat’s limit when the model only reasoned', [thought, said], true, [100, 4096]],
+    ['does not ask again when the model simply said nothing', [silent], false, [100]],
+  ])('%s', async (_, replies, ok, budgets) => {
+    const bedrock = answering(...replies)
+    const result = await testChoice(bedrock as never, choice, 4096, 1000)
+    expect(result.ok).toBe(ok)
+    expect(bedrock.sent.map((input) => input.inferenceConfig.maxTokens)).toEqual(budgets)
+  })
+})
+
+/** One item, as the status table holds it. */
+function table(initial?: Status) {
+  let item: unknown = initial && { status: { S: JSON.stringify(initial) } }
+  return {
+    send: async (command: { input: { Item?: unknown } }) => {
+      if (command.input.Item) item = command.input.Item
+      return { Item: item }
+    },
+  }
+}
+
+const env = { CHAT_ENABLED: 'true', STATUS_TABLE: 'status', MAX_OUTPUT_TOKENS: '4096', CALL_TIMEOUT_MS: '1000' }
+
+/** Runs one check against what Bedrock lists, with `dead` models refused. */
+async function check(dynamo: object, ids: string[], dead: string[] = [], listingFails = false) {
+  const asked: string[] = []
+  const summary = await checkModels({
+    dynamo: dynamo as never,
+    env,
+    now: () => NOW,
+    fetch: (async () => new Response(JSON.stringify(list))) as typeof fetch,
+    models: {
+      send: async () => {
+        if (listingFails) throw new Error('very-private-detail')
+        const modelLifecycle = { status: 'ACTIVE', startOfLifeTime: new Date('2026-03-01') }
+        return { modelSummaries: ids.map((id) => listed(id, id, { modelLifecycle })) }
+      },
+    } as never,
+    bedrock: {
+      send: async (command: { input: { modelId: string } }) => {
+        asked.push(command.input.modelId)
+        if (dead.includes(command.input.modelId)) {
+          throw Object.assign(new Error('very-private-detail'), { name: 'AccessDeniedException' })
+        }
+        return { stream: (async function* () { yield* said })() }
+      },
+    } as never,
+  })
+  const response = await dynamo_get(dynamo)
+  return { summary, asked, added: addedModels(response, NOW).map(({ id }) => id) }
+}
+const dynamo_get = async (dynamo: object) => {
+  const { Item } = await (dynamo as ReturnType<typeof table>).send({ input: {} })
+  return JSON.parse((Item as { status: { S: string } }).status.S) as Status
+}
+
+beforeEach(() => {
+  for (const method of ['log', 'warn', 'error'] as const) vi.spyOn(console, method).mockImplementation(() => {})
+})
+afterEach(() => vi.restoreAllMocks())
+
+describe('the list keeps itself', () => {
+  const QWEN = 'qwen.qwen3-32b-v1:0'
+
+  test('a listed model is added only if it answers', async () => {
+    const { added, summary } = await check(table(), [GEMMA, QWEN], [QWEN])
+    expect(added).toEqual([GEMMA])
+    expect(summary.added).toBe(1)
+  })
+
+  test('the publisher and the date it arrived on Bedrock are kept for the picker', async () => {
+    const dynamo = table()
+    await check(dynamo, [GEMMA])
+    const status = await dynamo_get(dynamo)
+    expect(status.found?.[0]).toMatchObject({ provider: 'Google' })
+    expect(status.released).toEqual({ [GEMMA]: '2026-03-01T00:00:00.000Z' })
+  })
+
+  test('a model that stops answering or stops being listed drops out', async () => {
+    const dynamo = table()
+    await check(dynamo, [GEMMA, QWEN])
+    expect((await check(dynamo, [GEMMA, QWEN], [QWEN])).added).toEqual([GEMMA])
+    expect((await check(dynamo, [])).added).toEqual([])
+  })
+
+  test('if Bedrock cannot be listed, the models already found are asked again', async () => {
+    const dynamo = table()
+    await check(dynamo, [GEMMA])
+    const { asked, added } = await check(dynamo, [GEMMA, QWEN], [], true)
+    expect(asked).toContain(GEMMA)
+    expect(asked).not.toContain(QWEN)
+    expect(added).toEqual([GEMMA])
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('very-private')
+  })
+
+  test('nothing is added from an old or broken check', async () => {
+    const dynamo = table()
+    await check(dynamo, [GEMMA])
+    const status = await dynamo_get(dynamo)
+    expect(addedModels(status, new Date(NOW.getTime() + STALE_AFTER_MS + 1))).toEqual([])
+    expect(addedModels({ ...status, allFailed: true }, NOW)).toEqual([])
+  })
+})
+
+/** One chat request for `model`, returning the status and the models called. */
+async function chat(model: string, dynamo: object, effort?: string) {
+  const bedrock = answering(said)
+  let status = 0
+  await handleChat(
+    {
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'Hi' }], model, effort }),
+      requestContext: { authorizer: { claims: { sub: 'u', client_id: 'web', token_use: 'access' } } },
+    } as never,
+    {
+      bedrock: bedrock as never,
+      dynamo: {
+        send: async (command: { constructor: { name: string }; input: { Item?: unknown } }) =>
+          command.constructor.name === 'GetItemCommand' ? (dynamo as ReturnType<typeof table>).send(command) : {},
+      } as never,
+      open: (code) => {
+        status = code
+        return { write: () => {}, end: () => {} }
+      },
+      env: { ...env, CLIENT_ID: 'web', USAGE_TABLE: 'usage', DAILY_LIMIT: '10', MONTHLY_LIMIT: '10' },
+      now: () => NOW,
+      budgetMs: 1000,
+    },
+  )
+  return { status, called: bedrock.sent.map((input) => input.modelId) }
+}
+
+describe('chat', () => {
+  test('calls a discovered model only while the check offers it', async () => {
+    const dynamo = table()
+    await check(dynamo, [GEMMA])
+    expect(await chat(GEMMA, dynamo)).toEqual({ status: 200, called: [GEMMA] })
+    expect(await chat('google.gemma-3-27b-it', dynamo)).toEqual({ status: 400, called: [] })
+    expect(await chat(GEMMA, dynamo, 'high')).toEqual({ status: 400, called: [] })
+    expect(await chat(GEMMA, table())).toEqual({ status: 400, called: [] })
+  })
+
+  test('still calls a catalog model when the result cannot be read', async () => {
+    const broken = {
+      send: async () => {
+        throw new Error('down')
+      },
+    }
+    const [{ modelId, effort }] = allChoices()
+    expect((await chat(modelId, broken, effort ?? undefined)).status).toBe(200)
+    expect((await chat(GEMMA, broken)).status).toBe(400)
+  })
+})

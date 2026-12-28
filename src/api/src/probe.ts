@@ -1,6 +1,6 @@
 /**
  * The owner's check that every catalog model answers in this account. It makes
- * one small, billed Bedrock call per model and effort level, outside the app's
+ * one or two small, billed Bedrock calls per model and effort level, outside the app's
  * usage cap. Run from src/api: `npm run probe`. Exits 1 if any call fails.
  */
 import { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime'

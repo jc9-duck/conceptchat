@@ -76,6 +76,7 @@ locals {
         MONTHLY_LIMIT     = tostring(var.chat_monthly_limit)
         MAX_OUTPUT_TOKENS = tostring(var.chat_max_output_tokens)
         USAGE_TABLE       = aws_dynamodb_table.chat_usage[0].name
+        STATUS_TABLE      = aws_dynamodb_table.model_status[0].name
       }
     }
   } : {}

@@ -1,6 +1,7 @@
 /**
  * The reviewed models (config/models.json). A browser may name one of these and
- * one of its effort levels, and nothing else reaches Bedrock.
+ * one of its effort levels, or a discovered model that the last check passed
+ * (handle.ts). Nothing else reaches Bedrock.
  */
 import catalog from '../../../../config/models.json'
 

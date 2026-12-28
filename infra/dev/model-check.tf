@@ -1,6 +1,6 @@
-# #154: which catalog models answer. A function asks each one once a day, and
-# after each deploy (deploy.sh), and stores the result; GET /models (api.tf)
-# reads it. No alarm: the free allowance of ten is used up, and results that stop
+# #154, #162: which models answer. A function asks each catalog model, and each
+# open-weight model Bedrock lists, once a day and after each deploy (deploy.sh),
+# and stores the result. GET /models and chat (api.tf) read it. No alarm: the free allowance of ten is used up, and results that stop
 # arriving hide nothing after three days. Costs: docs/cost.md.
 
 locals {
@@ -89,7 +89,13 @@ resource "aws_iam_role_policy" "model_check" {
         # is not reported as working.
         Effect   = "Allow"
         Action   = "bedrock:InvokeModelWithResponseStream"
-        Resource = [for model in local.models : "arn:aws:bedrock:${var.aws_region}::foundation-model/${model.id}"]
+        Resource = local.model_arns
+      },
+      {
+        # Listing has no resource to narrow it to.
+        Effect   = "Allow"
+        Action   = "bedrock:ListFoundationModels"
+        Resource = "*"
       },
       {
         Effect   = "Allow"
@@ -109,8 +115,8 @@ resource "aws_lambda_function" "model_check" {
   handler       = "index.handler"
   architectures = ["arm64"]
   memory_size   = 256
-  # Models are asked side by side, and each model's levels in turn: four levels
-  # at 175 seconds each still fit.
+  # Models are asked side by side, and each model's levels in turn: four levels,
+  # each a 30-second test and a 175-second retry, still fit.
   timeout = 900
 
   filename         = data.archive_file.model_check[0].output_path
@@ -180,7 +186,7 @@ resource "aws_scheduler_schedule" "model_check" {
   count = local.cognito_count
 
   name                = local.model_check_name
-  description         = "Daily check of which catalog models answer"
+  description         = "Daily check of which models answer"
   schedule_expression = "rate(1 day)"
 
   flexible_time_window {

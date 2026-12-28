@@ -26,6 +26,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@aws-sdk/client-bedrock": "^3.1198.0",
     "@aws-sdk/client-bedrock-runtime": "^3.1197.0",
     "@aws-sdk/client-dynamodb": "^3.1197.0",
     "@aws-sdk/client-kms": "^3.1197.0",

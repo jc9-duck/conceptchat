@@ -1,15 +1,20 @@
 /**
- * One scheduled check: every catalog model and level, with chat's settings, then
- * the stored status is updated. Only model IDs, levels, and fixed codes are
+ * One scheduled check: every catalog model and level, and every candidate that
+ * Bedrock lists (discovery.ts), then the stored status is updated. Only model IDs, levels, and fixed codes are
  * logged: never a reply or an error message from AWS.
  */
+import type { BedrockClient } from '@aws-sdk/client-bedrock'
 import type { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime'
 import type { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import { probeAll, type ProbeResult } from '../chat/probe'
-import { hiddenChoices, nextStatus, readStatus, writeStatus } from './status'
+import { discover, type Found } from './discovery'
+import { addedModels, hiddenChoices, nextStatus, readStatus, writeStatus } from './status'
 
 export interface Deps {
   bedrock: Pick<BedrockRuntimeClient, 'send'>
+  /** Bedrock's control API, to list models. */
+  models: Pick<BedrockClient, 'send'>
+  fetch: typeof fetch
   dynamo: Pick<DynamoDBClient, 'send'>
   env: Record<string, string | undefined>
   now(): Date
@@ -21,12 +26,14 @@ export interface Summary {
   passed: number
   failed: number
   hidden: number
+  /** Discovered models now offered. */
+  added: number
 }
 
 export async function checkModels(deps: Deps): Promise<Summary> {
   if (deps.env.CHAT_ENABLED !== 'true') {
     console.log('model_check: off')
-    return { check: 'off', passed: 0, failed: 0, hidden: 0 }
+    return { check: 'off', passed: 0, failed: 0, hidden: 0, added: 0 }
   }
   const table = deps.env.STATUS_TABLE
   const maxTokens = Number(deps.env.MAX_OUTPUT_TOKENS)
@@ -36,13 +43,34 @@ export async function checkModels(deps: Deps): Promise<Summary> {
   // Read first: if the table cannot be read, no model is called.
   const previous = await readStatus(deps.dynamo, table)
 
-  const results = await probeAll(deps.bedrock, maxTokens, timeoutMs, ({ choice, ok, failure }: ProbeResult) => {
+  // If Bedrock or the price list cannot be read, the models already found are
+  // asked again, and no new one is added.
+  let listed: Found[] = previous?.found ?? []
+  let released: Record<string, string> = {}
+  try {
+    const { found, skipped, ...rest } = await discover(deps.models, deps.fetch, deps.env.AWS_REGION ?? 'us-east-1', maxTokens)
+    listed = found
+    released = rest.released
+    for (const { id, reason } of skipped) console.log(`model_check: ${id} skipped ${reason}`)
+  } catch {
+    console.error('model_check: discovery_unavailable')
+  }
+
+  const report = ({ choice, ok, failure }: ProbeResult) => {
     console.log(`model_check: ${choice.modelId} ${choice.effort ?? '-'} ${ok ? 'pass' : (failure ?? 'failed')}`)
-  })
+  }
+  const more = listed.map(({ id }) => ({ modelId: id, effort: null }))
+  const results = await probeAll(deps.bedrock, maxTokens, timeoutMs, report, more)
 
   const now = deps.now()
-  const status = nextStatus(previous, results, now)
+  const status = nextStatus(previous, results, now, listed, released)
   await writeStatus(deps.dynamo, table, status)
   const passed = results.filter((result) => result.ok).length
-  return { check: 'done', passed, failed: results.length - passed, hidden: hiddenChoices(status, now).length }
+  return {
+    check: 'done',
+    passed,
+    failed: results.length - passed,
+    hidden: hiddenChoices(status, now).length,
+    added: addedModels(status, now).length,
+  }
 }

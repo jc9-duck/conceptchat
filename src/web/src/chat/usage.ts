@@ -1,6 +1,6 @@
 // Token counts and estimated model cost. Counts are only ever Bedrock's, passed
 // on by the API; nothing here estimates them. Held in this tab's memory.
-import { MODELS } from './catalog'
+import { infoOf } from './catalog'
 
 export interface Tokens {
   input: number
@@ -13,7 +13,7 @@ export interface Spend {
   tokens: Tokens | null
 }
 
-export const modelOf = (id: string) => MODELS.find((entry) => entry.id === id)
+export const modelOf = infoOf
 
 /** In US dollars, at the price of the model that replied. */
 export function costOf(model: string, tokens: Tokens): number | null {

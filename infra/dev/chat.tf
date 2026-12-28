@@ -3,7 +3,15 @@
 
 locals {
   # Also read by the chat function and the web app. See config/README.md.
-  models = jsondecode(file("${path.module}/../../config/models.json")).models
+  model_config = jsondecode(file("${path.module}/../../config/models.json"))
+  models       = local.model_config.models
+
+  # The catalog's models, and the families the daily check may discover (#162).
+  # Chat and the check share this, so a model chat may not call never passes.
+  model_arns = [for id in concat(
+    [for model in local.models : model.id],
+    [for family in local.model_config.discovery.families : "${family.prefix}*"],
+  ) : "arn:aws:bedrock:${var.aws_region}::foundation-model/${id}"]
 }
 
 # One item per UTC day and month, holding a date and a number. Billed only per
@@ -37,11 +45,18 @@ resource "aws_iam_role_policy" "chat" {
     Version = "2012-10-17"
     Statement = [
       {
-        # ConverseStream is authorized by this action. Only the catalog's models,
-        # and no AWS Marketplace permission: none of them is sold through it.
+        # ConverseStream is authorized by this action. Only the approved
+        # open-weight models, and no AWS Marketplace permission, so nothing here
+        # can subscribe to a model.
         Effect   = "Allow"
         Action   = "bedrock:InvokeModelWithResponseStream"
-        Resource = [for model in local.models : "arn:aws:bedrock:${var.aws_region}::foundation-model/${model.id}"]
+        Resource = local.model_arns
+      },
+      {
+        # To allow a discovered model only while the last check offers it.
+        Effect   = "Allow"
+        Action   = "dynamodb:GetItem"
+        Resource = aws_dynamodb_table.model_status[0].arn
       },
       {
         # A transaction of updates needs only this.
