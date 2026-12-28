@@ -1,9 +1,12 @@
 import { ActionBarPrimitive, AuiIf, MessagePrimitive, ThreadPrimitive } from '@assistant-ui/react'
+import type { ReactNode } from 'react'
 import { Composer } from './Composer'
 import { CopyButton } from './CopyButton'
 import { Markdown } from './Markdown'
+import { ReplyUsage } from './Usage'
+import type { Spend } from '../chat/usage'
 
-export function Thread() {
+export function Thread({ controls, below }: { controls: ReactNode; below: ReactNode }) {
   return (
     <ThreadPrimitive.Root className="thread">
       {/* Focusable so keyboard users can scroll the message history. */}
@@ -15,7 +18,11 @@ export function Thread() {
       >
         <ThreadPrimitive.Messages>
           {({ message }) => {
-            const { notice, waiting } = message.metadata.custom as { notice?: string; waiting?: boolean }
+            const { notice, waiting, usage } = message.metadata.custom as {
+              notice?: string
+              waiting?: boolean
+              usage?: Spend
+            }
             const text = message.content.map((part) => (part.type === 'text' ? part.text : '')).join('')
             const reply = message.role === 'assistant'
             const arriving = reply && message.status?.type === 'running'
@@ -30,6 +37,7 @@ export function Thread() {
                     {notice}
                   </p>
                 )}
+                {reply && !arriving && <ReplyUsage usage={usage} />}
                 {!arriving && (
                   <div className="message-actions">
                     {text !== '' && <CopyButton label="Copy message" getText={() => text} />}
@@ -45,7 +53,7 @@ export function Thread() {
           }}
         </ThreadPrimitive.Messages>
       </ThreadPrimitive.Viewport>
-      <Composer />
+      <Composer controls={controls} below={below} />
     </ThreadPrimitive.Root>
   )
 }

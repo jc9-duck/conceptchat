@@ -250,14 +250,15 @@ test('reaches every control in order with Tab', async () => {
     screen.getByRole('button', { name: 'Saved conversations' }),
     screen.getByRole('button', { name: 'New chat' }),
     screen.getByRole('button', { name: 'Sign out' }),
+    messages(),
+    input(),
     picker('Model'),
     picker('Effort'),
     screen.getByRole('switch', { name: 'Zero Data Retention' }),
     screen.getByText('What is still kept when this is On'),
     // jsdom does not hide a closed <details>, so its link is in the order too.
     screen.getByRole('link', { name: /AWS does not list/ }),
-    messages(),
-    input(),
+    screen.getByText('Usage and estimated cost').closest('summary'),
   ]
   for (const element of expected) {
     await user.tab()

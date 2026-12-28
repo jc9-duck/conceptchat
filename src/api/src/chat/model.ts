@@ -1,6 +1,7 @@
 import {
   ConverseStreamCommand,
   type BedrockRuntimeClient,
+  type ConverseStreamMetadataEvent,
   type ConverseStreamCommandInput,
   type ConverseStreamOutput,
 } from '@aws-sdk/client-bedrock-runtime'
@@ -58,13 +59,20 @@ const STREAM_ERRORS = [
   'validationException',
 ] as const
 
-export type ModelEvent = { type: 'delta'; text: string } | { type: 'done'; stopReason: string }
+/** What Bedrock says the request used. Sent to the browser, never logged. */
+export interface Usage {
+  inputTokens: number
+  outputTokens: number
+}
+
+export type ModelEvent = { type: 'delta'; text: string } | { type: 'done'; stopReason: string; usage?: Usage }
 
 /**
  * Sends the turns to a reviewed model. Resolves once the model has
  * accepted the request, so a refusal can still set the HTTP status. Only text
- * is passed on: reasoning and anything unrecognized is dropped. A stream that
- * ends without a stop reason is a failure, not a short reply.
+ * and token counts are passed on: reasoning and anything unrecognized is
+ * dropped. A stream that ends without a stop reason is a failure, not a short
+ * reply.
  */
 export async function startReply(
   client: Pick<BedrockRuntimeClient, 'send'>,
@@ -87,15 +95,39 @@ export async function startReply(
   return read(response.stream)
 }
 
+const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
+
+/** Cached input, should Bedrock report any, is input too. */
+function toUsage(usage: ConverseStreamMetadataEvent['usage']): Usage | undefined {
+  const { inputTokens, outputTokens, cacheReadInputTokens = 0, cacheWriteInputTokens = 0 } = usage ?? {}
+  if (![inputTokens, outputTokens, cacheReadInputTokens, cacheWriteInputTokens].every(isCount)) return undefined
+  return { inputTokens: inputTokens! + cacheReadInputTokens + cacheWriteInputTokens, outputTokens: outputTokens! }
+}
+
+/**
+ * Bedrock reports usage after the stop reason, so `done` waits for it. Once the
+ * reply has stopped it is complete: a failure after that only loses the counts.
+ */
 async function* read(stream: AsyncIterable<ConverseStreamOutput>): AsyncGenerator<ModelEvent> {
-  for await (const event of stream) {
-    for (const name of STREAM_ERRORS) {
-      if (event?.[name]) throw new ChatFailure(BY_NAME[name.toLowerCase()] ?? 'failed')
+  let stopReason: string | undefined
+  let usage: Usage | undefined
+  try {
+    for await (const event of stream) {
+      for (const name of STREAM_ERRORS) {
+        if (event?.[name]) throw new ChatFailure(BY_NAME[name.toLowerCase()] ?? 'failed')
+      }
+      if (stopReason) {
+        if (!event?.metadata) continue
+        usage = toUsage(event.metadata.usage)
+        break
+      }
+      const text = event?.contentBlockDelta?.delta?.text
+      if (typeof text === 'string' && text !== '') yield { type: 'delta', text }
+      stopReason = event?.messageStop?.stopReason
     }
-    const text = event?.contentBlockDelta?.delta?.text
-    if (typeof text === 'string' && text !== '') yield { type: 'delta', text }
-    const stopReason = event?.messageStop?.stopReason
-    if (stopReason) return yield { type: 'done', stopReason }
+  } catch (error) {
+    if (!stopReason) throw error
   }
-  throw new ChatFailure('broken')
+  if (!stopReason) throw new ChatFailure('broken')
+  yield { type: 'done', stopReason, ...(usage && { usage }) }
 }

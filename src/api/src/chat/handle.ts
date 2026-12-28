@@ -34,7 +34,8 @@ const STATUS: Record<Failure, number> = {
 
 /**
  * One chat turn. The response is either an error status with `{"code"}`, or 200
- * with one JSON event per line: any number of `delta`, then `done` or `error`.
+ * with one JSON event per line: any number of `delta`, then `done` (with the
+ * token counts, when Bedrock reports them) or `error`.
  * Nothing from the request, the reply, or the caller is ever logged.
  */
 export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promise<void> {

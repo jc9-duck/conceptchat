@@ -7,6 +7,7 @@ import { ModelPicker } from './components/ModelPicker'
 import { Retention } from './components/Retention'
 import { SavedList } from './components/SavedList'
 import { Thread } from './components/Thread'
+import { ConversationUsage } from './components/Usage'
 import { Version } from './Version'
 
 export function App({ account, apiUrl }: { account: Account; apiUrl?: string | null }) {
@@ -37,10 +38,11 @@ export function App({ account, apiUrl }: { account: Account; apiUrl?: string | n
             className="button"
             ref={listButton}
             aria-expanded={listOpen}
+            aria-label="Saved conversations"
             disabled={deleting !== null}
             onClick={() => setListOpen((open) => !open)}
           >
-            Saved conversations
+            Saved<span className="wide-only"> conversations</span>
           </button>
           <button type="button" className="button" disabled={state.busy !== null} onClick={store.newChat}>
             New chat
@@ -64,12 +66,16 @@ export function App({ account, apiUrl }: { account: Account; apiUrl?: string | n
             />
           )}
           <main className="main">
-            <div className="main-header">
-              <ModelPicker store={store} state={state} />
-              {apiUrl && <ApiStatus apiUrl={apiUrl} getAccessToken={account.getAccessToken} />}
-              <Retention store={store} state={state} />
-            </div>
-            <Thread />
+            <Thread
+              controls={<ModelPicker store={store} state={state} />}
+              below={
+                <>
+                  <Retention store={store} state={state} />
+                  <ConversationUsage state={state} />
+                  {apiUrl && <ApiStatus apiUrl={apiUrl} getAccessToken={account.getAccessToken} />}
+                </>
+              }
+            />
           </main>
         </div>
       </div>

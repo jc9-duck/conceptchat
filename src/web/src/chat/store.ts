@@ -5,12 +5,17 @@ import type { Code, ConversationsApi, Result, SavedMessage } from '../conversati
 import { choiceFor, type Choice } from './catalog'
 import { NOTICES, streamReply } from './client'
 import { recentTurns, type ChatMessage, type Turn } from './history'
+import type { Spend, Tokens } from './usage'
 
 export interface Snapshot {
   id: string
   /** The model for the next reply. Kept across conversations; never saved. */
   choice: Choice
   messages: ChatMessage[]
+  /** Every request to a model in this conversation, kept or not. Never saved. */
+  spent: Spend[]
+  /** Opened from a saved copy, which does not record what it used. */
+  reopened: boolean
   running: boolean
   /** 'removing': a delete was asked for and the API has not confirmed it. */
   retention: 'on' | 'off' | 'removing'
@@ -64,6 +69,8 @@ const fresh = (choice: Choice = choiceFor()): Snapshot => ({
   id: crypto.randomUUID(),
   choice,
   messages: [],
+  spent: [],
+  reopened: false,
   running: false,
   retention: 'on',
   busy: null,
@@ -209,22 +216,30 @@ export function createChatStore(options: {
     const of = epoch
     const controller = new AbortController()
     request = controller
+    const { choice } = state
+    let tokens: Tokens | null = null
     const notice = apiUrl
       ? await streamReply({
           apiUrl,
           token: getAccessToken(),
           turns,
-          choice: state.choice,
+          choice,
           signal: controller.signal,
           onText: (piece) => update(replyId, (reply) => ({ ...reply, text: reply.text + piece })),
+          onUsage: (counts) => {
+            tokens = counts
+          },
         })
       : 'not_configured'
     if (of !== epoch) return
+    // Counted even if the reply is discarded below: it was billed.
+    const usage: Spend = { model: choice.model, tokens }
+    set({ spent: [...state.spent, usage] })
     update(replyId, ({ replaces, ...reply }) => {
       const words = notice ? NOTICES[notice] : undefined
       const complete = notice === null || notice === 'max_tokens'
       if (!complete && replaces && replaces.text.trim() !== '') return { ...replaces, notice: `${words} ${KEPT}` }
-      return { ...reply, pending: false, notice: words }
+      return { ...reply, pending: false, notice: words, usage }
     })
     // A newer request may have started while this one was ending.
     if (request !== controller) return
@@ -321,7 +336,10 @@ export function createChatStore(options: {
         role,
         text: content,
       }))
-      replace({ ...fresh(state.choice), id, messages, retention: 'off', saved: JSON.stringify(toSave(messages)) })
+      // Loading the open conversation again keeps what this tab has counted.
+      const spent = id === state.id ? state.spent : []
+      const saved = JSON.stringify(toSave(messages))
+      replace({ ...fresh(state.choice), id, messages, spent, reopened: true, retention: 'off', saved })
       return null
     },
 

@@ -45,8 +45,9 @@ export function ApiStatus({
     }
   }, [apiUrl, getAccessToken])
 
+  // Only a failure needs the space; the rest is for screen readers.
   return (
-    <p className="model" role="status">
+    <p className={status === 'failed' ? 'api-status' : 'visually-hidden'} role="status">
       {MESSAGES[status]}
     </p>
   )

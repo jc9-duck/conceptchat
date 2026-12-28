@@ -120,11 +120,6 @@ p {
   flex: 1;
 }
 
-.main-header {
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--border);
-}
-
 .title {
   font-size: 1rem;
   overflow-wrap: anywhere;
@@ -163,6 +158,36 @@ p {
   color: var(--muted);
 }
 
+.message-usage,
+.usage {
+  font-size: 0.75rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.message-usage {
+  margin-top: 0.25rem;
+}
+
+.usage {
+  margin-top: 0.25rem;
+}
+
+.usage summary {
+  font-weight: 600;
+}
+
+.usage-list {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 0.75rem;
+  margin: 0.25rem 0;
+}
+
+.usage-list dd {
+  margin: 0;
+}
+
 .viewport {
   flex: 1;
   overflow-y: auto;
@@ -174,7 +199,7 @@ p {
 }
 
 .message,
-.composer {
+.dock {
   width: 100%;
   max-width: 48rem;
   margin-inline: auto;
@@ -200,29 +225,74 @@ p {
   background: var(--surface);
 }
 
+.dock {
+  padding: 0.5rem 1rem 0.75rem;
+}
+
 .composer {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 0.5rem;
-  padding: 0.75rem 1rem;
+  border: 1px solid var(--muted);
+  border-radius: 1rem;
+  background: var(--bg);
+}
+
+.composer:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .composer-input {
+  display: block;
   width: 100%;
   resize: none;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--muted);
-  border-radius: 0.5rem;
-  background: var(--bg);
+  padding: 0.75rem 0.875rem 0.25rem;
+  border: 0;
+  background: transparent;
   color: var(--text);
   font: inherit;
 }
 
+/* The box shows the focus. */
+.composer-input:focus-visible {
+  outline: none;
+}
+
+.composer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+
+.composer-send {
+  margin-left: auto;
+}
+
 .composer-hint {
-  grid-column: 1 / -1;
+  margin-top: 0.375rem;
   font-size: 0.75rem;
   color: var(--muted);
+}
+
+/* Opened details scroll here, so they never push the conversation away. */
+.dock-below {
+  max-height: 35vh;
+  max-height: 35dvh;
+  overflow-y: auto;
+  padding: 0.125rem;
+}
+
+.api-status {
+  font-size: 0.8125rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* The saved list sits beside the chat, or replaces it on narrow screens. */
@@ -278,7 +348,7 @@ p {
 }
 
 .retention {
-  margin-top: 0.5rem;
+  margin-top: 0.25rem;
 }
 
 .switch {
@@ -345,10 +415,91 @@ p {
   }
 }
 
-/* Narrow screens: keep the header short. */
+/* Narrow screens: a one-row header and as much room for the chat as possible. */
 @media (max-width: 45rem) {
   .account-label {
     display: none;
+  }
+
+  .wide-only,
+  .composer-hint,
+  .model-field:first-child .model-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .header {
+    gap: 0.375rem;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .header > div:first-child {
+    margin-right: auto;
+  }
+
+  .header .button {
+    min-height: 2.5rem;
+    padding: 0.375rem 0.625rem;
+    font-size: 0.8125rem;
+  }
+
+  .account {
+    margin-left: 0;
+  }
+
+  .viewport {
+    padding: 0.75rem;
+  }
+
+  .dock {
+    padding: 0.375rem 0.75rem 0.5rem;
+  }
+
+  /* The model on its own row, then Effort beside Send. */
+  .composer-bar .model {
+    display: contents;
+  }
+
+  .model-field:first-child {
+    flex-basis: 100%;
+  }
+
+  .model-field:first-child .model-select {
+    flex: 1;
+  }
+
+  .model-label {
+    font-size: 0.8125rem;
+  }
+
+  /* 16px, or iOS zooms the page when a menu is opened. */
+  .model-select {
+    max-width: 100%;
+    font-size: 1rem;
+  }
+}
+
+/* The narrowest phones. */
+@media (max-width: 22rem) {
+  .header {
+    gap: 0.25rem;
+    padding-inline: 0.5rem;
+  }
+
+  .header .button {
+    padding-inline: 0.375rem;
+  }
+
+  .brand {
+    font-size: 1rem;
+  }
+
+  .version {
+    font-size: 0.6875rem;
   }
 }
 
@@ -393,6 +544,12 @@ p {
   align-items: center;
   gap: 0.25rem 0.75rem;
   margin-top: 0.375rem;
+}
+
+/* Quiet, so the conversation reads first. */
+.message-actions .button {
+  background: transparent;
+  color: var(--muted);
 }
 
 .button-small {
