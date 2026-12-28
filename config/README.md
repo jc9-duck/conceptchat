@@ -39,6 +39,10 @@ It asks every catalog model at every level (one level at a time for each model, 
 
 It uses your permissions, not the function's, so it does not test the IAM policy.
 
+### Tool use
+
+`npm run probe:tools` asks every catalog and discovered model, at every level, to use a made-up tool through the same call (#150). It is billed, for the owner, and changes nothing in the app. How to run it, what it costs and what AWS's docs say are in [`docs/tool-use-results.md`](../docs/tool-use-results.md).
+
 ## Discovered models
 
 Each check also lists the Bedrock models in the Region and asks those that meet every rule below. A model is offered **only after it answers**, under its publisher, with no effort menu.
