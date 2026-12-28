@@ -10,6 +10,7 @@
   "scripts": {
     "build": "tsc -p . && node build.mjs",
     "probe": "esbuild src/probe.ts --bundle --platform=node --target=node22 --outfile=dist/probe.cjs --log-level=warning && node dist/probe.cjs",
+    "probe:tools": "esbuild src/tool-probe.ts --bundle --platform=node --target=node22 --outfile=dist/tool-probe.cjs --log-level=warning && node dist/tool-probe.cjs",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -p .",
     "test": "vitest run"

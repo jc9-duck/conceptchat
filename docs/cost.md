@@ -73,7 +73,7 @@ The cap counts chats, not money, so the figures above assume every chat uses the
 
 **Without the cap**, the throttles alone would allow about 390,000 chats a month, roughly USD 4,000 if every one were the largest. Throttling is not a cap; the count is.
 
-**What the cap does not cover:** API requests that never reach the model (see [Abuse](#base-api-f-16-f-17)), and any other use of Bedrock in the account. The `chat-volume` alarm fires at 30 chat requests in an hour. Running the [probe](../config/README.md#probe) is outside the cap: 11 small calls, under USD 0.01 in all. So is the [model check](#model-check-154-162).
+**What the cap does not cover:** API requests that never reach the model (see [Abuse](#base-api-f-16-f-17)), and any other use of Bedrock in the account. The `chat-volume` alarm fires at 30 chat requests in an hour. Running the [probe](../config/README.md#probe) is outside the cap: 11 small calls, under USD 0.01 in all. The owner's [tool-use probe](tool-use-results.md#calls-and-cost) (#150) is outside it too: 3 calls for each model and effort level, about USD 0.01 expected for the catalog, plus discovered models. So is the [model check](#model-check-154-162).
 
 ## Model check (#154, #162)
 
