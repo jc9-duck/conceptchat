@@ -1,6 +1,6 @@
 # Tools from MCP servers (#150): design
 
-**Status: proposed. Only build step 1 is written (the Gateway, off by default, and the owner's check), and it has not been applied.** Chat has no tools today. The [threat review](mcp-tools-review.md) is recorded separately. This design follows the [decisions on #150](https://github.com/jc9-duck/openchat/issues/150) and the [probe results](tool-use-results.md). AWS facts were read from AWS's documentation on 2026-12-28; nothing was deployed or called in an AWS account. What could not be confirmed is listed under [Unverified](#unverified).
+**Status: proposed. Only build step 1 is written (the Gateway, off by default, and the owner's check), and the owner applied it on 2026-12-28.** Chat has no tools today. The [threat review](mcp-tools-review.md) is recorded separately. This design follows the [decisions on #150](https://github.com/jc9-duck/openchat/issues/150) and the [probe results](tool-use-results.md). AWS facts were read from AWS's documentation on 2026-12-28; nothing was deployed or called in an AWS account. What could not be confirmed is listed under [Unverified](#unverified).
 
 ## In short
 
@@ -54,7 +54,7 @@ So the Knowledge server is the simpler one. Against it:
 - No limit was found in AWS's docs, and third-party reports say it throttles hard. A throttled call is shown as failed, not retried.
 - AWS [recommends the AWS MCP Server in its place](https://aws.amazon.com/blogs/networking-and-content-delivery/how-amazon-cloudfront-secures-and-accelerates-the-aws-mcp-server/), so it may be retired. Changing server is a change to `config/tools.json` and the Gateway target.
 
-**That it works behind a Gateway is still not confirmed.** The direct calls show only that it needs no sign-in. On paper a Gateway [MCP server target](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-target-MCPservers.html) fits: it needs tool capability and a supported protocol version (`2025-03-26` is one), and allows no authorization, which AWS does not recommend but is acceptable for a public read-only server. The first PR proves it.
+**It works behind a Gateway:** the owner's check on 2026-12-28 listed its 5 tools and called both allowed ones. On paper a Gateway [MCP server target](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-target-MCPservers.html) fits: it needs tool capability and a supported protocol version (`2025-03-26` is one), and allows no authorization, which AWS does not recommend but is acceptable for a public read-only server. 
 
 "No sign-in" is about the server. Deploying the Gateway still takes the owner's AWS sign-in, and users still sign in to OpenChat.
 
@@ -210,12 +210,9 @@ Each is one PR, and each can ship without the next.
 
 ## Unverified
 
-Check these in PR 1 unless said otherwise. The owner's `npm run tools:check` answers the first and third once the Gateway is applied. The server's tool schemas and sample calls were checked directly, without a Gateway, on 2026-12-28.
+Check these in PR 1 unless said otherwise. The owner's apply and `npm run tools:check` on 2026-12-28 settled three questions that were here: a target with no authorization works, the role needs no permissions, and `tools/call` needs no `initialize` first.
 
-- That the AWS Knowledge MCP server works as a Gateway target without authorization.
 - What its rate limit is, and whether it is shared with other Gateway users through a common source address.
-- Whether calling `tools/call` needs an MCP `initialize` first. AWS's [call example](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-using-mcp-call.html) has none.
-- That the OpenTofu AWS provider can create a target with no credential provider, and that the role needs no permissions.
 - Whether the Gateway keeps anything of a call, and what the server keeps of a query. No page read says. The screen claims nothing about it.
 - Whether the Gateway calls the server while nobody is using it. It has no charge to us either way, as far as the price list shows.
 - That Bedrock requires the tool definitions on any request whose history holds tool calls, so that they cannot be removed to force a final answer. The design assumes so (PR 3).

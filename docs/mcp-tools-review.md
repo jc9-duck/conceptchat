@@ -1,6 +1,6 @@
 # Tools from MCP servers (#150): threat review and DeepWiki's terms
 
-Recorded on 2026-12-28, before the first deployment. It reviews the [design](mcp-tools-design.md). **A coding agent did this review.** It is not an independent security review, and nothing was deployed or tested in an AWS account.
+Recorded on 2026-12-28, before the first deployment. It reviews the [design](mcp-tools-design.md). **A coding agent did this review.** It is not an independent security review, and nothing had been deployed when it was written. The owner applied the Gateway and ran the check successfully later that day.
 
 ## Result
 

@@ -654,7 +654,7 @@ It lists what the Gateway offers, compares that with the file, and calls the all
 
 **Turning it off:** set `tools_enabled = false` and apply; the Gateway, targets and role are removed. Nothing is stored in them.
 
-**Not yet proven:** that the server works as a target without authorization. If a target fails to create, read its status reason in the AgentCore console.
+**Proven on 2026-12-28:** the owner applied it and ran the check. The AWS Knowledge server works as a target without authorization, the Gateway offered its 5 tools, and both allowed tools answered. If a target of your own fails to create, read its status reason in the AgentCore console.
 
 ## Saved conversations (#139)
 
