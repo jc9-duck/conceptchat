@@ -1,6 +1,6 @@
 # Which models can use tools (#150, decision 5)
 
-**Status: the probe has not been run.** Chat has no tools. This page records what AWS's docs say, how to test it, and what the answer changes.
+**Status: the owner ran the probe on 2026-12-28.** Ten of 16 models can be given tools, including the default. Chat still has no tools; [the design](mcp-tools-design.md) says how they will be added. This page records [the results](#results), what AWS's docs said beforehand, and how to run the probe again.
 
 ## What AWS's docs say (read 2026-12-28)
 
@@ -22,7 +22,7 @@
 | Kimi | [K2.5](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-moonshot-ai-kimi-k2-5.html) | Yes | Not stated | Legacy |
 
 - Not read: the cards for Qwen3 Coder 30B, Coder 480B, 235B and VL; GLM 4.7 and 5.x; MiniMax M2 and M2.1; Kimi K2 Thinking and K3.
-- Discovery leaves out models that Bedrock lists as Legacy, and Gemma 4 is on `bedrock-mantle` only. If Bedrock's listing agrees with the cards, the probe will find no Gemma or Ministral 3 model.
+- Discovery leaves out models that Bedrock lists as Legacy, and Gemma 4 is on `bedrock-mantle` only. The cards suggested that no Gemma 3 or Ministral 3 model would be found, but the run tested all six, and GLM 4.7 Flash. Why the cards' lifecycle column and discovery differ was not checked.
 - [Client-side tool use](https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use-client-side.html) says it works with Converse, that *most* models with tool use also take tools on `ConverseStream`, and names the exceptions (some Llama, Mistral Large, Pixtral and Palmyra models). None of the families above is named. That is not a statement that they work.
 - The same page: a model without tool use refuses the request with `This model doesn't support tool use.`
 - The `status` field of a tool result is [documented for Amazon Nova and Claude only](https://docs.aws.amazon.com/aws-sdk-php/v3/api/api-bedrock-runtime-2023-09-30.html), so the probe does not send it. A tool loop for these models cannot rely on it to report a failed tool.
@@ -67,32 +67,33 @@ It runs with your permissions, not the chat function's, so it does not test the 
 
 ## Results
 
-Run on: _(date)_. Calls and cost printed: _(fill in)_.
+The owner's run of 2026-12-28: 16 models, 71 calls, about USD 0.0034 in model charges. The rows below are the owner's summary of the script's output, not the script's own table, and this page's author did not run the probe.
 
-Paste the table the script prints:
+| Model | Result | Reason | Tools |
+| --- | --- | --- | --- |
+| `nvidia.nemotron-nano-12b-v2` | pass | | On |
+| `qwen.qwen3-next-80b-a3b` | pass | | On |
+| `qwen.qwen3-32b-v1:0` | pass | | On |
+| `mistral.ministral-3-3b-instruct` | pass | | On |
+| `mistral.ministral-3-8b-instruct` | pass | | On |
+| `mistral.ministral-3-14b-instruct` | pass | | On |
+| `openai.gpt-oss-20b-1:0` | pass | | On |
+| `openai.gpt-oss-120b-1:0` | pass | | On |
+| `zai.glm-4.7-flash` | pass | | On |
+| `nvidia.nemotron-super-3-120b` (default) | partial | At High only: refused its own reasoning sent back with the tool result, and worked without it | On, reasoning dropped |
+| `nvidia.nemotron-nano-3-30b` | partial | At None: did not answer the question that needs no tool | Off |
+| `nvidia.nemotron-nano-9b-v2` | partial | Wrote a tool call as text when none was needed | Off |
+| `google.gemma-3-4b-it` | fail | Answered without asking for the tool | Off |
+| `google.gemma-3-12b-it` | fail | Answered without asking for the tool | Off |
+| `google.gemma-3-27b-it` | fail | Answered without asking for the tool | Off |
+| `qwen.qwen3-coder-30b-a3b-v1:0` | fail | The tool input was not a JSON object | Off |
 
-| Model | Result | Reason |
-| --- | --- | --- |
-| | | |
+Each step was asked once, so one odd answer can put a model in the wrong row. The probe sent reasoning back where a model returned it. It did not try the others without it, which is what chat will do.
 
-## Recommendation
+## What the results decide
 
-Made before any run, so it is a rule to apply to the results, not a finding.
+- **Tools are on for the nine passes and for Nemotron 3 Super**, whose reasoning is dropped when the result goes back.
+- **The default model can use tools**, so no one has to change model to try them.
+- **The table above is a record, not configuration.** No list of models is written into the app. The daily model check will [test tool use itself](mcp-tools-design.md#which-models-get-tools) when a model first appears, save the answer, and chat will enforce it. The first check after that ships tests every model again, so its answers can differ from this run.
 
-- **Give tools only to models marked pass.** Record it per model in the check's result, and have the server enforce it.
-- **Give discovered models no tools.** The daily check only asks for a greeting, and a model that appears later has not been tested.
-- **partial:** leave tools off, with one exception. If the only problem is that reasoning was refused on the way back, the loop can drop it, so tools can be on. A model that passes at some levels only stays off in the first version.
-
-## What would change the #150 plan
-
-| If the run shows | Change |
-| --- | --- |
-| The default (Nemotron 3 Super) does not pass | Tools are not available until the user picks another model, and the screen must say so. Its card does list tool calling on `bedrock-mantle`, but moving there means a second API, new permissions and new code: decide that separately |
-| No model passes | Stop before building the Gateway or the tool loop |
-| A model passes only with its reasoning kept | The loop must hold reasoning in memory for the length of one reply. Chat discards it today; it still must not be stored or logged |
-| Models call the tool when not needed | Approval of every call (decision 4) matters more; keep tools off by default (decision 3) |
-
-Two things to add to the plan whatever the result:
-
-- **The cap (decision 4).** A reply with tool calls is at least two model calls. Five tool calls can be six, out of 100 a day.
-- **Cost per chat.** Tool definitions and results are input tokens that the 32 KB limit on the browser's request does not cover. Tool results need their own size limit.
+The earlier suggestion to give discovered models no tools is dropped: since #171 every model is discovered.
