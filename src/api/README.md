@@ -66,10 +66,12 @@ The final `done` event carries `"usage": {"inputTokens": 12, "outputTokens": 34}
 [`model-check.ts`](src/model-check.ts) is not behind the API. Scheduler and `deploy.sh` run it ([rules](../../config/README.md#daily-check)). `GET /models` answers, for any signed-in user:
 
 ```json
-{ "checkedAt": "2026-12-28T09:00:00.000Z", "hidden": [{ "model": "openai.gpt-oss-20b-1:0", "effort": "high" }] }
+{ "checkedAt": "2026-12-28T09:00:00.000Z", "hidden": [{ "model": "openai.gpt-oss-20b-1:0", "effort": "high" }],
+  "added": [{ "id": "google.gemma-3-12b-it", "name": "Google Gemma 3 12B IT", "provider": "Google", "price": { "inputUsdPerMillion": 0.09, "outputUsdPerMillion": 0.29 } }],
+  "released": { "google.gemma-3-12b-it": "2025-09-01T00:00:00.000Z" } }
 ```
 
-`effort` is null for a model with no levels. `checkedAt` is null before the first check. `hidden` is empty whenever the result should not be trusted. It answers 503 if the result cannot be read, and the app then offers everything.
+`added` is the discovered models on offer, and `released` is when models arrived on Bedrock, for ordering. `effort` is null for a model with no levels. `checkedAt` is null before the first check. `hidden` and `added` are empty whenever the result should not be trusted. It answers 503 if the result cannot be read, and the app then offers everything.
 
 ## Saved conversations
 
