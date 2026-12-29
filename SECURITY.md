@@ -4,9 +4,9 @@ OpenChat is a proof of concept and educational artifact. It does not have a prod
 
 ## Reporting a vulnerability
 
-Please report suspected vulnerabilities privately using
-[GitHub private vulnerability reporting](https://github.com/jc9-duck/openchat/security/advisories/new).
-Do not open a public issue, pull request, or discussion for a suspected
+GitHub private vulnerability reporting is not turned on yet
+([#175](https://github.com/jc9-duck/openchat/issues/175)). Until it is, open an
+issue that only asks for a private way to report, with no details. Do not open a public issue, pull request, or discussion for a suspected
 vulnerability, and do not include secrets or sensitive data in public reports.
 
 Include as much of the following as is safely available:
@@ -34,7 +34,9 @@ In the code, and deployed in the owner's copy unless noted:
 - A private S3 origin behind CloudFront with security headers, and an AWS WAF rate limit per IP address (not load tested).
 - Google sign-in through Cognito with a deny-by-default allowlist. No application passwords.
 - An API that takes identity only from a validated access token, throttling, and a cap on chats.
-- Saved conversations locked to each user's own KMS key ([ADR 0001](docs/adr/0001-zero-data-retention.md)). Two real users have not been tested.
+- Saved conversations and memories locked to each user's own KMS key ([ADR 0001](docs/adr/0001-zero-data-retention.md)). Two real users have not been tested.
+- Memories signed by the server, so an altered one is not sent to a model ([what signing cannot stop](src/api/README.md#memory)).
+- Tools off unless the deployer turns them on, and each call approved by the user ([review](docs/mcp-tools-review.md)). Not independently reviewed.
 - Logs without prompts, replies, or tokens.
 - No secrets, account identifiers, or OpenTofu state in source control.
 
@@ -44,7 +46,7 @@ Not in place: deployment from GitHub Actions with OIDC, and dependency, secret, 
 
 ## Scope note
 
-The planned two-customer-managed-key design demonstrates key separation,
+The two-customer-managed-key design demonstrates key separation,
 auditability, and blast-radius reduction. It does not protect against a fully
 compromised backend and must not be represented as equivalent to customer-held
 external keys or separate AWS accounts per user.
