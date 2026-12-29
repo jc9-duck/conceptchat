@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
 import {
-  DeleteItemCommand,
   GetItemCommand,
   PutItemCommand,
   QueryCommand,
@@ -29,6 +28,9 @@ import { titleOf, type Limits, type SaveRequest } from './limits'
  * DynamoDB holds one entry per conversation, S3 one object whose versions are
  * its saves. The entry's `sealed` field, encrypted with the user's key, names
  * the current version and its hash, so a swapped document is refused.
+ *
+ * A deleted conversation leaves its entry as a marker, so that its ID is never
+ * saved again (#214).
  */
 export interface Store {
   s3: Pick<S3Client, 'send'>
@@ -54,7 +56,7 @@ interface Sealed {
 interface Entry {
   id: string
   version: number
-  state: 'new' | 'saved' | 'deleting'
+  state: 'new' | 'saved' | 'deleting' | 'deleted'
   createdAt: string
   updatedAt: string
   sealed?: Uint8Array
@@ -88,7 +90,10 @@ function toEntry(item: Record<string, AttributeValue>): Entry {
   }
 }
 
-const summary = (entry: Entry, title: string | null): Summary => ({
+/** A marker holds no date. The previous code reads one from every entry, so a rollback needs the field. */
+const NO_DATE = new Date(0).toISOString()
+
+const summary = (entry: Entry & { state: Exclude<Entry['state'], 'deleted'> }, title: string | null): Summary => ({
   id: entry.id,
   title,
   version: entry.version,
@@ -104,8 +109,16 @@ async function getEntry(store: Store, id: string): Promise<Entry | null> {
   return Item ? toEntry(Item) : null
 }
 
-async function allEntries(store: Store): Promise<Entry[]> {
-  const entries: Entry[] = []
+type Live = Entry & { state: Exclude<Entry['state'], 'deleted'> }
+
+/** The entry of a conversation that has not been deleted. */
+function live(entry: Entry | null): Live {
+  if (!entry || entry.state === 'deleted') throw new Refused(404, 'not_found')
+  return entry as Live
+}
+
+async function allEntries(store: Store): Promise<Live[]> {
+  const entries: Live[] = []
   let start: Record<string, AttributeValue> | undefined
   do {
     const page = await store.dynamo.send(
@@ -118,8 +131,11 @@ async function allEntries(store: Store): Promise<Entry[]> {
         ExclusiveStartKey: start,
       }),
     )
-    // Memories share the table and are not conversations.
-    entries.push(...(page.Items ?? []).filter((item) => !item.id.S!.startsWith(MEMORY_PREFIX)).map(toEntry))
+    // Memories share the table and are not conversations, nor are deleted ones.
+    const conversations = (page.Items ?? []).filter(
+      (item) => !item.id.S!.startsWith(MEMORY_PREFIX) && item.state.S !== 'deleted',
+    )
+    entries.push(...(conversations.map(toEntry) as Live[]))
     start = page.LastEvaluatedKey
   } while (start)
   return entries
@@ -154,8 +170,7 @@ export async function list(store: Store): Promise<Summary[]> {
 }
 
 export async function read(store: Store, id: string): Promise<Conversation> {
-  const entry = await getEntry(store, id)
-  if (!entry) throw new Refused(404, 'not_found')
+  const entry = live(await getEntry(store, id))
   if (entry.state === 'deleting') throw new Refused(409, 'delete_incomplete')
   if (!entry.sealed) return { ...summary(entry, null), messages: [] }
 
@@ -172,10 +187,11 @@ export async function read(store: Store, id: string): Promise<Conversation> {
 }
 
 /** Records a new conversation before any content is written, so none is ever unlisted. */
-async function claim(store: Store, id: string): Promise<Entry> {
-  const existing = await getEntry(store, id)
-  // A first save that did not finish may be retried.
-  if (existing) {
+async function claim(store: Store, id: string): Promise<Live> {
+  const found = await getEntry(store, id)
+  // A first save that did not finish may be retried. A deleted one may not.
+  if (found) {
+    const existing = live(found)
     if (existing.state === 'new') return existing
     throw new Refused(409, existing.state === 'deleting' ? 'delete_incomplete' : 'version_conflict')
   }
@@ -184,7 +200,7 @@ async function claim(store: Store, id: string): Promise<Entry> {
   if ((await allEntries(store)).length >= store.limits.maxConversations) throw new Refused(409, 'limit_reached')
 
   const at = store.now().toISOString()
-  const entry: Entry = { id, version: 0, state: 'new', createdAt: at, updatedAt: at }
+  const entry: Live = { id, version: 0, state: 'new', createdAt: at, updatedAt: at }
   try {
     await store.dynamo.send(
       new PutItemCommand({
@@ -207,10 +223,9 @@ async function claim(store: Store, id: string): Promise<Entry> {
   return entry
 }
 
-async function current(store: Store, id: string, version: number): Promise<Entry> {
-  const entry = await getEntry(store, id)
+async function current(store: Store, id: string, version: number): Promise<Live> {
   // Deleted elsewhere: a stale device must not bring it back.
-  if (!entry) throw new Refused(404, 'not_found')
+  const entry = live(await getEntry(store, id))
   if (entry.state === 'deleting') throw new Refused(409, 'delete_incomplete')
   if (entry.version !== version) throw new Refused(409, 'version_conflict')
   return entry
@@ -258,14 +273,15 @@ export async function save(store: Store, id: string, request: SaveRequest): Prom
         TableName: store.table,
         Key: itemKey(store, id),
         UpdateExpression: 'SET #version = :next, #state = :saved, #updated = :updated, #sealed = :sealed',
-        // A missing item has no version, so this also refuses a deleted one.
-        ConditionExpression: '#version = :expected AND #state <> :deleting',
+        // Refuses a conversation that was deleted while this save ran.
+        ConditionExpression: '#version = :expected AND #state <> :deleting AND #state <> :deleted',
         ExpressionAttributeNames: { '#version': 'version', '#state': 'state', '#updated': 'updatedAt', '#sealed': 'sealed' },
         ExpressionAttributeValues: {
           ':next': { N: String(version) },
           ':expected': { N: String(entry.version) },
           ':saved': { S: 'saved' },
           ':deleting': { S: 'deleting' },
+          ':deleted': { S: 'deleted' },
           ':updated': { S: updatedAt },
           ':sealed': { B: CiphertextBlob! },
         },
@@ -291,7 +307,8 @@ export async function save(store: Store, id: string, request: SaveRequest): Prom
         }),
       )
       .catch(() => console.warn('conversations: orphan_version'))
-    throw latest ? new Refused(409, 'version_conflict') : new Refused(404, 'not_found')
+    live(latest)
+    throw new Refused(409, 'version_conflict')
   }
 
   return summary({ ...entry, version, state: 'saved', updatedAt }, title)
@@ -317,24 +334,28 @@ async function versionsOf(store: Store, id: string): Promise<string[]> {
 }
 
 /**
- * Removes every version, then the entry. It needs no KMS, so it works with a
- * disabled key, and it sweeps even without an entry. Safe to repeat.
+ * Removes every version and leaves the marker. It needs no KMS, so it works with
+ * a disabled key, and it sweeps even without an entry. Safe to repeat.
  */
 export async function remove(store: Store, id: string): Promise<void> {
   try {
-    if (await getEntry(store, id)) {
-      // Blocks further saves before anything is removed.
-      await store.dynamo.send(
-        new UpdateItemCommand({
-          TableName: store.table,
-          Key: itemKey(store, id),
-          UpdateExpression: 'SET #state = :deleting',
-          ConditionExpression: 'attribute_exists(#id)',
-          ExpressionAttributeNames: { '#state': 'state', '#id': 'id' },
-          ExpressionAttributeValues: { ':deleting': { S: 'deleting' } },
-        }),
-      )
-    }
+    // Blocks further saves before anything is removed, including a first save
+    // that has not recorded the conversation yet.
+    await store.dynamo.send(
+      new UpdateItemCommand({
+        TableName: store.table,
+        Key: itemKey(store, id),
+        UpdateExpression:
+          'SET #state = :deleting, #version = if_not_exists(#version, :zero), ' +
+          '#created = if_not_exists(#created, :at), #updated = if_not_exists(#updated, :at)',
+        ExpressionAttributeNames: { '#state': 'state', '#version': 'version', '#created': 'createdAt', '#updated': 'updatedAt' },
+        ExpressionAttributeValues: {
+          ':deleting': { S: 'deleting' },
+          ':zero': { N: '0' },
+          ':at': { S: store.now().toISOString() },
+        },
+      }),
+    )
 
     const versions = await versionsOf(store, id)
     for (let at = 0; at < versions.length; at += 1000) {
@@ -352,7 +373,19 @@ export async function remove(store: Store, id: string): Promise<void> {
     }
     if ((await versionsOf(store, id)).length) throw new Error('versions_remain')
 
-    await store.dynamo.send(new DeleteItemCommand({ TableName: store.table, Key: itemKey(store, id) }))
+    // Replaces the whole entry: the title, hash and dates go.
+    await store.dynamo.send(
+      new PutItemCommand({
+        TableName: store.table,
+        Item: {
+          ...itemKey(store, id),
+          state: { S: 'deleted' },
+          version: { N: '0' },
+          createdAt: { S: NO_DATE },
+          updatedAt: { S: NO_DATE },
+        },
+      }),
+    )
   } catch {
     throw new Refused(502, 'delete_incomplete')
   }

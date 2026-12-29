@@ -82,6 +82,8 @@ async function call(method: string, options: Options = {}) {
   return { status: response.statusCode, body: JSON.parse(response.body) }
 }
 
+/** Entries still holding something of a conversation. A deleted one is its ID and a marker. */
+const entries = () => [...aws.items.values()].filter((item) => item.state.S !== 'deleted')
 const put = (version: number, options: Options = {}) => call('PUT', { body: { version, messages }, ...options })
 const listOf = async (sub = 'alice') => (await call('GET', { sub, id: null })).body.conversations
 
@@ -97,7 +99,7 @@ describe('each operation', () => {
 
     expect(await call('DELETE')).toEqual({ status: 200, body: { id: ID, deleted: true } })
     expect(aws.objects.size).toBe(0)
-    expect(aws.items.size).toBe(0)
+    expect(entries()).toEqual([])
     expect((await call('GET')).status).toBe(404)
   })
 
@@ -147,6 +149,64 @@ describe('two devices', () => {
     expect(aws.objects.size).toBe(0)
   })
 
+  // #214. The first save was stored, but its reply was lost, so the device still holds version 0.
+  test('does not bring back a deleted conversation when its first save is retried', async () => {
+    await put(0)
+    await call('DELETE')
+    expect(await put(0)).toEqual({ status: 404, body: { code: 'not_found' } })
+    expect(aws.objects.size).toBe(0)
+    expect(await listOf()).toEqual([])
+  })
+
+  test('a delete that arrives before anything was saved still wins', async () => {
+    await call('DELETE')
+    expect((await put(0)).status).toBe(404)
+    expect(aws.objects.size).toBe(0)
+  })
+
+  /** Runs `then` once, just before the first call of this kind. */
+  function just(before: string, then: () => Promise<void>) {
+    aws.state.before = async (op) => {
+      if (op !== before) return
+      aws.state.before = undefined
+      await then()
+    }
+  }
+
+  test.each(['PutItem', 'PutObject', 'UpdateItem'])('a delete during a first save, before its %s, wins', async (step) => {
+    just(step, async () => expect((await call('DELETE')).status).toBe(200))
+    expect((await put(0)).status).toBeGreaterThanOrEqual(400)
+    expect(aws.objects.size).toBe(0)
+    expect(entries()).toEqual([])
+    expect((await put(0)).status).toBe(404)
+  })
+
+  test('refuses a first save that arrives while a delete is running', async () => {
+    just('ListObjectVersions', async () => expect(await put(0)).toEqual({ status: 409, body: { code: 'delete_incomplete' } }))
+    expect((await call('DELETE')).status).toBe(200)
+    expect(aws.objects.size).toBe(0)
+    expect(entries()).toEqual([])
+  })
+
+  test('keeps only the ID and a marker, which is not listed or counted and can be deleted again', async () => {
+    await put(0)
+    await call('DELETE')
+    const marker = {
+      sub: { S: 'alice' },
+      id: { S: ID },
+      state: { S: 'deleted' },
+      // For a rollback: the previous code reads these from every entry.
+      version: { N: '0' },
+      createdAt: { S: '1970-01-01T00:00:00.000Z' },
+      updatedAt: { S: '1970-01-01T00:00:00.000Z' },
+    }
+    expect([...aws.items.values()]).toEqual([marker])
+    expect((await call('DELETE')).status).toBe(200)
+    expect([...aws.items.values()]).toEqual([marker])
+    expect(await listOf()).toEqual([])
+    for (const last of ['2', '3', '4']) expect((await put(0, { id: ID.slice(0, -1) + last })).status).toBe(200)
+  })
+
   test('keeps the version when a retried update is refused after it landed', async () => {
     aws.state.retryUpdate = true
     expect((await put(0)).status).toBe(200)
@@ -180,19 +240,19 @@ describe('partial failures', () => {
     aws.state.fail = undefined
     expect(await listOf()).toEqual([expect.objectContaining({ id: ID, state: 'incomplete' })])
     await call('DELETE')
-    expect(aws.objects.size + aws.items.size).toBe(0)
+    expect(aws.objects.size + entries().length).toBe(0)
   })
 
-  test.each(['UpdateItem', 'ListObjectVersions', 'DeleteObjects', 'DeleteItem'])(
+  test.each(['UpdateItem', 'ListObjectVersions', 'DeleteObjects', 'PutItem'])(
     'a delete failing at %s reports it, and a retry finishes',
     async (step) => {
       await put(0)
       aws.state.fail = step
       expect(await call('DELETE')).toEqual({ status: 502, body: { code: 'delete_incomplete' } })
-      expect(aws.items.size).toBe(1)
+      expect(entries()).toHaveLength(1)
       aws.state.fail = undefined
       expect((await call('DELETE')).status).toBe(200)
-      expect(aws.objects.size + aws.items.size).toBe(0)
+      expect(aws.objects.size + entries().length).toBe(0)
     },
   )
 
@@ -389,7 +449,7 @@ describe('schema 2 (#59)', () => {
     expect(JSON.parse(stored(1)).schema).toBe(2)
 
     expect((await call('DELETE')).status).toBe(200)
-    expect(aws.objects.size + aws.items.size).toBe(0)
+    expect(aws.objects.size + entries().length).toBe(0)
   })
 
   test('still takes the schema 1 form from a tab loaded before this format', async () => {

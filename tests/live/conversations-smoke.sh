@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Live checks of saved conversations (#139): save, list, read, update and delete
 # through the API, then forged and swapped tokens, then what IAM and KMS refuse,
-# then that nothing is left.
+# then that only a marker of the deleted conversation is left.
 # Run by the repository owner, from a checkout whose infra/dev is initialized,
 # with an AWS session. It never calls the model.
 #
@@ -10,6 +10,7 @@
 # It asks for your access token and ID token without echoing them (both are in
 # the response of the browser's "token" request). Neither is printed, saved, or
 # put on a command line. It creates one conversation of made-up text and removes it.
+# A deleted conversation leaves a marker (its ID, no content), so each run adds one.
 set -euo pipefail
 
 [ "$#" -eq 2 ] || { echo "usage: $0 <api-url> <allowed-origin>" >&2; exit 2; }
@@ -231,8 +232,14 @@ check "read after delete" 404
 left="$(aws s3api list-object-versions --bucket "$bucket" --prefix "users/$sub/$id" --output json |
   node -e 'const r = JSON.parse(require("fs").readFileSync(0).toString() || "{}"); console.log((r.Versions?.length ?? 0) + (r.DeleteMarkers?.length ?? 0))')"
 if [ "$left" = 0 ]; then pass "no object version or delete marker is left"; else fail "$left versions are left"; fi
-entry="$(aws dynamodb get-item --table-name "$table" --key "$item" --consistent-read --query Item --output text)"
-if [ -z "$entry" ] || [ "$entry" = None ]; then pass "no entry is left"; else fail "the entry is left"; fi
+entry="$(aws dynamodb get-item --table-name "$table" --key "$item" --consistent-read --output json)"
+if printf '%s' "$entry" | node -e '
+  const i = JSON.parse(require("fs").readFileSync(0).toString() || "{}").Item ?? {}
+  const only = ["createdAt", "id", "state", "sub", "updatedAt", "version"].join()
+  process.exit(i.state?.S === "deleted" && Object.keys(i).sort().join() === only ? 0 : 1)'
+then pass "only the marker is left"; else fail "the entry is not a bare marker"; fi
+call PUT "/conversations/$id" "{\"version\":0,\"messages\":$first}"
+check "a first save of a deleted conversation" 404 'r.code === "not_found"'
 [ "$failures" -gt 0 ] || created=false
 
 [ "$failures" -eq 0 ] || { echo "$failures check(s) failed" >&2; exit 1; }

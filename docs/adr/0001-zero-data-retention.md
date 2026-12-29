@@ -24,10 +24,18 @@ OpenChat exists to show the difference between a consumer chat that keeps histor
 
 **No DynamoDB point-in-time recovery.** A recoverable copy of a deleted conversation would break the promise.
 
+**A deleted conversation leaves a marker ([#214](https://github.com/jc9-duck/openchat/issues/214)).** Its entry is replaced by the user's `sub`, the random conversation ID, and `deleted`: no title, content, hash, or date (the date fields hold 1970-01-01, for the previous code). Without it, a device whose first save got no reply, or a save still running, creates the conversation again. The marker is not listed or counted, and is kept until the table is removed.
+
+- *Rejected: ask the user before saving again.* It cannot stop a delete that overtakes a save already on its way.
+- *Rejected: expire the marker.* A tab can retry at any later time, and expiry needs a table setting.
+
 ## Consequences
 
 - **A delete cannot be undone**, and a lost or deleted key makes its conversations unreadable for good.
-- **Versioning is not a backup.** It keeps history until the conversation is deleted, then keeps nothing.
+- **Versioning is not a backup.** It keeps history until the conversation is deleted, then keeps only the marker above.
+- Deleting an ID that was never saved leaves a marker too, so a user can add markers without limit, among their own entries only.
+- A conversation deleted before markers existed has none, so a device still holding it unconfirmed can save it again.
+- **Rolling back** to the version before markers: each marker is listed as an untitled conversation dated 1970 and counts toward the conversation limit. It cannot be opened or saved. Deleting it removes the marker, and with it the protection for that ID.
 - Each save stores the whole conversation again. At the default limits this is under USD 0.20 per user per month, even with every save at the largest size.
 - A saved conversation also records, per reply, its status, model, effort, and token counts, and may hold message IDs, a parent, and an attempt number (schema 2, #59). They are in the same encrypted object, under the same key and rules. With Zero Data Retention on, none of it is stored.
 - **Those records come from the browser.** A user can change their own, so they are shown, never used for caps or billing.

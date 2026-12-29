@@ -19,7 +19,7 @@ export function fakeAws() {
   const items = new Map<string, Item>()
   const objects = new Map<string, { id: string; body: string; keyId: string }[]>()
   const calls: string[] = []
-  const state = { policies: [] as (string | undefined)[], fail: undefined as string | undefined, next: 0, beforeUpdate: undefined as (() => void) | undefined, retryUpdate: false, stsError: undefined as Error | undefined }
+  const state = { policies: [] as (string | undefined)[], fail: undefined as string | undefined, next: 0, beforeUpdate: undefined as (() => void) | undefined, retryUpdate: false, stsError: undefined as Error | undefined, before: undefined as ((op: string) => Promise<void>) | undefined }
 
   const hit = (name: string) => {
     calls.push(name)
@@ -51,6 +51,7 @@ export function fakeAws() {
     const dynamo = {
       send: async (command: { constructor: { name: string }; input: Input }) => {
         const op = command.constructor.name.replace('Command', '')
+        await state.before?.(op)
         hit(op)
         const input = command.input as unknown as {
           Key: { sub: { S: string }; id: { S: string } }
@@ -71,15 +72,22 @@ export function fakeAws() {
         if (op === 'DeleteItem') items.delete(at)
         if (op === 'PutItem') {
           const seen = input.ExpressionAttributeValues?.[':seen']
-          if (seen ? existing?.updatedAt.S !== seen.S : existing) throw named('ConditionalCheckFailedException')
+          const conditional = 'ConditionExpression' in command.input
+          if (seen ? existing?.updatedAt.S !== seen.S : conditional && existing) throw named('ConditionalCheckFailedException')
           items.set(at, { ...input.Item })
         }
         if (op === 'UpdateItem') {
           const values = input.ExpressionAttributeValues
-          if (!existing) throw named('ConditionalCheckFailedException')
-          if (!values[':next']) items.set(at, { ...existing, state: values[':deleting'] })
-          else {
-            if (existing.version.N !== values[':expected'].N || existing.state.S === 'deleting') {
+          // A delete's mark creates the entry if there is none.
+          if (!values[':next']) {
+            const stub = { sub: key.sub, id: key.id, version: values[':zero'], createdAt: values[':at'], updatedAt: values[':at'] }
+            items.set(at, { ...(existing ?? stub), state: values[':deleting'] })
+          } else {
+            const { ConditionExpression } = command.input as { ConditionExpression?: string }
+            const blocked = [':deleting', ':deleted']
+              .filter((name) => ConditionExpression?.includes(`#state <> ${name}`))
+              .map((name) => values[name].S)
+            if (!existing || existing.version.N !== values[':expected'].N || blocked.includes(existing.state.S)) {
               throw named('ConditionalCheckFailedException')
             }
             items.set(at, {
@@ -100,6 +108,7 @@ export function fakeAws() {
     const s3 = {
       send: async (command: { constructor: { name: string }; input: Input }) => {
         const op = command.constructor.name.replace('Command', '')
+        await state.before?.(op)
         hit(op)
         const input = command.input as unknown as {
           Key: string

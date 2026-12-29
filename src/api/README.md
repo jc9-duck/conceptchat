@@ -159,6 +159,8 @@ The heaviest reply (five calls at these limits and 8,000 characters of text) is 
 - **Schema 3 is written only for a conversation with a tool part**; all others are still schema 2.
 - An object with any other schema number is not returned (`500 failed`).
 
+**Rolling back** to the version before delete markers (#214): see [ADR 0001](../../docs/adr/0001-zero-data-retention.md#consequences). Saved conversations are unaffected.
+
 **Rolling back** to the version before memory (#165): it refuses to save a conversation whose replies record `memories`.
 
 **Rolling back** to the version before schema 3: only conversations that used a tool are affected. They stay listed and can be deleted, but cannot be opened until schema 3 is deployed again. A tab still running the newer app gets `400` on saving such a conversation.
@@ -170,7 +172,7 @@ The heaviest reply (five calls at these limits and 8,000 characters of text) is 
 | List | `{"conversations":[{"id","title","version","state","createdAt","updatedAt"}]}`, newest first. `title` is null if it cannot be decrypted |
 | Read | The same fields plus `messages` as above, in the order saved |
 | Save | The same fields without `messages` |
-| Delete | `{"id","deleted":true}`, also when there was nothing to delete |
+| Delete | `{"id","deleted":true}`, also when there was nothing to delete. The ID can never be saved again |
 
 `state` is `saved`, `incomplete` (a first save did not finish: retry with `version` 0, or delete), or `deleting` (delete again).
 
@@ -190,7 +192,7 @@ The heaviest reply (five calls at these limits and 8,000 characters of text) is 
 | `conversation_max_bytes`, per request | 393,216 |
 | `conversation_max_versions`, saves of one conversation | 200 |
 
-**Order of a save:** record a new conversation first, so no content is ever unlisted; write the object; then point the entry at that version, only if the entry is unchanged. **Order of a delete:** mark the entry, remove every version, then remove the entry.
+**Order of a save:** record a new conversation first, so no content is ever unlisted; write the object; then point the entry at that version, only if the entry is unchanged. **Order of a delete:** mark the entry, creating it if there is none, remove every version, then replace the entry with a marker holding only the ID. Saving a deleted ID gives `404 not_found`, or `409` while the delete is still running ([why](../../docs/adr/0001-zero-data-retention.md)).
 
 ## Adding a route
 
