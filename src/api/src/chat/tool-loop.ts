@@ -13,6 +13,11 @@ export const MODEL_RESERVE_MS = 30_000
 
 export { allowedTools }
 
+/** What the model is told after Don't allow. It otherwise tends to ask again. */
+const DENIED =
+  'The user did not approve this call, so it was not run. Do not ask to use a tool again in this reply. ' +
+  'Answer from what you know, say that you did not look it up, and do not present links as checked.'
+
 /** The steps as Bedrock expects them: what the model asked, then each result. */
 export function stepMessages(steps: Step[]): Message[] {
   return steps.flatMap(({ text, calls, results }): Message[] => [
@@ -54,7 +59,7 @@ export async function runCalls(
   const run = async (call: Call): Promise<{ status: Result['status']; text: string }> => {
     if (call.refused !== undefined) return { status: 'failed', text: `Not run: ${call.refused}.` }
     if (decisions[call.id] !== 'approve') {
-      return { status: 'denied', text: 'The user did not approve this call, so it was not run.' }
+      return { status: 'denied', text: DENIED }
     }
     const allowed = tools.get(gatewayName(call.server, call.tool))
     // Checked again: the list may have changed since the user was asked.
