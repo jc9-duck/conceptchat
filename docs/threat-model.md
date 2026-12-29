@@ -2,7 +2,7 @@
 
 What could go wrong with OpenChat, what stops it, and what does not (#37).
 
-Written on 2026-12-28 and reviewed again on 2026-12-29, from the code and OpenTofu on `main` at commit `793e295`, not from the plan. It is a proof of concept's own review, not an independent audit (#168) or an IAM review (#38). Nothing was run against AWS to write it: "live" results below come from the repository's records.
+Written on 2026-12-28 and reviewed again on 2026-12-29, from the code and OpenTofu on `main` at commit `793e295`, not from the plan. The rows on links after a tool call were updated with the #197 fix. It is a proof of concept's own review, not an independent audit (#168) or an IAM review (#38). Nothing was run against AWS to write it: "live" results below come from the repository's records.
 
 The repository is public, so this page leaves out detail that would help someone attack a running copy. Report vulnerabilities as [SECURITY.md](../SECURITY.md) says.
 
@@ -30,7 +30,7 @@ The gaps with the worst outcome if they go wrong, and where each is tracked. The
 | A compromised dependency would run with the owner's AWS rights during a deploy | #177, #6 |
 | An unreviewed change can reach `main`, and an agent's limits are partly only instructions | #7 |
 | The cap counts chats, not money; one user can use all of it; the worst month is over the budget; the cap has not been tried live | #160, #36, #178 |
-| Text from a tool can mislead the model, and links in later replies are clickable; most tool controls have not been tried live | #197, #196 |
+| Text from a tool can mislead the model; most tool controls have not been tried live | #197, #196 |
 | Memory's tamper and delete controls have not been tried live | #209 |
 | Zero Data Retention depends on account settings that nothing enforces | #176 |
 | A finder has no private way to report | #175 |
@@ -176,7 +176,7 @@ The chat function calls an AgentCore Gateway with its IAM role. The Gateway's ow
 | --- | --- | --- | --- |
 | A server or tool that was not approved is called | A list in `config/`, checked when the model asks and again before running (`chat-tools.ts`, `tool-loop.ts`, `tool-loop.test.ts`); the chat role may call only this Gateway | **The Gateway offers every tool a server has** (#197). IAM cannot allow one tool and not another, and anyone in the account allowed to call the Gateway can call them all, outside the chat cap | **Code** |
 | A call runs without approval, or the browser forges a call or result | The server signs the half-finished reply (HMAC over user, model, servers, history and calls, valid 10 minutes) and checks it before counting or running anything (`approval.ts`) | The same approval can be replayed within 10 minutes. That is tolerable only for read-only tools, and costs a chat each time. Anyone who can read the function's settings or the state can sign one | Approved calls **Live** on 2026-12-28; refusal, altered, expired and another user are **Code** (#196) |
-| **Prompt injection**: a result or pasted text tells the model to call a tool or send data out | A result reaches the model only as a tool result; every later call needs its own approval; results are plain text; links in a reply that used a tool are written out (`Markdown.tsx`, `tools.test.tsx`) | The answer can still be misled. **Links in later replies can be clicked**, though they may carry what a result said (#197) | **Code** (#196) |
+| **Prompt injection**: a result or pasted text tells the model to call a tool or send data out | A result reaches the model only as a tool result; every later call needs its own approval; results are plain text; links in every reply from the first tool call on are written out (`history.ts`, `Markdown.tsx`, `tools.test.tsx`, `tool-saving.test.tsx`) | The answer can still be misled. A conversation saved before tool calls were saved holds no record of them, so its links can be clicked | **Code** (#196) |
 | Data leaves through a call's arguments | Off by default, with a notice naming the server; full arguments shown; 2 KB limit; hidden characters refused; the reader is limited to two AWS sites | A user may approve without reading. Arguments can include memories. The server applies its own rules, and the AWS server's terms are not recorded (#197) | **Code** (#196) |
 | A server changes what its tool does, or sends too much | Names, descriptions and schemas are pinned in the repository; only text is used; chat reads at most 64 KB and keeps at most 8 KB a result | Its behavior and results can still change. Timeouts and the 64 KB limit are not tested (#197). What the Gateway keeps of a call is not known | Gateway, target and both tools **Live** on 2026-12-28; limits **Code** |
 | Loops run up cost | At most 5 calls a reply, counted from the signed steps; each continuation counts against the cap (`tool-steps.ts`, `tool-loop.test.ts`) | A new message starts a new count. The worst month roughly doubles | **Code** (#196) |
@@ -198,7 +198,7 @@ The chat function now receives the ID token when a user has memory in use. It na
 | A stolen session adds a memory that steers every later chat | It shows in the panel and the count; 20 memories of 500 characters by default; hidden characters refused | Nothing prevents it. It stays until someone notices and deletes it | **Code** |
 | One user reads or changes another's | The same `sub` conditions as saved conversations (`conversations.tf`) | Not tried live for memory, or with two users (#145, #209) | **Code** |
 | A compromised chat function reaches more than memories | Its own role has no access to saved data | **The narrowing is its own code's.** With the ID token it could ask for the full data role (#210) | **No** |
-| Memories leave through a tool call or a link | The model is told not to; the approval warns; links are written out in replies given memories while a tool was on, and in any reopened one | A live reply with no tool on has ordinary links | **Code** |
+| Memories leave through a tool call or a link | The model is told not to; the approval warns; links are written out in replies given memories while a tool was on, in any reopened one, and in every reply from the first tool call on | A live reply with no tool on, in a conversation that has made no tool call, has ordinary links | **Code** |
 | "Delete" leaves a copy | One item per memory, no versions or point-in-time recovery, so delete removes it (`store.ts`) | CloudTrail keeps the record that the key was used | **Code** (#209) |
 
 ## Open follow-ups
@@ -216,7 +216,7 @@ The chat function now receives the ID token when a user has memory in use. It na
 | #179 | Tighten what discovery can offer and call |
 | #180 | Delete racing a save |
 | #196 | The owner's live checks for tools |
-| #197 | Gaps left after tools: later links, server terms, untested paths |
+| #197 | Gaps left after tools: server terms, untested paths |
 | #209 | Memory's live checks |
 | #210 | Decide on the chat function's reach for memory |
 
