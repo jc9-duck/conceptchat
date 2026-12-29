@@ -186,14 +186,14 @@ function table(initial?: Status) {
 const env = { CHAT_ENABLED: 'true', STATUS_TABLE: 'status', MAX_OUTPUT_TOKENS: '4096', CALL_TIMEOUT_MS: '1000' }
 
 /** Runs one check against what Bedrock lists, with `dead` models refused. */
-async function check(dynamo: object, ids: string[], dead: string[] = [], listingFails = false) {
+async function check(dynamo: object, ids: string[], dead: string[] = [], listingFails = false, priced = list) {
   const asked: string[] = []
   const summary = await checkModels({
     dynamo: dynamo as never,
     env,
     now: () => NOW,
     remainingMs: () => 900_000,
-    fetch: (async () => new Response(JSON.stringify(list))) as typeof fetch,
+    fetch: (async () => new Response(JSON.stringify(priced))) as typeof fetch,
     models: {
       send: async () => {
         if (listingFails) throw new Error('very-private-detail')
@@ -268,6 +268,89 @@ describe('the list keeps itself', () => {
     const dynamo = table()
     await check(dynamo, [GEMMA])
     expect((await check(dynamo, [GEMMA], [GEMMA])).added).toEqual([GEMMA])
+  })
+})
+
+describe('a price missing from the list (#216)', () => {
+  const QWEN = 'qwen.qwen3-32b-v1:0'
+  const gemmaRow: [string, string, number, number] = ['google.gemma-3-12b-it-mantle', 'Gemma 3 12B', 0.09, 0.29]
+  const gemmaOnly = rows([gemmaRow])
+  const withQwen = (input: number) => rows([gemmaRow, ['qwen.qwen3-32b', 'Qwen3 32B', input, 0.6]])
+
+  const both = async () => {
+    const dynamo = table()
+    await check(dynamo, [GEMMA, QWEN])
+    return dynamo
+  }
+  /** A check in which the price list has no row for Qwen. */
+  const missing = (dynamo: object, ids = [GEMMA, QWEN], dead: string[] = []) => check(dynamo, ids, dead, false, gemmaOnly)
+  const qwenIn = async (dynamo: object) => (await dynamo_get(dynamo)).found?.find(({ id }) => id === QWEN)
+
+  test('keeps an offered model at its last known price for two checks, then drops it', async () => {
+    const dynamo = await both()
+    for (const priceMissed of [1, 2]) {
+      expect((await missing(dynamo)).added).toEqual([GEMMA, QWEN])
+      expect(await qwenIn(dynamo)).toMatchObject({ priceMissed, price: { inputUsdPerMillion: 0.15 } })
+    }
+    expect((await missing(dynamo)).added).toEqual([GEMMA])
+    expect((await missing(dynamo)).added).toEqual([GEMMA])
+  })
+
+  test('takes the new price and starts the count again when the price is back', async () => {
+    const dynamo = await both()
+    await missing(dynamo)
+    await missing(dynamo)
+    await check(dynamo, [GEMMA, QWEN], [], false, withQwen(0.1))
+    expect(await qwenIn(dynamo)).toMatchObject({ price: { inputUsdPerMillion: 0.1 } })
+    expect(await qwenIn(dynamo)).not.toHaveProperty('priceMissed')
+    await missing(dynamo)
+    expect((await missing(dynamo)).added).toEqual([GEMMA, QWEN])
+  })
+
+  test('counts checks in which every model failed', async () => {
+    const dynamo = await both()
+    await missing(dynamo, [GEMMA, QWEN], [GEMMA, QWEN])
+    await missing(dynamo, [GEMMA, QWEN], [GEMMA, QWEN])
+    expect((await missing(dynamo, [GEMMA, QWEN], [GEMMA, QWEN])).added).toEqual([GEMMA])
+  })
+
+  test('does not count a check that could not read Bedrock', async () => {
+    const dynamo = await both()
+    await missing(dynamo)
+    await check(dynamo, [GEMMA, QWEN], [], true)
+    expect(await qwenIn(dynamo)).toMatchObject({ priceMissed: 1 })
+  })
+
+  test('never adds a model that was not offered', async () => {
+    const dynamo = table()
+    await check(dynamo, [GEMMA, QWEN], [QWEN])
+    const { added, asked } = await missing(dynamo)
+    expect(added).toEqual([GEMMA])
+    expect(asked).not.toContain(QWEN)
+  })
+
+  test('drops it at once if it is no longer listed', async () => {
+    expect((await missing(await both(), [GEMMA])).added).toEqual([GEMMA])
+  })
+
+  test('drops it at once if the price it has is over the limit', async () => {
+    const dynamo = await both()
+    await check(dynamo, [GEMMA, QWEN], [], false, withQwen(0.62))
+    expect((await missing(dynamo)).added).toEqual([GEMMA])
+  })
+
+  test.each([
+    ['Legacy', listed(QWEN, 'Qwen3 32B', { modelLifecycle: { status: 'LEGACY' } }), QWEN],
+    ['excluded', listed('qwen.qwen3-max', 'Qwen3 Max'), 'qwen.qwen3-max'],
+  ])('never keeps a model that is %s', (_, model, id) => {
+    const last = [{ id, name: id, provider: 'Qwen', price: { inputUsdPerMillion: 0.1, outputUsdPerMillion: 0.1 } }]
+    expect(candidates([model], prices, 4096, last).found).toEqual([])
+  })
+
+  test('keeps the last list, as before, if no model at all qualifies', async () => {
+    const dynamo = table()
+    await check(dynamo, [QWEN])
+    for (let run = 0; run < 4; run++) expect((await missing(dynamo, [QWEN])).added).toEqual([QWEN])
   })
 })
 

@@ -61,8 +61,9 @@ export function nextStatus(
   const checkedAt = now.toISOString()
   if (!results.some((result) => result.ok)) {
     const { choices = [], found = [], released = {} } = previous ?? {}
-    // A model that is no longer listed still goes.
-    return { checkedAt, choices, found: found.filter(({ id }) => listed.some((entry) => entry.id === id)), released }
+    // A model that is no longer listed still goes. This check's entries are
+    // kept, so that a missing price is still counted (#216).
+    return { checkedAt, choices, found: listed.filter(({ id }) => found.some((entry) => entry.id === id)), released }
   }
   const choices = results.map(({ choice, ok, failure }): ChoiceStatus => {
     const before = previous?.choices.find((entry) => same(entry, choice))

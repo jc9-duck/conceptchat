@@ -138,7 +138,7 @@ With the toggle on, this app does not store the conversation: no messages, title
 | Threat | What stops it today | What does not | Tested |
 | --- | --- | --- | --- |
 | An unsuitable or costly model is offered | Approved families, exclusions, a price ceiling, and it must answer (`config/models.json`, `discovery.test.ts`, `models.test.ts`) | New models in a family arrive with no license or suitability review (#179) | **Code** |
-| Bad or missing data from AWS ends chat or widens the list | Previous results are kept; nothing is added without passing | The price ceiling is not re-applied to kept models if no candidate at all qualifies (#179) | **Code** |
+| Bad or missing data from AWS ends chat or widens the list | If Bedrock or the price list cannot be read, or no model at all qualifies, the last list is kept. A found model with no price keeps its [last known one](../config/README.md#a-price-missing-from-the-list) for 2 checks and is dropped at the 3rd. Nothing is added without passing | For those 2 checks the real price is unknown and may be over the ceiling. The ceiling and the 3rd-check drop do not apply to the kept list if no candidate at all qualifies (#179) | **Code** |
 | A rule is tightened but the old list stays | Chat's IAM policy changes at once for a removed family (`chat.tf`) | Other changes wait for the daily check unless deployed with `--check-models` (#185) | **No** |
 | The stored list is tampered with | Only the check's role and account administrators can write it | | **No** |
 

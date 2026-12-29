@@ -23,7 +23,12 @@ export interface Found {
   /** The publisher, which the picker groups by. */
   provider: string
   price: Price
+  /** Checks in a row that found no price (#216). `price` is then the last one known. */
+  priceMissed?: number
 }
+
+/** A model already found is dropped by this many checks in a row without a price. */
+export const MISSED_PRICES_TO_DROP = 3
 
 export interface Skipped {
   id: string
@@ -113,8 +118,17 @@ const usable = (model: FoundationModelSummary) =>
   Boolean(model.inferenceTypesSupported?.includes('ON_DEMAND')) &&
   (model.modelLifecycle?.status ?? 'ACTIVE') === 'ACTIVE'
 
-/** Which listed models are worth asking. */
-export function candidates(listed: FoundationModelSummary[], prices: Map<string, Price>, maxTokens: number) {
+/**
+ * Which listed models are worth asking. One in `last`, the models already found,
+ * keeps its last known price while the price list misses it for a check or two,
+ * so that a gap or a renamed row does not remove a working model (#216).
+ */
+export function candidates(
+  listed: FoundationModelSummary[],
+  prices: Map<string, Price>,
+  maxTokens: number,
+  last: Found[] = [],
+) {
   const { families, exclude, maxModelUsdPerChat } = catalog.discovery
   const found: Found[] = []
   const skipped: Skipped[] = []
@@ -122,13 +136,20 @@ export function candidates(listed: FoundationModelSummary[], prices: Map<string,
     const id = model.modelId ?? ''
     const family = families.find(({ prefix }) => id.startsWith(prefix))
     if (!family || exclude.some((part) => id.includes(part)) || !usable(model)) continue
-    const price = prices.get(key(id)) ?? prices.get(key(model.modelName ?? ''))
+    let price = prices.get(key(id)) ?? prices.get(key(model.modelName ?? ''))
+    let priceMissed: number | undefined
+    const before = price ? undefined : last.find((entry) => entry.id === id)
+    if (before) {
+      const missed = (before.priceMissed ?? 0) + 1
+      if (missed < MISSED_PRICES_TO_DROP) [price, priceMissed] = [before.price, missed]
+    }
     if (!price) skipped.push({ id, reason: 'no_price' })
     else if (largestChatUsd(price, maxTokens) > maxModelUsdPerChat) skipped.push({ id, reason: 'too_dear' })
     else {
       const name = model.modelName ?? id
       const named = name.toLowerCase().includes(family.publisher.toLowerCase())
-      found.push({ id, name: named ? name : `${family.publisher} ${name}`, provider: family.publisher, price })
+      const shown = named ? name : `${family.publisher} ${name}`
+      found.push({ id, name: shown, provider: family.publisher, price, ...(priceMissed && { priceMissed }) })
     }
   }
   return { found, skipped }
@@ -150,6 +171,7 @@ export async function discover(
   get: typeof fetch,
   region: string,
   maxTokens: number,
+  last: Found[] = [],
 ) {
   const [{ modelSummaries }, response] = await Promise.all([
     bedrock.send(new ListFoundationModelsCommand({}), { abortSignal: AbortSignal.timeout(PRICE_TIMEOUT_MS) }),
@@ -157,5 +179,6 @@ export async function discover(
   ])
   if (!response.ok) throw new Error('price list unavailable')
   const listed = modelSummaries ?? []
-  return { ...candidates(listed, readPrices((await response.json()) as PriceList), maxTokens), released: releases(listed) }
+  const prices = readPrices((await response.json()) as PriceList)
+  return { ...candidates(listed, prices, maxTokens, last), released: releases(listed) }
 }

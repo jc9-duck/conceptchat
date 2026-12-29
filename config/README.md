@@ -28,7 +28,7 @@ Each check lists the Bedrock models in the Region and asks those that meet every
 | ID starts with an approved family: Nemotron, gpt-oss, Qwen3, Gemma, Ministral 3, GLM, DeepSeek, Kimi, MiniMax | `discovery.families` |
 | ID contains none of `guard`, `embed`, `-max` (safety classifiers, embeddings, closed Qwen) | `discovery.exclude` |
 | Text in, streamed text out, callable directly in the Region, not marked Legacy | Bedrock's listing |
-| AWS's [public price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json) has a Standard price, and the [largest request](#the-price-limit) with 4,096 output tokens costs at most USD 0.03 | `discovery.maxModelUsdPerChat` |
+| AWS's [public price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json) has a Standard price (a model already found may [miss one briefly](#a-price-missing-from-the-list)), and the [largest request](#the-price-limit) with 4,096 output tokens costs at most USD 0.03 | `discovery.maxModelUsdPerChat` |
 
 The price limit keeps the chat cap meaningful, so dearer open models (DeepSeek V3.2, Kimi, MiniMax, the large Qwen3 and GLM) are left out although their families are listed. Amazon Ergo is left out: it needs cross-Region inference and is far above the limit.
 
@@ -118,6 +118,15 @@ A function runs the probe once a day (EventBridge Scheduler) and when you run `b
 With `tools_enabled`, the check also tests tool use (#150): the model asks for a made-up tool, answers from its result, and leaves it alone on a plain question, sent as chat will send it (reasoning left out, the result as text). Nothing is executed. A level is tested once, after it passes the check above; a model gets tools only if **every offered level** passes. A first failure is tried again on the next check before it is saved as "no". A throttle or timeout saves nothing. The tests run in the time the ordinary check leaves, so a slow run finishes them another day. To test everything again, raise `TOOL_TEST_VERSION` in [`status.ts`](../src/api/src/models/status.ts). `GET /models` reports `"tools": true`, and chat refuses tools for any other model.
 
 Only the failing level is hidden; a model goes when none of its levels is left. A model no longer listed goes at once. If Bedrock or the price list cannot be read, or they leave no candidate at all, the models already found are asked again and none is added. A check in which nothing passed counts against no level.
+
+### A price missing from the list
+
+A gap or a renamed row in AWS's price list does not remove a working model at once (#216). **A model already found keeps its last known price for 2 checks in a row without one, and is dropped at the 3rd** (about 2 to 3 days at one check a day; a check run by a deploy counts too). When the price is found again, it is used and the count starts again. A model dropped this way returns only once it has a price and answers.
+
+- The limit is applied to the last known price. **The real price may have changed**, so during those checks a model that became dearer can still be offered, and the app's cost estimate uses the old price.
+- It never adds a model that was not already found. A model no longer listed, marked Legacy, excluded, or with a price over the limit still goes at once.
+- A check that cannot read Bedrock or the price list does not count.
+- **The 3 checks do not apply if no model at all qualifies** (every price gone, for example). The last list is then kept, as described below, until a check finds one that does (#179).
 
 **The last list is kept however old it is**, so that a stopped check does not end chat. **Before any check has passed, there is no model**, and the app says chat is not ready. If the app or the chat function cannot read the result, nothing can be sent.
 
