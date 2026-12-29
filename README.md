@@ -20,7 +20,9 @@ The [threat model](docs/threat-model.md#highest-risks) lists the other gaps.
 
 **Deploy your own:** use a domain you own, or none and the CloudFront address. Follow [Deploy your own copy](infra/README.md#deploy-your-own-copy). You need an AWS account on the **Paid account plan**: the Free plan cannot subscribe to the CloudFront plan the site uses.
 
-**Before you do: it can cost you money, and nothing here stops the bill.** The chat cap counts chats. It is **not a spending cap**. These are estimates from list prices in `us-east-1`, not measurements:
+**Before you do: it can cost you money, and nothing here stops the bill.** The chat cap counts chats. It is **not a spending cap**. These are estimates from list prices in `us-east-1`, not measurements.
+
+**In normal use, the main cost is inference: the model calls to Amazon Bedrock.** The rest of the infrastructure costs little. A typical chat on the default model is about USD 0.0012 in model charges, and API Gateway and DynamoDB add a few millionths of a dollar each ([cost inventory](docs/cost.md#chat-f-29-f-30)). Two KMS keys are the one fixed charge. The daily model check also calls models when nobody is chatting. Heavy abuse of the public API is the exception, where request charges dominate:
 
 - **The worst month at the default chat cap** is about USD 21 for models and the chat function, or about USD 42 with tools on ([threat model](docs/threat-model.md#chat-and-its-caps-denial-of-wallet)). The cap has not been tried live ([#178](https://github.com/jc9-duck/openchat/issues/178)).
 - **If someone holds the public API at every throttle** for a month, API requests alone are about USD 520, plus data transfer, Lambda, and logs ([cost inventory](docs/cost.md#base-api-f-16-f-17)).
