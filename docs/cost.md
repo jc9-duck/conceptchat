@@ -88,7 +88,9 @@ Each run asks each [discovered model](../config/README.md#which-models-are-offer
 | Worst: every model only reasons and each retry uses 4,096 tokens | About USD 0.30 | About **USD 9** |
 | Function time, worst: 900 seconds at 256 MB | Under USD 0.01 | About USD 0.10 |
 
-Each deploy adds one run. These are estimates from AWS's prices; nothing has been measured. The bounds are the price limit, the schedule (once a day), no rerun of a failed run, at most one retry of a request, `chat_max_output_tokens`, and the time limit of each call. The chat cap does not count these calls, so add them to the [capped figures](#chat-f-29-f-30). `chat_enabled = false` stops them.
+**Tool tests (#150), only with `tools_enabled`.** Each model and level is tested once, with 3 calls, when it first passes; a failure is tested once more. The owner's probe of 16 models made 71 calls for about USD 0.0034. Worst case for 40 pairs, every call using its whole output: about USD 1.20, once. A new test version tests them all again.
+
+A deploy adds a run only with `--check-models`, or when it creates the check. These are estimates from AWS's prices; nothing has been measured. The bounds are the price limit, the schedule (once a day), no rerun of a failed run, at most one retry of a request, `chat_max_output_tokens`, and the time limit of each call. The chat cap does not count these calls, so add them to the [capped figures](#chat-f-29-f-30). `chat_enabled = false` stops them.
 
 **Models and the chat cap.** Every offered model is within the price limit, so the [capped figures](#chat-f-29-f-30) bound all of them.
 

@@ -132,6 +132,7 @@ async function check(dynamo: object, ids: string[], dead: string[] = [], listing
     dynamo: dynamo as never,
     env,
     now: () => NOW,
+    remainingMs: () => 900_000,
     fetch: (async () => new Response(JSON.stringify(list))) as typeof fetch,
     models: {
       send: async () => {

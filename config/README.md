@@ -92,6 +92,10 @@ A function runs the probe once a day (EventBridge Scheduler) and when you run `b
 | Access denied or model not found | Hidden at once |
 | Anything else (throttle, timeout, service error, broken reply, no text) | Hidden after 3 checks in a row |
 
+### Which models get tools
+
+With `tools_enabled`, the check also tests tool use (#150): the model asks for a made-up tool, answers from its result, and leaves it alone on a plain question, sent as chat will send it (reasoning left out, the result as text). Nothing is executed. A level is tested once, after it passes the check above; a model gets tools only if **every offered level** passes. A first failure is tried again on the next check before it is saved as "no". A throttle or timeout saves nothing. The tests run in the time the ordinary check leaves, so a slow run finishes them another day. To test everything again, raise `TOOL_TEST_VERSION` in [`status.ts`](../src/api/src/models/status.ts). `GET /models` reports `"tools": true`; **chat does not use it yet.**
+
 Only the failing level is hidden; a model goes when none of its levels is left. A model no longer listed goes at once. If Bedrock or the price list cannot be read, or they leave no candidate at all, the models already found are asked again and none is added. A check in which nothing passed counts against no level.
 
 **The last list is kept however old it is**, so that a stopped check does not end chat. **Before any check has passed, there is no model**, and the app says chat is not ready. If the app or the chat function cannot read the result, nothing can be sent.

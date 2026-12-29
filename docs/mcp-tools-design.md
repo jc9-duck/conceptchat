@@ -1,6 +1,6 @@
 # Tools from MCP servers (#150): design
 
-**Status: proposed. Only build step 1 is written (the Gateway, off by default, and the owner's check), and the owner applied it on 2026-12-28.** Chat has no tools today. The [threat review](mcp-tools-review.md) is recorded separately. This design follows the [decisions on #150](https://github.com/jc9-duck/openchat/issues/150) and the [probe results](tool-use-results.md). AWS facts were read from AWS's documentation on 2026-12-28; nothing was deployed or called in an AWS account. What could not be confirmed is listed under [Unverified](#unverified).
+**Status: proposed. Build steps 1 (the Gateway and the owner's check, applied by the owner on 2026-12-28) and 2 (the tool test in the model check) are written.** Chat has no tools today. The [threat review](mcp-tools-review.md) is recorded separately. This design follows the [decisions on #150](https://github.com/jc9-duck/openchat/issues/150) and the [probe results](tool-use-results.md). AWS facts were read from AWS's documentation on 2026-12-28; nothing was deployed or called in an AWS account. What could not be confirmed is listed under [Unverified](#unverified).
 
 ## In short
 
@@ -62,6 +62,7 @@ So the Knowledge server is the simpler one. Against it:
 
 The daily model check gains a tool test: the probe's three steps (ask for a made-up tool, answer from its result, leave it alone on a plain question), sent exactly as chat will send them, **with reasoning dropped**.
 
+- It runs only while `tools_enabled`, in the time the ordinary check leaves of the function's 900 seconds. The ordinary result is stored first.
 - It runs for a model and effort level that has passed the ordinary check and has no saved tool result. So each is tested when it first appears, not daily.
 - The result is saved in the existing status item, with a test version number. Raising the number in code tests everything again.
 - A failure is tried once more on the next check before it is saved as "no", because one odd answer can fail a model. A throttle or timeout saves nothing.
