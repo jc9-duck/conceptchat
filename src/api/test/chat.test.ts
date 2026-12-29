@@ -37,6 +37,8 @@ interface Setup {
   streamFailure?: Error
   modelFailure?: Error
   counterFailure?: unknown
+  /** Thrown by the first counts, one each; the next one succeeds. */
+  counterFailures?: unknown[]
   statusFailure?: Error
   status?: object | null
   env?: Record<string, string>
@@ -53,8 +55,10 @@ async function run(setup: Setup = {}) {
     if (setup.modelFailure) throw setup.modelFailure
     return { stream: stream(setup.events ?? [delta('Hel'), delta('lo'), stop], setup.streamFailure) }
   })
+  const failures = [...(setup.counterFailures ?? [])]
   const dynamo = vi.fn<(command?: unknown) => Promise<object>>(async () => {
-    if (setup.counterFailure) throw setup.counterFailure
+    const failure = failures.shift() ?? setup.counterFailure
+    if (failure) throw failure
     return {}
   })
   const event = {
@@ -276,8 +280,67 @@ describe('the spending cap', () => {
   })
 
   test.each([
+    ['the day count', ['TransactionConflict', 'None']],
+    ['the month count', ['None', 'TransactionConflict']],
+    ['both counts', ['TransactionConflict', 'TransactionConflict']],
+  ])('tries again when another chat holds %s, then calls the model once', async (_, codes) => {
+    const result = await run({ counterFailures: [cancelled(...codes), cancelled(...codes)] })
+
+    expect(result.status).toBe(200)
+    // Two cancelled transactions wrote nothing; the third counts the chat, and no more follow.
+    expect(result.dynamo).toHaveBeenCalledTimes(3)
+    expect(result.bedrock).toHaveBeenCalledTimes(1)
+    expect(result.dynamo.mock.invocationCallOrder[2]).toBeLessThan(result.bedrock.mock.invocationCallOrder[0])
+  })
+
+  test('says to try again if the counts stay busy', async () => {
+    const random = vi.spyOn(Math, 'random')
+    const result = await run({ counterFailure: cancelled('TransactionConflict', 'None') })
+
+    expect(result.status).toBe(429)
+    expect(result.lines).toEqual([{ code: 'throttled' }])
+    expect(result.dynamo).toHaveBeenCalledTimes(4)
+    expect(random).toHaveBeenCalledTimes(3)
+    expect(result.bedrock).not.toHaveBeenCalled()
+    expect(logged).toEqual([['chat_refused: throttled']])
+  })
+
+  test.each([
+    [['ConditionalCheckFailed', 'TransactionConflict'], 'day_limit'],
+    [['TransactionConflict', 'ConditionalCheckFailed'], 'month_limit'],
+  ])('does not try again when a limit is reached as well (%s)', async (codes, code) => {
+    const result = await run({ counterFailure: cancelled(...codes) })
+
+    expect(result.lines).toEqual([{ code }])
+    expect(result.dynamo).toHaveBeenCalledTimes(1)
+    expect(result.bedrock).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['the limit is reached', cancelled('ConditionalCheckFailed', 'None'), 'day_limit'],
+    ['the table fails', named('AccessDeniedException'), 'failed'],
+  ])('stops if, on trying again, %s', async (_, then, code) => {
+    const result = await run({ counterFailures: [cancelled('TransactionConflict', 'None'), then] })
+
+    expect(result.lines).toEqual([{ code }])
+    expect(result.dynamo).toHaveBeenCalledTimes(2)
+    expect(result.bedrock).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['the table cannot be reached', named('AccessDeniedException')],
+    ['the cancellation is for something else', cancelled('ValidationError', 'None')],
+    // The write may have happened, so trying again could count the chat twice.
+    ['the outcome is unknown', named('InternalServerError')],
+  ])('counts only once when %s', async (_, failure) => {
+    const result = await run({ counterFailure: failure })
+
+    expect(result.dynamo).toHaveBeenCalledTimes(1)
+    expect(result.bedrock).not.toHaveBeenCalled()
+  })
+
+  test.each([
     ['the table cannot be reached', { counterFailure: named('AccessDeniedException') }],
-    ['the counts collide', { counterFailure: cancelled('TransactionConflict', 'None') }],
     ['no table is configured', { env: { USAGE_TABLE: '' } }],
     ['no token limit is configured', { env: { MAX_OUTPUT_TOKENS: '' } }],
   ])('refuses when %s', async (_, setup) => {

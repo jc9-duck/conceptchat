@@ -60,7 +60,7 @@ A stream with neither `done` nor `error` is broken. A failure before the reply s
 | 500, 502 | `failed`, `model_unavailable` (Bedrock refused or did not find it), `broken` |
 | 503, 504 | `disabled`, `unavailable` (also when the model list cannot be read), `timeout` |
 
-Order of work: check the caller, then whether chat is on, then the body; count the chat in DynamoDB ([`usage.ts`](src/chat/usage.ts)); then call Bedrock `ConverseStream` ([`model.ts`](src/chat/model.ts)). If the count cannot be written, the model is not called. Reasoning output is discarded.
+Order of work: check the caller, then whether chat is on, then the body; count the chat in DynamoDB ([`usage.ts`](src/chat/usage.ts)); then call Bedrock `ConverseStream` ([`model.ts`](src/chat/model.ts)). If the count cannot be written, the model is not called. Two chats at once can collide on the two count items; DynamoDB then cancels one transaction, having written nothing, and the SDK does not retry it. The function does, up to three more times with a short random wait (under 0.4 seconds in all), and only for that reason. If the counts are still busy, the answer is 429 `throttled` (try again), no model is called, and it is logged as `chat_refused: throttled`, so it raises no alarm. Reasoning output is discarded.
 
 The final `done` event carries `"usage": {"inputTokens": 12, "outputTokens": 34}`, the counts Bedrock reports after the reply stops (cached input, if any were reported, counts as input). `usage` is left out when Bedrock does not report it. The counts are never logged.
 
