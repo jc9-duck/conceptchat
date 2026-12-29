@@ -10,7 +10,7 @@ Recorded on 2026-12-28, before the first deployment. It reviews the [design](mcp
 
 ## Findings
 
-These add to, or correct, the design's [threat table](mcp-tools-design.md#threats). The rest of that table holds as written, as a plan: its controls in the chat function and the screen are not built.
+These add to, or correct, the design's [threat table](mcp-tools-design.md#threats). The rest of that table holds as written, as a plan: its controls on the screen are not built. Build step 3 added the chat function's controls, including findings 2, 3 (the function keeps to the list; the Gateway still offers every tool), 4 (the call is refused), 5 and 6.
 
 | # | Finding | What to do | When |
 | --- | --- | --- | --- |

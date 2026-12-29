@@ -1,9 +1,13 @@
+import { isRecord, MAX_SERVERS, readToolRun, type ToolRun } from './tool-steps'
+
 /**
  * Limits on what the browser may send. They bound the input tokens of one
  * request, and so its cost: a token is at least about one byte of text.
  * The web client trims to the same numbers (src/web/src/chat/history.ts).
  */
 export const MAX_BODY_BYTES = 32 * 1024
+/** A request that continues a reply also carries its tool calls and results (#150). */
+export const MAX_TOOL_BODY_BYTES = 64 * 1024
 export const MAX_MESSAGES = 20
 export const MAX_USER_CHARS = 4_000
 export const MAX_ASSISTANT_CHARS = 20_000
@@ -17,10 +21,10 @@ export interface ChatRequest {
   turns: Turn[]
   model?: string
   effort?: string
+  /** MCP servers turned on for this conversation. Empty means no tools. */
+  servers: string[]
+  toolRun?: ToolRun
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const hasOnly = (value: Record<string, unknown>, keys: string[]) => Object.keys(value).every((key) => keys.includes(key))
 
@@ -33,7 +37,8 @@ const hasOnly = (value: Record<string, unknown>, keys: string[]) => Object.keys(
 export function readRequest(body: string | null, isBase64Encoded = false): ChatRequest | null {
   if (!body) return null
   const text = isBase64Encoded ? Buffer.from(body, 'base64').toString('utf8') : body
-  if (Buffer.byteLength(text, 'utf8') > MAX_BODY_BYTES) return null
+  const size = Buffer.byteLength(text, 'utf8')
+  if (size > MAX_TOOL_BODY_BYTES) return null
 
   let parsed: unknown
   try {
@@ -41,9 +46,14 @@ export function readRequest(body: string | null, isBase64Encoded = false): ChatR
   } catch {
     return null
   }
-  if (!isRecord(parsed) || !hasOnly(parsed, ['messages', 'model', 'effort'])) return null
+  if (!isRecord(parsed) || !hasOnly(parsed, ['messages', 'model', 'effort', 'tools', 'toolRun'])) return null
 
-  const { messages, model, effort } = parsed
+  const { messages, model, effort, tools: servers = [] } = parsed
+  if (parsed.toolRun === undefined && size > MAX_BODY_BYTES) return null
+  if (!Array.isArray(servers) || servers.length > MAX_SERVERS || new Set(servers).size !== servers.length) return null
+  if (!servers.every((id): id is string => typeof id === 'string')) return null
+  const toolRun = parsed.toolRun === undefined ? undefined : readToolRun(parsed.toolRun)
+  if (toolRun === null || (toolRun && !servers.length)) return null
   if (model !== undefined && typeof model !== 'string') return null
   if (effort !== undefined && typeof effort !== 'string') return null
   if (!Array.isArray(messages) || messages.length > MAX_MESSAGES || messages.length % 2 !== 1) return null
@@ -58,5 +68,5 @@ export function readRequest(body: string | null, isBase64Encoded = false): ChatR
     if (content.trim() === '' || content.length > max) return null
     turns.push({ role, content })
   }
-  return { turns, model, effort }
+  return { turns, model, effort, servers, ...(toolRun && { toolRun }) }
 }

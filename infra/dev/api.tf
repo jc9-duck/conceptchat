@@ -20,14 +20,15 @@ locals {
       burst      = 10
       # One chat every 10 seconds. The spending cap is the count in chat.tf.
       chat_rate_limit = 0.1
-      chat_burst      = 3
+      # Approving tool calls sends one request after another (#150).
+      chat_burst = var.tools_enabled ? 8 : 3
     }
     local = {
       label           = local.local_dev_url
       rate_limit      = 1
       burst           = 5
       chat_rate_limit = 0.05
-      chat_burst      = 2
+      chat_burst      = var.tools_enabled ? 6 : 2
     }
   } : {}
 
@@ -164,13 +165,16 @@ resource "aws_lambda_function" "api" {
     for_each = length(each.value.environment) > 0 ? [each.value.environment] : []
 
     content {
-      variables = environment.value
+      # Added here, not in api_routes, so that the key, which is sensitive,
+      # stays out of the map the resources are made from.
+      variables = merge(environment.value, each.key == "chat" ? merge(local.tools_chat_environment, local.tools_chat_secret) : {})
     }
   }
 
   depends_on = [
     aws_iam_role_policy.api_function,
     aws_iam_role_policy.chat,
+    aws_iam_role_policy.chat_tools,
     aws_iam_role_policy.models,
     aws_cloudwatch_log_group.api_function,
   ]

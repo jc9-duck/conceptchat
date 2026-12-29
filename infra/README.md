@@ -639,7 +639,7 @@ To rebuild the list from nothing, delete the item `latest` from the `openchat-de
 
 ## Tools Gateway (#150)
 
-`tools_enabled = true` creates an AgentCore Gateway to the MCP servers in [`config/tools.json`](../config/tools.json), and a role with no permissions. The app does not call it. Read the [threat review](../docs/mcp-tools-review.md) first.
+`tools_enabled = true` creates an AgentCore Gateway to the MCP servers in [`config/tools.json`](../config/tools.json), and a role with no permissions. It also gives the chat function permission to call it, a random signing key for approvals, and a larger request burst. The chat function calls it only for a request that turns a server on, which the screen cannot do yet. The key is in the OpenTofu state. Read the [threat review](../docs/mcp-tools-review.md) first.
 
 1. Add `tools_enabled = true` to `infra/dev/terraform.tfvars`.
 2. From an up-to-date `main`, run `bash infra/deploy.sh`. The plan should add one role, one Gateway, and one target for each server, including [your own](../config/README.md#your-own-servers). If the Gateway fails because it cannot assume the new role, run it again.
@@ -652,7 +652,7 @@ To rebuild the list from nothing, delete the item `latest` from the `openchat-de
 
 It lists what the Gateway offers, compares that with the file, and calls the allowed tools with fixed public questions. It exits 1 if a tool is missing, has changed, or fails. It needs `bedrock-agentcore:InvokeGateway` on your own identity.
 
-**Turning it off:** set `tools_enabled = false` and apply; the Gateway, targets and role are removed. Nothing is stored in them.
+**Turning it off:** set `tools_enabled = false` and apply; the Gateway, targets, role, permission and key are removed. Nothing is stored in them.
 
 **Proven on 2026-12-28:** the owner applied it and ran the check. The AWS Knowledge server works as a target without authorization, the Gateway offered its 5 tools, and both allowed tools answered. If a target of your own fails to create, read its status reason in the AgentCore console.
 
