@@ -93,28 +93,45 @@ Send the access token in `Authorization` and the ID token in `X-Id-Token`. The f
 
 The first message is the user's. Anything not listed here is refused.
 
-### Saved format (schema 2)
+### Saved format (schema 2 and 3)
 
 | Field | Rule |
 | --- | --- |
 | `role` | `user` or `assistant` |
-| `parts` | 1 to 16, in order, each `{ "type": "text", "text" }` and not empty; no other type yet. Together not blank, and at most 4,000 characters for a user message or 64,000 for an assistant one |
+| `parts` | 1 to 16, in order, each a text part `{ "type": "text", "text" }`, not empty, or for an assistant message a tool part (below). Without a tool part the text together is not blank. At most 4,000 characters of text for a user message or 64,000 for an assistant one |
 | `id` | Optional UUID, unique in the conversation |
 | `parentMessageId` | Optional `id` of an earlier message |
 | `attempt` | Optional, assistant only: `{ "number": 1 to 1000 }`. The web app does not set this or `parentMessageId`; it keeps what it opens |
 | `reply` | Optional, assistant only. `status`: `complete` (also a reply cut at the length limit), `stopped`, or `failed`. `model`, optional `effort` (`none`, `low`, `medium`, `high`), and optional `usage` with both `inputTokens` and `outputTokens`, whole numbers from 0 to 1,000,000 |
 
+A **tool part** (#150) is one call and what came of it: `{ "type": "tool", "server", "tool", "input", "status", "result" }`, with `truncated: true` if the result was cut and `refused` (the reason) if it was not run.
+
+| Field | Rule |
+| --- | --- |
+| `server`, `tool` | Names: letters, digits and hyphens (`tool` also `_`), at most 64 characters. Not checked against the configured servers, so a reply outlives its server |
+| `input` | An object, at most 2 KB as JSON |
+| `status` | `ran`, `denied` or `failed`. A call still waiting for approval is never saved |
+| `result` | Text, may be empty, at most 8 KB as JSON; 25 KB for all of a reply's results |
+| `refused` | At most 1,000 characters |
+
+At most 5 tool parts in a reply. **A tool part is what the browser says**, like `reply`: shown as plain text, never used for permissions or limits, and never sent to a model again.
+
+The heaviest reply (five calls at these limits and 8,000 characters of text) is about 43 KB, so the default request size holds **nine**; a save over it is refused whole and the earlier copy stays.
+
 - **`reply` is what the browser says**, so it is display data only. No cap or bill reads it.
 - **`model` must be in an [approved family](../../config/README.md#which-models-are-offered).** This is wider than what chat accepts, so that a reply outlives its model: this function does not read the model list, and an invented ID inside a family passes. Nothing calls it.
 - **Schema 1** (`{ "role", "content" }`) objects are still read, returned as one text part each. Opening does not rewrite them; the next save adds a schema 2 version. `PUT` also still takes `content` in place of `parts`, for a tab loaded before this format.
+- **Schema 3 is written only for a conversation with a tool part**; all others are still schema 2.
 - An object with any other schema number is not returned (`500 failed`).
+
+**Rolling back** to the version before schema 3: only conversations that used a tool are affected. They stay listed and can be deleted, but cannot be opened until schema 3 is deployed again. A tab still running the newer app gets `400` on saving such a conversation.
 
 **Rolling back** to the version before schema 2: new saves are written as schema 1 again. Conversations already saved as schema 2 stay listed and can be deleted, but that web app cannot open them (it stays on opening until a reload, and writes nothing). Deploying schema 2 again restores them. A tab still running the newer app gets `400` on saving until reloaded.
 
 | Success (200) | Body |
 | --- | --- |
 | List | `{"conversations":[{"id","title","version","state","createdAt","updatedAt"}]}`, newest first. `title` is null if it cannot be decrypted |
-| Read | The same fields plus `messages` in schema 2, in the order saved |
+| Read | The same fields plus `messages` as above, in the order saved |
 | Save | The same fields without `messages` |
 | Delete | `{"id","deleted":true}`, also when there was nothing to delete |
 

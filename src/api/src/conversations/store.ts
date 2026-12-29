@@ -17,7 +17,7 @@ import {
   PutObjectCommand,
   type S3Client,
 } from '@aws-sdk/client-s3'
-import { messagesOf, SCHEMA, type Message } from './format'
+import { messagesOf, schemaFor, type Message } from './format'
 import { titleOf, type Limits, type SaveRequest } from './limits'
 
 /**
@@ -229,7 +229,7 @@ export async function save(store: Store, id: string, request: SaveRequest): Prom
   const updatedAt = store.now().toISOString()
   const title = titleOf(request.messages)
   const body = JSON.stringify({
-    schema: SCHEMA,
+    schema: schemaFor(request.messages),
     id,
     version,
     createdAt: entry.createdAt,
