@@ -5,7 +5,15 @@ import { TransactWriteItemsCommand, type DynamoDBClient, type TransactWriteItem 
  * and both APIs. A chat is counted before the model is called, so one that
  * fails or is stopped still counts. Only a date and a number are stored.
  */
-export type Reservation = 'ok' | 'day_limit' | 'month_limit'
+export type Reservation = 'ok' | 'day_limit' | 'month_limit' | 'throttled'
+
+/**
+ * Every chat writes the same two items, so two at once can collide. The SDK
+ * does not retry a cancelled transaction, so it is done here (#215).
+ */
+const ATTEMPTS = 4
+/** The longest first wait. It doubles each time; the actual wait is random. */
+const RETRY_WAIT_MS = 50
 
 export interface Caps {
   table: string
@@ -36,18 +44,25 @@ export async function reserveChat(client: Pick<DynamoDBClient, 'send'>, caps: Ca
     },
   })
 
-  try {
-    // Both counts move together, or neither does.
-    await client.send(
-      new TransactWriteItemsCommand({
-        TransactItems: [add(`day#${today}`, caps.daily, 7), add(`month#${today.slice(0, 7)}`, caps.monthly, 62)],
-      }),
-    )
-    return 'ok'
-  } catch (error) {
-    const reasons = (error as { CancellationReasons?: { Code?: string }[] }).CancellationReasons
-    if (reasons?.[1]?.Code === 'ConditionalCheckFailed') return 'month_limit'
-    if (reasons?.[0]?.Code === 'ConditionalCheckFailed') return 'day_limit'
-    throw error
+  for (let attempt = 1; ; attempt++) {
+    try {
+      // Both counts move together, or neither does.
+      await client.send(
+        new TransactWriteItemsCommand({
+          TransactItems: [add(`day#${today}`, caps.daily, 7), add(`month#${today.slice(0, 7)}`, caps.monthly, 62)],
+        }),
+      )
+      return 'ok'
+    } catch (error) {
+      const reasons = (error as { CancellationReasons?: { Code?: string }[] }).CancellationReasons
+      if (reasons?.[1]?.Code === 'ConditionalCheckFailed') return 'month_limit'
+      if (reasons?.[0]?.Code === 'ConditionalCheckFailed') return 'day_limit'
+      // A cancelled transaction wrote nothing, so trying again cannot count the
+      // chat twice. After any other error it might have, so nothing is retried.
+      if (!reasons?.some((reason) => reason.Code === 'TransactionConflict')) throw error
+      if (attempt === ATTEMPTS) return 'throttled'
+      const wait = Math.random() * RETRY_WAIT_MS * 2 ** (attempt - 1)
+      await new Promise((resolve) => setTimeout(resolve, wait))
+    }
   }
 }
