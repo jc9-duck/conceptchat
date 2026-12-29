@@ -8,6 +8,7 @@ import { App } from './App'
 import type { Memory } from './conversations/api'
 import { LIST } from './test/models'
 import { hideWelcome } from './test/welcome'
+import { toRemember } from './chat/remember'
 
 const apiUrl = 'https://abc123.execute-api.us-east-1.amazonaws.com/dev'
 const account = {
@@ -208,4 +209,31 @@ test('says when a reply could not use memory', async () => {
   await screen.findByRole('button', { name: 'Memory: 1 in use' })
   await ask(user, 'hi')
   expect(messages()).toHaveTextContent('this reply didn\'t use them')
+})
+
+test('"remember ..." opens the box with the user’s own words, and saves nothing by itself', async () => {
+  const user = start()
+  await screen.findByRole('button', { name: 'Memory' })
+  await ask(user, 'Please remember that I am vegetarian')
+
+  const box = within(panel()).getByRole('textbox', { name: 'New memory' })
+  expect(box).toHaveValue('I am vegetarian')
+  expect(box).toHaveFocus()
+  expect(messages()).toHaveTextContent('Please remember that I am vegetarian')
+  expect(chatCalls()).toHaveLength(1)
+  expect(writes()).toHaveLength(0)
+})
+
+test.each([
+  ['remember this: use metric units', 'use metric units'],
+  ['Remember, I live in Ohio.', 'I live in Ohio.'],
+  ['remember to answer briefly', 'remember to answer briefly'],
+  ['remember that if I ask for code, I mean TypeScript', 'if I ask for code, I mean TypeScript'],
+  ['remember this', null],
+  ['remember when we talked about DNS', null],
+  ['Remember the DNS question?', null],
+  ['Do you remember my name', null],
+  ['remembering is hard', null],
+])('%s', (message, words) => {
+  expect(toRemember(message)).toBe(words)
 })

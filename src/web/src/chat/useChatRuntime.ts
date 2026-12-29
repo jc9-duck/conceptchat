@@ -35,6 +35,8 @@ export function useChatRuntime(
   getAccessToken: () => string | undefined,
   getIdToken: () => string | undefined,
   initial?: Availability,
+  /** Told of each message the user sends, where a memory can be saved. */
+  onSend?: (text: string) => void,
 ) {
   const [{ api, store }] = useState(() => {
     const api = createConversationsApi(apiUrl, getAccessToken, getIdToken)
@@ -77,7 +79,11 @@ export function useChatRuntime(
     convertMessage,
     isRunning: state.running,
     isDisabled: state.busy === 'opening' || !state.choice.model,
-    onNew: (message) => store.send(message.content.map((part) => (part.type === 'text' ? part.text : '')).join('')),
+    onNew: (message) => {
+      const text = message.content.map((part) => (part.type === 'text' ? part.text : '')).join('')
+      if (apiUrl && state.memories.error !== 'saving_unavailable') onSend?.(text)
+      return store.send(text)
+    },
     onReload: () => store.regenerate(),
     onCancel: async () => store.stop(),
   })

@@ -75,6 +75,8 @@ The Model button opens a list by publisher, A to Z, newest first by the date eac
 
 **Memory**, under the message box, opens a panel ([`Memory.tsx`](src/components/Memory.tsx)) listing every saved record with its date, to edit, delete, or delete all. **Add to memory** on one of your own messages puts its text in the panel; nothing is saved until you press **Save memory**. Adding works with Zero Data Retention on, and the panel says it is still saved.
 
+A message that starts with "remember" (or "please remember") also opens the panel with your own words in the box ([`remember.ts`](src/chat/remember.ts)). It is plain matching in the browser: other phrasings are missed, questions are ignored, and nothing is saved until you press **Save memory**. The message is still sent as usual.
+
 The button says how many are in use, and each reply says how many it was given. Their tokens are part of the input tokens Bedrock reports, and so of the estimated cost; there is no separate count. A switch turns memory off for the conversation (not saved; on again for a new or reopened one). The browser sends only that flag and the ID token, never memory text. The list is read when the app loads and when the panel opens, so one added on another device is used after either.
 
 With a tool on, the approval request warns that what you approve can include memories, and links in a reply that was given memories are written out, not clickable. A saved conversation records only the number, so reopened, such a reply has its links written out whether or not a tool was on.

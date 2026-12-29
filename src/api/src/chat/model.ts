@@ -102,8 +102,10 @@ export async function startReply(
   choice: Choice,
   /** With tools: what the model may ask for, and the reply's earlier steps. */
   withTools?: { tools: Tool[]; steps: Message[] },
-  /** The user's memories, as written for the model (#165). */
+  /** What the model is told about memory, with the user's own (#165). */
   system?: string,
+  /** True if the request may go without it, should the model refuse it. */
+  optional = false,
 ): Promise<AsyncGenerator<ModelEvent>> {
   const input: ConverseStreamCommandInput = {
     modelId: choice.modelId,
@@ -122,7 +124,12 @@ export async function startReply(
     .catch((error: unknown) => {
       // Some models take no system message. A refused request is not billed, so
       // the same text goes before the first message instead.
-      if (!system || !refusesSystem(error)) throw error
+      if (!system) throw error
+      if (!refusesSystem(error)) {
+        // However a model words its refusal, a note alone never stops a reply.
+        if (optional && (error as Error)?.name === 'ValidationException') return send(input)
+        throw error
+      }
       const [first, ...rest] = input.messages!
       return send({ ...input, messages: [{ ...first!, content: [{ text: system }, ...first!.content!] }, ...rest] })
     })

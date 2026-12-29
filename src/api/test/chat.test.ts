@@ -4,6 +4,7 @@ import { effortsFor, findChoice } from '../src/chat/catalog'
 import { handleChat, type Deps } from '../src/chat/handle'
 import { MAX_ASSISTANT_CHARS, MAX_MESSAGES, MAX_USER_CHARS, readRequest } from '../src/chat/limits'
 import { CHOICES, IDS, passed } from './offered'
+import { CANNOT_SAVE } from '../src/memory/chat'
 
 const ORIGIN = 'https://chat.example.com'
 const SECRET = 'very-private-prompt'
@@ -158,6 +159,7 @@ test('sends the default model, its effort, the turns, and a token limit', async 
   const [command, options] = bedrock.mock.calls[0] as unknown as [{ input: unknown }, { abortSignal: AbortSignal }]
   expect(command.input).toEqual({
     modelId: IDS[0],
+    system: [{ text: CANNOT_SAVE }],
     messages: [
       { role: 'user', content: [{ text: 'a' }] },
       { role: 'assistant', content: [{ text: 'b' }] },
