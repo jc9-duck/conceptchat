@@ -77,7 +77,11 @@ export function readPrices(list: PriceList): Map<string, Price> {
   return prices
 }
 
-/** The model cost of the largest chat the limits allow: a byte is at most a token. */
+/**
+ * The model cost of a full conversation and a full reply: a byte is at most a
+ * token. Not the most a chat can cost: memory and tool results are left out
+ * (#217, docs/cost.md).
+ */
 export const largestChatUsd = (price: Price, maxTokens: number) =>
   (MAX_BODY_BYTES * price.inputUsdPerMillion + maxTokens * price.outputUsdPerMillion) / 1_000_000
 

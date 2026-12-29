@@ -1,8 +1,9 @@
 import { isRecord, MAX_SERVERS, readToolRun, type ToolRun } from './tool-steps'
 
 /**
- * Limits on what the browser may send. They bound the input tokens of one
- * request, and so its cost: a token is at least about one byte of text.
+ * Limits on what the browser may send. They bound that part of one request's
+ * input tokens, and so of its cost: a token is at least about one byte of text.
+ * The server adds memory and new tool results on top (docs/cost.md).
  * The web client trims to the same numbers (src/web/src/chat/history.ts).
  */
 export const MAX_BODY_BYTES = 32 * 1024

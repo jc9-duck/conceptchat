@@ -10,14 +10,14 @@
 - The chat function calls an Amazon Bedrock AgentCore Gateway with its IAM role. The tool loop is our code.
 - The chat function still stores nothing. The browser holds the half-finished reply and sends it back, signed by the server.
 - At most 5 tool calls in a reply. Every model call counts against the chat cap.
-- Nothing is billed while idle. **The largest possible reply costs about twice as much** as today's, so the worst month at the cap roughly doubles ([cost](#cost)).
+- Nothing is billed while idle. **The largest possible request costs two to three times as much** as without tools, so the worst month at the cap rises from about USD 21 to 43, or to 55 with memory ([cost](#cost)).
 
 ## Decided by the owner
 
 | Question | Decision |
 | --- | --- |
 | Servers | Decided: the AWS Knowledge MCP server. DeepWiki was dropped ([details](#the-servers)) |
-| Worst month rises from about USD 21 to about USD 42 | Caps kept as they are |
+| Worst month rises from about USD 21 to about USD 42 (the estimate then; now [43, or 55 with memory](cost.md#worst-month-at-the-cap)) | Caps kept as they are |
 | Chat's request burst | Raise from 3 to 8, so approving calls one after another is not throttled. The steady rate stays at one every 10 seconds |
 
 ## The parts
@@ -182,11 +182,11 @@ IAM cannot allow one tool and not another here: the function enforces the list.
 | New use | Price | At most |
 | --- | --- | --- |
 | Gateway calls | USD 0.005 per 1,000 | 10,000 a month at the cap: USD 0.05 |
-| Model tokens | As today, per model | A larger request: up to about 66,000 input tokens instead of 32,000 |
+| Model tokens | As today, per model | A larger request: up to about 91,000 input tokens instead of 33,000, or 122,000 with memory |
 | Lambda time | As today | Waiting for tools is billed function time |
 | Tool test | A few cents at most | Only when a model or level first appears. The owner's probe of 16 models was about USD 0.0034 |
 
-The largest reply-step on the default model goes from about USD 0.0081 to about USD 0.013. For a model at the price limit it can be about twice, so the [capped worst month](cost.md#chat-f-29-f-30) goes from about USD 21 to **about USD 42**. Typical chats are far smaller. These are calculations from list prices, not measurements.
+Corrected on 2026-12-29 (#217): the largest reply-step on the default model goes from about USD 0.008 to about USD 0.017, or USD 0.022 with memory. The [capped worst month](cost.md#worst-month-at-the-cap), with today's models, goes from about USD 21 to **about USD 43**, or **USD 55** with memory. Typical chats are far smaller. These are calculations from list prices, not measurements.
 
 ## Threats
 
@@ -199,7 +199,7 @@ The [threat model](threat-model.md#tools) (#37) covers these as built; this tabl
 | A link or page chosen by the model | The read tool is AWS's, limited to its allow-listed sites, which include some GitHub and Read the Docs projects | Those sites can see the URL |
 | The server changes its tools | Names, descriptions and schemas pinned here | Its behavior can still change |
 | Forged or altered tool history | Signed state | Replay of read-only calls, bounded by the cap |
-| Runaway loop or cost | 5 calls, a click for each batch, the cap | The worst month doubles |
+| Runaway loop or cost | 5 calls, a click for each batch, the cap | The worst month rises from about USD 21 to 43 (55 with memory) |
 | One user reaching another's data | No user data or credential is used by any tool | None while servers are public and keyless |
 
 ## Build order

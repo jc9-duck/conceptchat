@@ -28,7 +28,9 @@ Each check lists the Bedrock models in the Region and asks those that meet every
 | ID starts with an approved family: Nemotron, gpt-oss, Qwen3, Gemma, Ministral 3, GLM, DeepSeek, Kimi, MiniMax | `discovery.families` |
 | ID contains none of `guard`, `embed`, `-max` (safety classifiers, embeddings, closed Qwen) | `discovery.exclude` |
 | Text in, streamed text out, callable directly in the Region, not marked Legacy | Bedrock's listing |
-| AWS's [public price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json) has a Standard price, and the largest chat costs at most USD 0.01 in model charges | `discovery.maxModelUsdPerChat` |
+| AWS's [public price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json) has a Standard price, and 32,768 input tokens (a full conversation) with 4,096 output tokens cost at most USD 0.01. Memory and tool results are not counted | `discovery.maxModelUsdPerChat` |
+
+**The price limit is not the most a chat can cost.** With memory and tool results a request can hold nearly four times as much input, and a model that passes can cost up to about USD 0.04 in one chat ([arithmetic](../docs/cost.md#worst-month-at-the-cap)).
 
 The price limit keeps the chat cap meaningful, so dearer open models (DeepSeek V3.2, Kimi, MiniMax, the large Qwen3 and GLM) are left out although their families are listed. Amazon Ergo is left out: it needs cross-Region inference and is far above the limit.
 
