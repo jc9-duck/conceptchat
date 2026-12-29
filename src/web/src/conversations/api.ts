@@ -1,4 +1,4 @@
-// The saved-conversation routes (src/api/README.md#saved-conversations). A
+// The saved-conversation and memory routes (src/api/README.md). A
 // success is reported only when the API's own reply confirms it. Server error
 // text is never carried, and nothing is logged.
 
@@ -14,6 +14,7 @@ const SERVER_CODES = [
   'invalid_request',
   'unavailable',
   'integrity_failed',
+  'not_verified',
 ] as const
 
 export type Code = (typeof SERVER_CODES)[number] | 'unauthorized' | 'throttled' | 'network' | 'failed'
@@ -46,7 +47,34 @@ export interface SavedMessage {
     model: string
     effort?: string
     usage?: { inputTokens: number; outputTokens: number }
+    /** How many memories the model was given (#165). */
+    memories?: number
   }
+}
+
+/** One memory (#165). Only the user writes them. */
+export interface Memory {
+  id: string
+  createdAt: string
+  updatedAt: string
+  /** Null if the server could not decrypt it. */
+  text: string | null
+  /** False if the server did not sign the record as it is. It is never sent to a model. */
+  verified: boolean
+}
+
+export interface MemoryList {
+  memories: Memory[]
+  limits: { maxMemories: number; maxChars: number }
+}
+
+const isMemory = (value: unknown): value is Memory => {
+  const { id, createdAt, updatedAt, text, verified } = (value ?? {}) as Partial<Memory>
+  return (
+    [id, createdAt, updatedAt].every((field) => typeof field === 'string') &&
+    (text === null || typeof text === 'string') &&
+    typeof verified === 'boolean'
+  )
 }
 
 export const textOf = (message: SavedMessage) => message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('')
@@ -100,7 +128,7 @@ export function createConversationsApi(
     let response: Response
     let reply: Body
     try {
-      response = await fetch(`${apiUrl}/conversations${path}`, {
+      response = await fetch(`${apiUrl}${path}`, {
         method,
         headers: {
           authorization: `Bearer ${access}`,
@@ -124,19 +152,32 @@ export function createConversationsApi(
     return value === null ? { ok: false, code: 'failed' } : { ok: true, value }
   }
 
+  const deleted = (body: Body) => (body?.deleted === true ? true : null)
   const version = (body: Body) => (typeof body?.version === 'number' ? { version: body.version } : null)
 
   return {
     list: () =>
-      call('GET', '', (body) => (Array.isArray(body?.conversations) ? (body.conversations as Summary[]) : null)),
+      call('GET', '/conversations', (body) => (Array.isArray(body?.conversations) ? (body.conversations as Summary[]) : null)),
     read: (id: string) =>
-      call('GET', `/${id}`, (body) =>
+      call('GET', `/conversations/${id}`, (body) =>
         typeof body?.version === 'number' && Array.isArray(body.messages) && body.messages.every(isMessage)
           ? { version: body.version, messages: body.messages as SavedMessage[] }
           : null,
       ),
     save: (id: string, expected: number, messages: SavedMessage[]) =>
-      call('PUT', `/${id}`, version, { version: expected, messages }),
-    remove: (id: string) => call('DELETE', `/${id}`, (body) => (body?.deleted === true ? true : null)),
+      call('PUT', `/conversations/${id}`, version, { version: expected, messages }),
+    remove: (id: string) => call('DELETE', `/conversations/${id}`, deleted),
+    memories: () =>
+      call('GET', '/memories', (body) => {
+        const { memories, limits } = (body ?? {}) as Partial<MemoryList>
+        return Array.isArray(memories) && memories.every(isMemory) && typeof limits?.maxChars === 'number'
+          ? { memories, limits }
+          : null
+      }),
+    /** `updatedAt` is what was last seen, for an edit. */
+    saveMemory: (id: string, text: string, updatedAt?: string) =>
+      call('PUT', `/memories/${id}`, (body) => (isMemory(body) ? body : null), { text, ...(updatedAt !== undefined && { updatedAt }) }),
+    removeMemory: (id: string) => call('DELETE', `/memories/${encodeURIComponent(id)}`, deleted),
+    removeMemories: () => call('DELETE', '/memories', deleted),
   }
 }

@@ -519,6 +519,45 @@ p {
   color: var(--accent);
 }
 
+/* #165: the memory panel shares the saved list's place. */
+.saved .message-status,
+.saved .save-status {
+  margin-block: 0.375rem;
+}
+
+.memory-switch {
+  display: block;
+  margin-block: 0.5rem;
+}
+
+.memory-form textarea {
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+
+.memory-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.memory-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.memory-button {
+  margin-block: 0.25rem;
+}
+
 @media (max-width: 45rem) {
   .body-with-list {
     grid-template-columns: minmax(0, 1fr);

@@ -750,6 +750,25 @@ After publishing the site, check in the browser, with developer tools open on th
    Each line should print `0`. Anything else means some objects were not deleted: stop.
 3. The bucket and keys have `prevent_destroy`. Removing them is a reviewed change that drops it. KMS keys are deleted after a 30-day wait, and are not billed while waiting.
 
+## Memory (#165)
+
+Nothing to set up: it works for each user mapped to a key [above](#map-the-users-to-keys), after a deploy that updates the API and the site together. Limits, in `terraform.tfvars`:
+
+| Variable | Default | Allowed |
+| --- | --- | --- |
+| `memory_max_count` | 20 | 1 to 50 |
+| `memory_max_chars` | 500 | 1 to 1,000 |
+
+The signing key is created by OpenTofu. Replacing it (`-replace='random_password.memory_signing_key[0]'`) leaves every saved memory listed as not verified, to be deleted and added again. Do that if the state or a function's settings may have leaked.
+
+**Check after deploying** (not yet done):
+
+1. Add a memory with Zero Data Retention on, then ask about it in a new chat. The button says 1 in use, and the reply uses it.
+2. Ask with a few different models, including a Gemma and a Ministral model.
+3. Change a memory item's `updatedAt` with that user's own credentials (the table policy refuses an administrator's). The panel shows it as not verified, and a new chat does not use it.
+4. Delete it: no item with its `memory#` sort key remains.
+5. As the second user, the panel shows none of the first user's memories.
+
 ## Upgrading a deployment made before #141
 
 The site address and the `Owner` tag used to be built in. Before the next plan, add to `dev/terraform.tfvars`, with the values you deployed with:

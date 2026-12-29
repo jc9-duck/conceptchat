@@ -55,8 +55,14 @@ export function Welcome({ onClose }: { onClose: () => void }) {
 
         <h3>What happens to your data</h3>
         <p>
-          Zero Data Retention is on for every new conversation. While it is on, this app does not save your messages:
-          reloading, starting a new chat, or signing out discards them.
+          Zero Data Retention is on for every new conversation. While it is on, this app does not save your
+          conversation: reloading, starting a new chat, or signing out discards it.
+        </p>
+        <p>
+          Memory is the exception, and only you add to it. What you save with <strong>Add to memory</strong> or under{' '}
+          <strong>Memory</strong> is kept, encrypted with a key for your account, until you delete it, even while Zero
+          Data Retention is on. Your memories are sent to the model with each message, so they add to its cost, and a
+          switch turns them off for a conversation.
         </p>
         <p>
           Some things are still kept: your sign-in record (including your name and email address), request details such
@@ -73,8 +79,8 @@ export function Welcome({ onClose }: { onClose: () => void }) {
         </p>
         <p>
           Some copies of OpenChat offer tools, which are off until you turn them on. A tool call waits for your
-          approval. Once you approve it, what the model asks for, which can include your words, is sent to that tool’s
-          server, outside this app. That server has its own retention rules, and Zero Data Retention does not cover it.
+          approval. Once you approve it, what the model asks for, which can include your words and your memories, is
+          sent to that tool’s server, outside this app. That server has its own retention rules, and Zero Data Retention does not cover it.
         </p>
         <p>
           If you turn Zero Data Retention off, the conversation is saved, including any tool calls and their results,

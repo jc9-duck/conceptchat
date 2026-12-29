@@ -21,6 +21,9 @@ const convertMessage = (message: ChatMessage): ThreadMessageLike => ({
         steps: message.steps,
         tail: tailOf(message),
         approval: message.approval,
+        memories: message.memories,
+        memoryMissed: message.memoryMissed,
+        unlinked: message.unlinked,
       },
     },
   }),
@@ -35,7 +38,7 @@ export function useChatRuntime(
 ) {
   const [{ api, store }] = useState(() => {
     const api = createConversationsApi(apiUrl, getAccessToken, getIdToken)
-    return { api, store: createChatStore({ apiUrl, getAccessToken, api, initial }) }
+    return { api, store: createChatStore({ apiUrl, getAccessToken, getIdToken, api, initial }) }
   })
   const state = useSyncExternalStore(store.subscribe, store.getState)
 
@@ -50,6 +53,11 @@ export function useChatRuntime(
     return () => {
       current = false
     }
+  }, [apiUrl, getAccessToken, store])
+
+  // Read once at the start, so that the chat can say how many are in use.
+  useEffect(() => {
+    if (apiUrl && getAccessToken()) void store.loadMemories()
   }, [apiUrl, getAccessToken, store])
 
   // Signing out removes the chat, so end any request with it.

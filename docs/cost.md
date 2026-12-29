@@ -108,6 +108,11 @@ Everything else is billed by use: KMS requests (20,000 a month free), S3 storage
 
 The IAM roles, OIDC provider, and STS calls have no charge. There is no point-in-time recovery, S3 access logging, or CloudTrail data events.
 
+**Memory (#165)** adds no resource and no fixed charge: items in the same table, the same function, and a signing key held in the state. It adds requests and model input:
+
+- Each chat with memory reads the records once and makes one KMS request per memory, at most 20 by default. Loading the app or opening the panel does the same. At the 100-a-day chat limit that is about 2,000 KMS requests a day, about 60,000 a month against 20,000 free, or about USD 0.12 a month.
+- **The text is input to the model on every message.** At the defaults it is at most 10,000 characters, roughly 2,500 tokens (an estimate), on each request, including each continuation after a tool approval. `memory_max_count` and `memory_max_chars` set it. The model price limit (`maxModelUsdPerChat`) was not recalculated to include it.
+
 ## Budgets are not a spending cap
 
 [AWS Budgets](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html) alerts are informational. They **do not stop or cap spending**, and billing data lags actual usage. Limiting spend needs application limits, service quotas, and someone acting on the alert. The Free plan has no overage charges for what it covers; everything else in this inventory can still be billed by use. The owner monitors billing.

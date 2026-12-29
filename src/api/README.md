@@ -10,6 +10,8 @@ The Lambda functions behind the REST API (F-16, F-17, F-29). Infrastructure: [`i
 | `POST /chat` | Cognito access token | The chosen model's reply, streamed (see [Chat](#chat)) |
 | `GET /conversations` | Access and ID token | The caller's saved conversations (see [Saved conversations](#saved-conversations)) |
 | `GET`, `PUT`, `DELETE /conversations/{id}` | Access and ID token | Read, save, or delete one |
+| `GET`, `DELETE /memories` | Access and ID token | List the caller's memories, or delete them all (see [Memory](#memory)) |
+| `PUT`, `DELETE /memories/{id}` | Access and ID token | Add or edit one, or delete it |
 
 ## Commands
 
@@ -33,6 +35,8 @@ Request body, and nothing else is accepted (no system prompt or token limit):
 { "messages": [{ "role": "user", "content": "Hello" }], "model": "openai.gpt-oss-20b-1:0", "effort": "low" }
 ```
 
+`"memory": true`, with the ID token in `X-Id-Token`, uses the caller's saved [memories](#memory). No memory text or other instruction is accepted from the browser.
+
 `model` and `effort` are optional. Without them the [default model](../../config/README.md#the-default-model) and Medium, or the closest level, apply. Both must be offered by the last [model check](../../config/README.md#daily-check); this is checked before the chat is counted. `effort` is refused for a model with no levels.
 
 Turns start and end with the user and alternate. At most 20 messages, 4,000 characters for a user message, 20,000 for an assistant one, and 32 KB in all. Nothing is stored: the browser resends recent turns, so a user could alter earlier "assistant" text. That affects only their own chat.
@@ -41,6 +45,7 @@ Success is status 200 with `application/x-ndjson`, one JSON object per line:
 
 | Line | Meaning |
 | --- | --- |
+| `{"type":"memory","count":2}` | First, when memory was asked for: how many the model was given. `"unavailable":true` if some or all could not be read |
 | `{"type":"delta","text":"..."}` | The next piece of the reply |
 | `{"type":"done","stopReason":"..."}` | The reply finished |
 | `{"type":"error","code":"..."}` | It failed partway; the status is already 200 |
@@ -80,6 +85,28 @@ The code is in [`chat/tool-loop.ts`](src/chat/tool-loop.ts). Only tools in [`con
 With tools on, a model that passed the tool test also has `"tools": true`, and the body has `toolServers`, each with `id` and `name`.
 
 `default` is the [default model](../../config/README.md#the-default-model), or null when none is offered. `added` is every model on offer; `efforts` is left out for a model with no levels. `released` is when models arrived on Bedrock, for ordering. `checkedAt` is null before the first check, and `added` is then empty. It answers 503 if the result cannot be read, and the app then says the list could not be loaded.
+
+## Memory
+
+Things the user asks to have remembered (#165), sent to the model with each message. **Only a request from the signed-in user to `/memories` writes one.** The chat route only reads, and the model and tools have no way to these routes.
+
+`PUT /memories/{id}` takes `{"text":"..."}` to add one (`{id}` is a new lowercase UUID), or `{"text":"...","updatedAt":"..."}` to edit, with the `updatedAt` last seen. By default at most 20 memories of 500 characters ([settings](../../infra/README.md#memory-165)). Text with hidden characters, such as direction overrides, is refused. `GET` answers `{"memories":[{"id","createdAt","updatedAt","text","verified"}],"limits":{...}}`. Refusals use the codes below, and `not_verified`.
+
+**Storage.** One item per memory in the conversations table, under a `memory#` sort key, with the text encrypted with the user's key. No object versions and no point-in-time recovery, so a delete removes every stored copy. Encryption and delete do not depend on Zero Data Retention.
+
+**Signing.** The server signs each record (HMAC-SHA256, its own key) over the user, the record's ID, its dates, and the encrypted text. A record whose signature does not match is listed as `"verified": false`, can only be deleted, and is never sent to the model.
+
+| A record that is | Result |
+| --- | --- |
+| Unsigned, or altered in its text or dates | Not verified |
+| Copied from another user, or to another ID | Not verified |
+| **Put back after it was deleted** | **Accepted: signing cannot stop this** |
+| **Replaced by an earlier copy of itself** | **Accepted** |
+| **Removed outside the app** | **Not noticed** |
+
+Also not stopped: someone holding the user's session can add a memory through this API (it shows in the list), and whoever can read the function settings or the OpenTofu state holds the key and can forge one. This is tamper detection, not tamper proofing.
+
+**In chat.** The function trades the ID token for a session narrowed to `dynamodb:Query` and `kms:Decrypt`, checks signatures, and puts the text in the system prompt, oldest first. A model that takes no system message gets it before the first message instead. If memory cannot be read, the reply goes on without it and says so.
 
 ## Saved conversations
 

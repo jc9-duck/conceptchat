@@ -1,7 +1,15 @@
 // The current conversation: its messages, the reply in flight, and whether it
 // is saved. Held in memory. A conversation is written only while Zero Data
 // Retention is Off, which only the user can choose (docs/adr/0001).
-import { textOf, type Code, type ConversationsApi, type Result, type SavedMessage } from '../conversations/api'
+import {
+  textOf,
+  type Code,
+  type ConversationsApi,
+  type Memory,
+  type MemoryList,
+  type Result,
+  type SavedMessage,
+} from '../conversations/api'
 import type { Availability } from './availability'
 import { choiceFor, offered, type Choice, type Model } from './catalog'
 import { NOTICES, streamReply } from './client'
@@ -21,8 +29,29 @@ export interface Offer {
   list: 'loading' | 'ready' | 'failed' | 'unset'
 }
 
+/** The user's memories (#165), as last read. Not per conversation. */
+export interface Memories {
+  /** Null until they have been read once. */
+  list: Memory[] | null
+  limits: MemoryList['limits'] | null
+  error: Code | null
+}
+
+/**
+ * The records a model is given, as the server picks them: the oldest verified
+ * ones up to the limit, less any it cannot read or that are now too long.
+ */
+export const memoriesInUse = ({ list, limits }: Memories) =>
+  (list ?? [])
+    .filter((memory) => memory.verified)
+    .slice(0, limits?.maxMemories)
+    .filter((memory) => memory.text !== null && memory.text.length <= (limits?.maxChars ?? Infinity))
+
 export interface Snapshot {
   offer: Offer
+  memories: Memories
+  /** The switch for this conversation. On for each new one; never saved. */
+  memoryOn: boolean
   id: string
   /** The model for the next reply. Kept across conversations; never saved. */
   choice: Choice
@@ -67,7 +96,7 @@ const KEPT = 'Your previous reply is kept.'
 export const DID_NOT_FINISH = 'This reply did not finish.'
 
 function toSaved(held: ChatMessage): SavedMessage {
-  const { id, role, status, usage, lineage } = held
+  const { id, role, status, usage, lineage, memories } = held
   const message: SavedMessage = { id, role, parts: toParts(held), ...lineage }
   if (!status || !usage) return message
   const { model, effort, tokens } = usage
@@ -76,6 +105,7 @@ function toSaved(held: ChatMessage): SavedMessage {
     model,
     ...(effort !== undefined && { effort }),
     ...(tokens && { usage: { inputTokens: tokens.input, outputTokens: tokens.output } }),
+    ...(memories && { memories }),
   }
   return message
 }
@@ -86,10 +116,12 @@ function fromSaved(saved: SavedMessage): ChatMessage {
   const lineage = { ...(parentMessageId && { parentMessageId }), ...(attempt && { attempt }) }
   const message: ChatMessage = { id, role, ...fromParts(saved), lineage }
   if (!reply) return message
-  const { status, model, effort, usage } = reply
+  const { status, model, effort, usage, memories } = reply
   const tokens = usage ? { input: usage.inputTokens, output: usage.outputTokens } : null
   const notice = status === 'stopped' ? NOTICES.stopped : status === 'failed' ? DID_NOT_FINISH : undefined
-  return { ...message, status, notice, usage: { replyId: id, model, effort, tokens } }
+  // Whether a tool was on is not saved, so it is taken to have been.
+  const remembered = memories ? { memories, unlinked: true } : {}
+  return { ...message, ...remembered, status, notice, usage: { replyId: id, model, effort, tokens } }
 }
 
 /** A reply nobody will continue: its calls were not run. */
@@ -137,11 +169,13 @@ const sameMessages = (a: SavedMessage[], b: SavedMessage[]) => {
       reply?.usage?.inputTokens,
       reply?.usage?.outputTokens,
       attempt?.number,
+      reply?.memories,
     ])
   return sameTurns(a, b) && a.every((message, i) => recorded(message) === recorded(b[i]))
 }
 
-const fresh = (choice: Choice): Omit<Snapshot, 'offer'> => ({
+const fresh = (choice: Choice): Omit<Snapshot, 'offer' | 'memories'> => ({
+  memoryOn: true,
   id: crypto.randomUUID(),
   choice,
   tools: [],
@@ -161,11 +195,12 @@ export type ChatStore = ReturnType<typeof createChatStore>
 export function createChatStore(options: {
   apiUrl: string | null | undefined
   getAccessToken: () => string | undefined
+  getIdToken: () => string | undefined
   api: ConversationsApi
   /** A list already in hand, for tests. */
   initial?: Availability
 }) {
-  const { apiUrl, getAccessToken, api, initial } = options
+  const { apiUrl, getAccessToken, getIdToken, api, initial } = options
   const listed = (found: Availability): Offer => ({
     models: offered(found.added, found.released),
     checkedAt: found.checkedAt,
@@ -174,7 +209,8 @@ export function createChatStore(options: {
     toolServers: found.toolServers,
   })
   const first: Offer = initial ? listed(initial) : { models: [], checkedAt: null, list: apiUrl ? 'loading' : 'unset' }
-  let state: Snapshot = { ...fresh(choiceFor('', first.models, first.default)), offer: first }
+  const noMemories: Memories = { list: null, limits: null, error: null }
+  let state: Snapshot = { ...fresh(choiceFor('', first.models, first.default)), offer: first, memories: noMemories }
   /** The saved version to build on, or 0 for none. */
   let version = 0
   /** A copy may exist on the server, confirmed or not. */
@@ -203,7 +239,7 @@ export function createChatStore(options: {
     set({ id: crypto.randomUUID(), retention: 'on', saved: null, problem: null, notice })
   }
 
-  const replace = (next: Omit<Snapshot, 'offer'>) => {
+  const replace = (next: Omit<Snapshot, 'offer' | 'memories'>) => {
     epoch++
     request?.abort()
     request = null
@@ -294,6 +330,34 @@ export function createChatStore(options: {
         : 'This conversation has messages that are not saved yet. Leave and lose them?',
     )
 
+  /** The read in progress, so that a message sent meanwhile waits for it. */
+  let reading: Promise<void> | null = null
+  /** A change made here since a read began outdates what it returns. */
+  let changes = 0
+
+  const loadMemories = () => {
+    const before = changes
+    const mine: Promise<void> = api.memories().then((result) => {
+      if (reading === mine) reading = null
+      if (before !== changes) return loadMemories()
+      if (!result.ok) return set({ memories: { ...state.memories, error: result.code } })
+      set({ memories: { list: result.value.memories, limits: result.value.limits, error: null } })
+    })
+    reading = mine
+    return mine
+  }
+
+  const changeMemories = (change: (list: Memory[]) => Memory[]) => {
+    changes++
+    set({ memories: { ...state.memories, list: change(state.memories.list ?? []), error: null } })
+  }
+
+  /** The token to ask with, or none if there is nothing to use or it is switched off. */
+  const memoryToken = async () => {
+    await reading
+    return state.memoryOn && memoriesInUse(state.memories).length > 0 ? getIdToken() : undefined
+  }
+
   /**
    * Asks the model for the reply with this ID, then saves. A regenerated reply
    * replaces the previous one only if it completes; otherwise that one stays.
@@ -301,7 +365,7 @@ export function createChatStore(options: {
    */
   const receive = async (
     replyId: string,
-    { turns, choice, servers }: Pick<Approval, 'turns' | 'choice' | 'servers'>,
+    { turns, choice, servers, memory }: Pick<Approval, 'turns' | 'choice' | 'servers' | 'memory'>,
     run?: { toolRun: ToolRun; approval: Approval },
   ) => {
     const of = epoch
@@ -311,6 +375,9 @@ export function createChatStore(options: {
     let waiting: { calls: ToolCall[]; state: string } | null = null
     let results = 0
     let written = ''
+    const remember = memory ? await memoryToken() : undefined
+    if (of !== epoch) return
+    let given: number | undefined
     const notice = apiUrl
       ? await streamReply({
           apiUrl,
@@ -319,6 +386,16 @@ export function createChatStore(options: {
           choice,
           tools: servers,
           toolRun: run?.toolRun,
+          memoryToken: remember,
+          onMemory: (count, unavailable) => {
+            given = count
+            update(replyId, (reply) => ({
+              ...reply,
+              memories: Math.max(count, reply.memories ?? 0) || undefined,
+              memoryMissed: unavailable || reply.memoryMissed,
+              unlinked: reply.unlinked || (count > 0 && servers.length > 0),
+            }))
+          },
           signal: controller.signal,
           onText: (piece) =>
             update(replyId, (reply) => {
@@ -362,7 +439,7 @@ export function createChatStore(options: {
       }
       if (asks && !notice) {
         const steps = [...(reply.steps ?? []), { text: written, calls: asks.calls, results: [] }]
-        const approval = { state: asks.state, decisions: {}, turns, choice, servers }
+        const approval = { state: asks.state, decisions: {}, turns, choice, servers, memory }
         return { ...reply, replaces, pending: false, notice: undefined, usage, steps, approval }
       }
       const complete = notice === null || notice === 'max_tokens' || notice === 'tool_limit' || notice === 'tool_refused'
@@ -375,6 +452,8 @@ export function createChatStore(options: {
     // A newer request may have started while this one was ending.
     if (request !== controller) return
     set({ running: false })
+    // Changed elsewhere since it was read here: show what the model is really given.
+    if (given !== undefined && given !== memoriesInUse(state.memories).length) void loadMemories()
     // Nothing to ask the user about: the model is told why, and goes on.
     if (asks && !notice && asked(asks.calls).length === 0) return proceed(replyId)
     save()
@@ -389,7 +468,8 @@ export function createChatStore(options: {
     const run = toolRun(reply.steps, approval.decisions, approval.state)
     set({ running: true })
     update(replyId, (message) => ({ ...message, approval: undefined, pending: true, notice: undefined }))
-    await receive(replyId, approval, { toolRun: run, approval })
+    // Switching memory off while a call waits takes effect at once.
+    await receive(replyId, { ...approval, memory: approval.memory && state.memoryOn }, { toolRun: run, approval })
   }
 
   /** The servers to ask with: none unless the model can use them. */
@@ -421,7 +501,7 @@ export function createChatStore(options: {
           { id: replyId, role: 'assistant', text: '', pending: true },
         ],
       })
-      await receive(replyId, { turns, choice, servers: serversFor(choice.model) })
+      await receive(replyId, { turns, choice, servers: serversFor(choice.model), memory: state.memoryOn })
     },
 
     /** Approve or refuse one call. The last decision continues the reply. */
@@ -455,7 +535,7 @@ export function createChatStore(options: {
       const lineage = parentMessageId ? { parentMessageId } : undefined
       update(reply.id, () => ({ id: replyId, role: 'assistant', text: '', pending: true, lineage, replaces: reply }))
       const { choice } = state
-      await receive(replyId, { turns, choice, servers: serversFor(choice.model) })
+      await receive(replyId, { turns, choice, servers: serversFor(choice.model), memory: state.memoryOn })
     },
 
     stop: () => request?.abort(),
@@ -475,6 +555,43 @@ export function createChatStore(options: {
       const offer = listed(found)
       const kept = offer.models.some((model) => model.id === state.choice.model)
       set({ offer, choice: kept ? state.choice : choiceFor(state.choice.model, offer.models, offer.default) })
+    },
+
+    loadMemories,
+
+    toggleMemory() {
+      set({ memoryOn: !state.memoryOn })
+    },
+
+    /** Adds a memory, or changes `existing`. Only the user's actions call this. */
+    async saveMemory(text: string, existing?: Memory): Promise<Code | null> {
+      const result = await api.saveMemory(existing?.id ?? crypto.randomUUID(), text, existing?.updatedAt)
+      if (!result.ok) {
+        void loadMemories()
+        return result.code
+      }
+      const saved = result.value
+      changeMemories((list) =>
+        existing ? list.map((memory) => (memory.id === saved.id ? saved : memory)) : [...list, saved],
+      )
+      return null
+    },
+
+    async removeMemory(id: string): Promise<Code | null> {
+      const result = await api.removeMemory(id)
+      if (!result.ok) return result.code
+      changeMemories((list) => list.filter((memory) => memory.id !== id))
+      return null
+    },
+
+    async removeMemories(): Promise<Code | null> {
+      const result = await api.removeMemories()
+      if (!result.ok) {
+        void loadMemories()
+        return result.code
+      }
+      changeMemories(() => [])
+      return null
     },
 
     /** The Zero Data Retention toggle. */
