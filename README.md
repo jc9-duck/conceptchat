@@ -18,7 +18,7 @@ The [threat model](docs/threat-model.md#highest-risks) lists the other gaps.
      ![The OpenChat chat screen](docs/images/chat.png) -->
 > **Screenshot of the chat screen: to be added.**
 
-**Deploy your own:** use a domain you own, or none and the CloudFront address. Follow [Deploy your own copy](infra/README.md#deploy-your-own-copy).
+**Deploy your own:** use a domain you own, or none and the CloudFront address. Follow [Deploy your own copy](infra/README.md#deploy-your-own-copy). You need an AWS account on the **Paid account plan**: the Free plan cannot subscribe to the CloudFront plan the site uses.
 
 **Before you do: it can cost you money, and nothing here stops the bill.** The chat cap counts chats. It is **not a spending cap**. These are estimates from list prices in `us-east-1`, not measurements:
 

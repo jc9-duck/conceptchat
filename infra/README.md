@@ -1,6 +1,6 @@
 # OpenTofu configuration
 
-**Status of the owner's deployment:** everything here has been applied, last with [memory](#memory-165) on 2026-12-29. Dated records below say what was checked. A new copy starts at [Deploy your own copy](#deploy-your-own-copy).
+**Status of the owner's deployment:** applied, last recorded with [memory](#memory-165) on 2026-12-29, except where a section says otherwise: the [profile picture](#profile-picture-202) change is not recorded as applied. Dated records below say what was checked. A new copy starts at [Deploy your own copy](#deploy-your-own-copy).
 
 | Directory | Purpose | State key |
 | --- | --- | --- |
@@ -9,17 +9,34 @@
 
 ## Deploy your own copy
 
-Nothing here is tied to the original owner's domain or AWS account. Work from your own fork or clone, on `main`.
+Nothing here is tied to the original owner's domain or AWS account. Work from your own fork or clone, on `main`, on macOS or Linux (Windows has not been tried). Run every command from the repository root unless it starts with `cd`. The commands assume `us-east-1`.
 
-1. Meet the [prerequisites](#prerequisites) and run the [one-time bootstrap](#one-time-bootstrap-and-state-migration).
-2. Copy `dev/terraform.tfvars.example` to `dev/terraform.tfvars` and [choose your address](#choose-your-address): your own domain, or the CloudFront address.
-3. For sign-in and chat, set up [Google and the Cognito values](#sign-in-f-13-f-14-cognito-with-google-two-approved-users), and run the [checks before chat](#before-the-first-apply). Without `enable_cognito = true` you get only the static page, which says sign-in isn't set up.
-4. Run `bash infra/deploy.sh`, read the plan, and type `yes`.
-5. With Cognito on, run it **a second time**: the web build needs addresses that exist only after the first apply.
-6. To let someone save conversations, [map each user to a key](#map-the-users-to-keys) and deploy again. Two KMS keys are created, and [billed](../docs/cost.md#saved-conversations-139), with Cognito whether or not anyone is mapped.
-7. Open the address from `tofu -chdir=infra/dev output -raw site_url`, and [subscribe to the alarms](#alarms-and-notification).
+**Get ready**
 
-A first deployment of everything into an empty account, in one pass, has not been tried.
+1. [Set up the AWS account](#new-aws-account): a **Paid account plan**, a sign-in for the command line, and a budget.
+2. Install the [tools](#prerequisites).
+3. Check, before anything is created:
+   - [ ] The account is not on the AWS Free account plan, and uses fewer than 3 CloudFront Free plans. An account on the Free plan cannot subscribe, and the deploy would [fail partway](#if-the-subscription-fails) with a billed firewall left behind.
+   - [ ] With your own domain: the zone has no record for the hostname, and any CAA record allows Amazon to issue certificates ([details](#choose-your-address)).
+   - [ ] For sign-in and chat: no API Gateway [logging role](#account-wide-logging-role) is set for the account yet, and Bedrock [invocation logging](#before-the-first-apply) is off.
+
+**Deploy**
+
+4. Run the [one-time bootstrap](#one-time-bootstrap-and-state-migration).
+5. Copy the settings file, then [choose your address](#choose-your-address): your own domain, or the CloudFront address.
+
+   ```bash
+   cp infra/dev/terraform.tfvars.example infra/dev/terraform.tfvars
+   ```
+
+6. For sign-in and chat, set up [Google and the Cognito values](#sign-in-f-13-f-14-cognito-with-google-two-approved-users). Without `enable_cognito = true` you get only the static page, which says sign-in isn't set up.
+7. Run `bash infra/deploy.sh`, read the plan, and type `yes`. With Cognito on, this first deploy also asks every model, which is billed.
+8. With Cognito on, run it **a second time**: the web build needs addresses that exist only after the first apply.
+9. Open the address from `tofu -chdir=infra/dev output -raw site_url`, sign in, and pick a model. If none is offered, see [If no model is offered](#if-no-model-is-offered).
+10. [Subscribe to the alarms](#alarms-and-notification).
+11. To let someone save conversations **or use memory**, [map each user to a key](#map-the-users-to-keys) and deploy again. Two KMS keys are created, and [billed](../docs/cost.md#saved-conversations-139), with Cognito whether or not anyone is mapped.
+
+To take it all down, see [Remove everything](#remove-everything). A first deployment of everything into an empty account, in one pass, has not been tried, and neither have the account setup steps below.
 
 ## Choose your address
 
@@ -47,13 +64,37 @@ With a custom domain, check before the first apply that the zone has no record f
 - State can contain sensitive values. Treat read access to the bucket as sensitive.
 - Not included: access logging, a customer-managed KMS key, cross-region replication, and expiry of old object versions.
 
+## New AWS account
+
+Skip what you already have. These steps follow AWS's documentation as read on 2026-12-29 and have not been tried. Follow the current pages if the screens differ.
+
+**Create it** with [Sign up for AWS (advanced)](https://docs.aws.amazon.com/accounts/latest/reference/getting-started.html), not Sign up for AWS (new). The new experience [does not offer](https://docs.aws.amazon.com/accounts/latest/reference/sign-up-for-aws.html) AWS Marketplace, fine-grained permissions, or a choice of Region, and this guide was not written for it. At "Choose your account plan", pick the **Paid account plan**. AWS says [Free Tier accounts cannot use CloudFront flat-rate plans](https://docs.aws.amazon.com/PricingPlanManager/latest/UserGuide/plans.html), which the site needs. An account already on the Free plan can [upgrade](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html). Whether a Paid account that still has sign-up credits can subscribe has not been tried. On the Paid plan you pay for what the credits do not cover.
+
+**Sign in from the command line** with IAM Identity Center. Do not use the root user for the deploy.
+
+1. Sign in as the root user and turn on multi-factor authentication.
+2. In the IAM Identity Center console, choose the Region US East (N. Virginia) and [enable an organization instance](https://docs.aws.amazon.com/singlesignon/latest/userguide/enable-identity-center.html). This also creates an AWS organization. AWS says that for a free tier account this upgrades it to the Paid plan and **its free tier credits expire immediately**.
+3. [Add a user](https://docs.aws.amazon.com/singlesignon/latest/userguide/quick-start-default-idc.html) for yourself, create the predefined `AdministratorAccess` permission set, and assign both to your account.
+4. Create the CLI profile. The wizard asks for the access portal URL (shown in the Identity Center console), the SSO Region (`us-east-1`), the default Region (`us-east-1`), and a profile name. Use that name wherever this guide says `your-sso-profile`.
+
+   ```bash
+   aws configure sso
+   ```
+
+**Permissions.** `AdministratorAccess` is what this guide assumes. A narrower set has not been worked out. The deploy and its checks manage S3, CloudFront, WAF, `pricingplanmanager`, ACM, Route 53, Cognito, Lambda, CloudWatch and its logs, IAM (roles, policies, an OIDC provider), API Gateway, SNS, DynamoDB, KMS, EventBridge Scheduler, Bedrock, and, with tools on, Bedrock AgentCore. This is the identity you deploy with; the app's own roles are much narrower.
+
+**Set a budget.** Nothing here creates one. In the Billing and Cost Management console, choose **Budgets**, then [create](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-create.html) a monthly cost budget with your email address. It only warns, after a delay, and does not stop spending ([cost inventory](../docs/cost.md#budgets-are-not-a-spending-cap)). If your new user is refused the page, sign in as the root user and [activate IAM access](https://docs.aws.amazon.com/cost-management/latest/userguide/control-access-billing.html) to billing.
+
 ## Prerequisites
 
+- Git, `curl`, `openssl`, and Bash.
+- Node.js 22 LTS (22.13 or later, below 23), with npm.
 - OpenTofu 1.10 or later (below 2.0). Terraform is not supported.
-- AWS CLI v2 with an IAM Identity Center (SSO) profile that can create and configure an S3 bucket.
-- A globally unique bucket name that you choose.
+- AWS CLI v2, with an [IAM Identity Center profile](#new-aws-account).
+- A globally unique bucket name that you choose (step 1 below generates one).
+- For sign-in: a Google account that can create an OAuth client.
 
-These steps are run manually by the repository owner. Coding agents do not run them (see [AGENTS.md](../AGENTS.md)).
+These steps are run manually by the person who owns the AWS account. Coding agents do not run them (see [AGENTS.md](../AGENTS.md)).
 
 ## One-time bootstrap and state migration
 
@@ -102,11 +143,11 @@ Run from a checkout of `main`, not from a feature worktree that will be removed:
 6. Initialize the development root.
 
    ```bash
-   cd ../dev
-   tofu init -backend-config=../backend.hcl
+   cd ../..
+   tofu -chdir=infra/dev init -backend-config=../backend.hcl
    ```
 
-   Planning this root also needs the inputs in [Static frontend](#static-frontend-f-12).
+   You are back at the repository root. Planning this root also needs the inputs in [Static frontend](#static-frontend-f-12).
 
 Each directory has a committed `.terraform.lock.hcl` that fixes the provider build. Commit any change to it through a pull request.
 
@@ -125,7 +166,7 @@ Recreate the two ignored files (`infra/backend.hcl`, and `infra/bootstrap/backen
 | `site_domain_name`, `hosted_zone_id`, or `use_custom_domain = false` | `infra/dev/terraform.tfvars` (copy `terraform.tfvars.example`) or `TF_VAR_*` | See [Choose your address](#choose-your-address). The plan fails if the zone does not contain the hostname, or is private |
 | `infra/backend.hcl` | Existing ignored file | Recreate it in a new checkout (see above) |
 | AWS session | `aws sso login` | Needs rights to manage S3, CloudFront, ACM, WAF, Route 53 records, and `pricingplanmanager` subscriptions |
-| Plan eligibility | Check the account before applying | Not on the AWS Free Tier plan, and fewer than 3 Free plans in use |
+| Plan eligibility | Check the account before applying | Not on the AWS Free account plan ([new accounts](#new-aws-account)), and fewer than 3 Free plans in use |
 | A fresh build | `npm ci && npm run build` in `src/web` | Node.js 22 LTS |
 
 The bucket name is generated and the account ID is read at plan time, so neither goes in Git. `aws_region` (default `us-east-1`) and `owner_tag` (the `Owner` tag, default `openchat`) can be overridden.
@@ -170,7 +211,18 @@ Afterwards the subscription was `ACTIVE` with the distribution and web ACL, and 
 
 ### If the subscription fails
 
-A failed apply can leave the web ACL attached and billed (see [docs/cost.md](../docs/cost.md)). Do not leave it that way. Either fix the cause and apply again promptly, or back out: check out the commit before this change, build, `plan`, and `apply`, which detaches and deletes the web ACL. Check the plan shows the web ACL being destroyed. Backing out has not been tested; if OpenTofu tries to delete a resource the distribution still uses, apply the distribution change first with `-target=aws_cloudfront_distribution.site`, then plan and apply again.
+A failed apply can leave the web ACL created, and outside a plan it is billed (see [docs/cost.md](../docs/cost.md)). Do not leave it that way. Fix the cause and run `bash infra/deploy.sh` again promptly: [upgrade from the Free plan](#new-aws-account), or cancel a Free plan you no longer need if you already have 3.
+
+If you cannot fix it soon, remove the web ACL. OpenTofu also destroys everything that depends on it, including the distribution (so the site goes down), and, on the CloudFront address, the app client. Load your settings as for a deploy, then:
+
+```bash
+export AWS_PROFILE=your-sso-profile
+aws sso login
+if [ -f ~/.config/openchat/google-env.sh ]; then source ~/.config/openchat/google-env.sh; fi
+tofu -chdir=infra/dev destroy -target=aws_wafv2_web_acl.site
+```
+
+Read the list before typing `yes`. **Answer no if it names the user pool, a KMS key, or the conversations bucket or table.** The next deploy creates what was removed. This has not been tried.
 
 While a distribution is on a plan, AWS refuses to remove or replace its web ACL or delete the distribution. Cancel the plan first (a Free plan cancels immediately); renaming the web ACL counts as replacing it.
 
@@ -255,13 +307,9 @@ Both providers need the login host `<prefix>.auth.us-east-1.amazoncognito.com`, 
 
 ### Local values
 
-On the owner's Mac, the Google values are loaded from the macOS keychain. **Run this in the same shell before any plan or deploy:**
+Put these in the ignored `infra/dev/terraform.tfvars`, or export each as `TF_VAR_<name>`. `terraform.tfvars.example` shows the form with placeholders. Never commit real values or paste them into issues, PRs, or chat.
 
-```bash
-source ~/.config/openchat/google-env.sh
-```
-
-Otherwise, put these in the ignored `infra/dev/terraform.tfvars`, or export each as `TF_VAR_<name>`. `terraform.tfvars.example` shows the form with placeholders. Never commit real values or paste them into issues, PRs, or chat.
+The commands in this runbook also load `~/.config/openchat/google-env.sh` if it exists. It is optional: a private file of your own that exports some of these as `TF_VAR_<name>`, for example from a keychain. You do not need one.
 
 | Variable | Value |
 | --- | --- |
@@ -286,7 +334,7 @@ Run these yourself from a checkout of `main`, after merge. Coding agents do not 
 ```bash
 export AWS_PROFILE=your-sso-profile
 aws sso login
-source ~/.config/openchat/google-env.sh
+if [ -f ~/.config/openchat/google-env.sh ]; then source ~/.config/openchat/google-env.sh; fi
 bash infra/deploy.sh   # plans the whole dev root and asks before applying
 ```
 
@@ -332,7 +380,7 @@ After the change is merged:
 git switch main && git pull --ff-only
 export AWS_PROFILE=your-sso-profile
 aws sso login
-source ~/.config/openchat/google-env.sh
+if [ -f ~/.config/openchat/google-env.sh ]; then source ~/.config/openchat/google-env.sh; fi
 bash infra/deploy.sh
 ```
 
@@ -389,7 +437,7 @@ The Google provider maps `picture` to the Cognito `picture` attribute. It is a s
 
 **In the plan for this change**, the only Cognito resource listed is `aws_cognito_identity_provider.google[0]`, **updated in-place** (`attribute_mapping` gains `picture`). The provider replaces this resource only when its name, type, or pool changes. `aws_cloudfront_function.security_headers` is also updated in-place, and the site files change. **Answer no if the user pool or app client is listed at all.** A new pool gives every user a new `sub`, which loses access to saved conversations and memories.
 
-After applying, sign out and in again. Not yet applied or tried against AWS.
+After applying, sign out and in again. Not recorded as applied or tried against AWS.
 
 ### Browser sign-in (F-15)
 
@@ -441,7 +489,7 @@ From a checkout of `main`, after merge:
 git switch main && git pull --ff-only
 export AWS_PROFILE=your-sso-profile
 aws sso login
-source ~/.config/openchat/google-env.sh
+if [ -f ~/.config/openchat/google-env.sh ]; then source ~/.config/openchat/google-env.sh; fi
 bash infra/deploy.sh
 ```
 
@@ -547,17 +595,13 @@ Request rate is fixed in `api.tf`: one chat every 10 seconds (burst 3) on the li
 
 ### Before the first apply
 
-The first is read-only. The second makes a small billed call or two for each discovered model and effort level.
+Read-only. Bedrock records prompts and replies if this shows a configuration:
 
 ```bash
-# Bedrock records prompts and replies if this shows a configuration.
 aws bedrock get-model-invocation-logging-configuration --region us-east-1
-
-# Which models answer in this account? See config/README.md.
-(cd src/api && npm ci && npm run probe)
 ```
 
-A model or level that fails is left out by the check, so nothing needs editing.
+You do not need to test the models first. The first deploy creates the [model check](#model-check-154-162) and runs it, and a model or level that fails is left out, so nothing needs editing.
 
 ### Apply
 
@@ -645,6 +689,29 @@ After the first apply, check that the schedule's next daily run appears in that 
 
 To rebuild the list from nothing, delete the item `latest` from the `openchat-dev-model-status` table and run the check again (`deploy.sh --check-models`): no model is offered in between. To roll back, revert on `main` and run `deploy.sh`.
 
+### If no model is offered
+
+The deploy prints a count such as `{"check":"done","passed":0,"failed":12,"hidden":0,"added":0}`, or warns that the check did not finish. With `added` at 0 the app has no model to chat with. Find out why:
+
+```bash
+export AWS_PROFILE=your-sso-profile
+aws logs tail /aws/lambda/openchat-dev-model-check --region us-east-1 --since 1h
+```
+
+It shows each model's result as a fixed code, `skipped` lines for models with no price or over the price limit, and `discovery_empty` or `discovery_unavailable` if the list could not be read. For AWS's own error text, run the owner's probe, which makes a billed call or two for each model and level:
+
+```bash
+(cd src/api && npm ci && AWS_REGION=us-east-1 npm run probe)
+```
+
+For `AccessDeniedException`, see [model access](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html). Some third-party models are subscribed through AWS Marketplace on first use, which the check's role is not allowed to do and your administrator profile is, so calling them once with the probe may enable them (AWS says this can take up to 15 minutes). Some accounts need extra access from AWS. Then check again:
+
+```bash
+bash infra/deploy.sh --check-models
+```
+
+Whether a brand new account's Bedrock and Lambda quotas are enough has not been tried.
+
 ## Tools Gateway (#150)
 
 `tools_enabled = true` creates an AgentCore Gateway to the MCP servers in [`config/tools.json`](../config/tools.json), and a role with no permissions. It also gives the chat function permission to call it, a random signing key for approvals, and a larger request burst. The chat function calls it only for a request that turns a server on, with the **Tools** button. The key is in the OpenTofu state. Read the [threat review](../docs/mcp-tools-review.md) first.
@@ -695,7 +762,7 @@ From a checkout of `main`, after merge:
 git switch main && git pull --ff-only
 export AWS_PROFILE=your-sso-profile
 aws sso login
-source ~/.config/openchat/google-env.sh
+if [ -f ~/.config/openchat/google-env.sh ]; then source ~/.config/openchat/google-env.sh; fi
 bash infra/deploy.sh
 ```
 
@@ -742,26 +809,11 @@ After publishing the site, check in the browser, with developer tools open on th
 
 ### Teardown
 
-**Only when taking the site down.** This permanently deletes every saved conversation.
-
-1. Add `conversation_teardown = true` to `terraform.tfvars` and apply. This removes the rules that stop an administrator deleting.
-2. Empty the bucket, every version included:
-
-   ```bash
-   bucket="$(tofu -chdir=infra/dev output -raw conversations_bucket_name)"
-   while batch="$(aws s3api list-object-versions --bucket "$bucket" --max-keys 500 --no-paginate --output json \
-     --query '{Objects: [Versions[], DeleteMarkers[]][].{Key: Key, VersionId: VersionId}}')" &&
-     [[ "$batch" == *'"Key"'* ]]; do
-     aws s3api delete-objects --bucket "$bucket" --bypass-governance-retention --delete "$batch" --query 'length(Errors || `[]`)'
-   done
-   ```
-
-   Each line should print `0`. Anything else means some objects were not deleted: stop.
-3. The bucket and keys have `prevent_destroy`. Removing them is a reviewed change that drops it. KMS keys are deleted after a 30-day wait, and are not billed while waiting.
+Taking the site down permanently deletes every saved conversation. The steps are in [Remove everything](#remove-everything).
 
 ## Memory (#165)
 
-Nothing to set up: it works for each user mapped to a key [above](#map-the-users-to-keys), after a deploy that updates the API and the site together. Limits, in `terraform.tfvars`:
+It has no switch of its own, but it works only for a user [mapped to a key](#map-the-users-to-keys), after a deploy that updates the API and the site together. Limits, in `terraform.tfvars`:
 
 | Variable | Default | Allowed |
 | --- | --- | --- |
@@ -788,6 +840,67 @@ owner_tag        = "<the Owner tag your resources already have>"
 ```
 
 `hosted_zone_id` stays as it is. Expect the certificate and its validation to be reported as moved, not replaced, and both API deployments to be replaced (any change to `api.tf` does that). **Stop if the plan replaces or destroys the distribution, certificate, DNS records, user pool, app client, or REST APIs.** Without `owner_tag`, every resource's `Owner` tag changes to `openchat` in place. For the bootstrap root, set `TF_VAR_owner_tag` the same way.
+
+## Remove everything
+
+**This permanently deletes all saved conversations, memories, and users, and it has not been tried.** Work in your own clone. The edits below turn off deletion guards, so do not commit them to a deployment you mean to keep. If you never turned Cognito on, skip the parts about it.
+
+1. Sign in, load your settings, and build, because OpenTofu reads the built files even to destroy:
+
+   ```bash
+   export AWS_PROFILE=your-sso-profile
+   aws sso login
+   if [ -f ~/.config/openchat/google-env.sh ]; then source ~/.config/openchat/google-env.sh; fi
+   (cd src/api && npm ci && npm run build)
+   (cd src/web && npm ci && npm run build)
+   tofu -chdir=infra/dev init -backend-config=../backend.hcl
+   ```
+
+2. Turn off the guards. Add `conversation_teardown = true` to `terraform.tfvars`. In `infra/dev`, delete every `prevent_destroy = true` line (`grep -rn prevent_destroy infra/dev` lists them), and in `cognito.tf` set `deletion_protection = "INACTIVE"`. Then apply, after reading the plan. It also publishes the plain build from step 1, so the site stops working here.
+
+   ```bash
+   tofu -chdir=infra/dev apply
+   ```
+
+3. Empty the conversations bucket, every version included:
+
+   ```bash
+   bucket="$(tofu -chdir=infra/dev output -raw conversations_bucket_name)"
+   while batch="$(aws s3api list-object-versions --bucket "$bucket" --max-keys 500 --no-paginate --output json \
+     --query '{Objects: [Versions[], DeleteMarkers[]][].{Key: Key, VersionId: VersionId}}')" &&
+     [[ "$batch" == *'"Key"'* ]]; do
+     aws s3api delete-objects --bucket "$bucket" --bypass-governance-retention --delete "$batch" --query 'length(Errors || `[]`)'
+   done
+   ```
+
+   Each line should print `0`. Anything else means some objects were not deleted: stop.
+
+4. Destroy, after reading the list:
+
+   ```bash
+   tofu -chdir=infra/dev destroy
+   ```
+
+   Destroying the subscription cancels the [CloudFront Free plan](#if-the-subscription-fails), which AWS does immediately. If the distribution or web ACL still cannot be deleted, cancel the plan in the CloudFront console and run it again. KMS keys are deleted after a 30-day wait, and are not billed while waiting. A key you brought yourself is not touched. The API Gateway logging setting for the Region is cleared, which affects any other API in the account.
+
+5. Remove the state bucket, **only after step 4 succeeds**, because it holds that state. First move the bootstrap state back to a local file. Use the bucket name in `infra/backend.hcl`:
+
+   ```bash
+   cd infra/bootstrap
+   export TF_VAR_state_bucket_name="your-state-bucket-name"
+   rm backend.tf
+   tofu init -migrate-state   # answer yes
+   bucket="$TF_VAR_state_bucket_name"
+   while batch="$(aws s3api list-object-versions --bucket "$bucket" --max-keys 500 --no-paginate --output json \
+     --query '{Objects: [Versions[], DeleteMarkers[]][].{Key: Key, VersionId: VersionId}}')" &&
+     [[ "$batch" == *'"Key"'* ]]; do
+     aws s3api delete-objects --bucket "$bucket" --delete "$batch" --query 'length(Errors || `[]`)'
+   done
+   ```
+
+   Then delete the `prevent_destroy = true` line in `main.tf` and run `tofu destroy`.
+
+Not removed, because this guide did not create them with OpenTofu: your domain and hosted zone, the Google OAuth client, your budget, IAM Identity Center and the AWS organization, and any model subscriptions. Check the Billing console afterwards.
 
 ## Recovery
 

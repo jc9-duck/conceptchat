@@ -152,4 +152,4 @@ The web ACL must exist before the subscription. If the subscription fails or is 
 | Through 2027-01-31 | USD 5 per web ACL plus USD 1 per rule or managed rule group | USD 0.60 |
 | From 2027-02-01 | About USD 7.30 per protected distribution (USD 0.01 per hour), rules included | USD 0.60 |
 
-Accounts on the AWS Free Tier plan, and accounts that already have 3 Free plans, cannot subscribe. This account's subscription succeeded on 2026-12-22. For a new account, check eligibility before applying, and follow the [recovery steps](../infra/README.md#if-the-subscription-fails) if the subscription fails. A budget alert gives notice but stops nothing.
+Accounts on the AWS Free account plan, and accounts that already have 3 Free plans, cannot subscribe ([new accounts](../infra/README.md#new-aws-account)). This account's subscription succeeded on 2026-12-22. For a new account, check eligibility before applying, and follow the [recovery steps](../infra/README.md#if-the-subscription-fails) if the subscription fails. A budget alert gives notice but stops nothing.
