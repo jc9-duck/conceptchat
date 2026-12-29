@@ -1,11 +1,11 @@
 # OpenTofu configuration
 
-**Status of the owner's deployment:** the state bucket, static frontend, sign-in, API, chat, and saved conversations have been applied (the last on 2026-12-27, including the [token fix](#live-smoke-test)). Dated records below describe that deployment. A new copy starts at [Deploy your own copy](#deploy-your-own-copy).
+**Status of the owner's deployment:** everything here has been applied, last with [memory](#memory-165) on 2026-12-29. Dated records below say what was checked. A new copy starts at [Deploy your own copy](#deploy-your-own-copy).
 
 | Directory | Purpose | State key |
 | --- | --- | --- |
 | `bootstrap/` | One-time creation of the remote-state bucket | `bootstrap/terraform.tfstate` |
-| `dev/` | The single development root configuration (static frontend, Cognito, base API, chat, saved conversations) | `dev/terraform.tfstate` |
+| `dev/` | The single development root configuration (static frontend, Cognito, API, chat, saved conversations and memory, model check, tools) | `dev/terraform.tfstate` |
 
 ## Deploy your own copy
 
@@ -184,7 +184,7 @@ On 2026-12-22 the owner ran `tofu plan` (17 to add, 0 to change, 0 to destroy) a
 
 - Without credentials, reading `index.html` from the bucket and listing the bucket both returned 403, and all four Block Public Access settings were on.
 
-**Not yet verified:** an update deployment. The browser console was not reported.
+The browser console was not reported.
 
 A Mac that looked the name up before the record existed may keep failing to resolve it for a while; flushing the DNS cache is `sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder`.
 
@@ -406,7 +406,7 @@ The app uses the code flow with PKCE (S256), `state`, and `nonce`, rotates refre
 
 ## Base API (F-16, F-17)
 
-`dev/api.tf` defines two Regional REST APIs from one definition: `openchat-dev-web` for the live site and `openchat-dev-local` for `http://localhost:5173`. Each allows only its own browser origin. They share the Lambda functions from [`src/api`](../src/api/README.md): `GET /health` (no authorization), `GET /me` (Cognito access token; returns only `sub`), [`POST /chat`](#chat-f-29-f-30), and [`/conversations`](#saved-conversations-139). They exist only with `enable_cognito = true`.
+`dev/api.tf` defines two Regional REST APIs from one definition: `openchat-dev-web` for the live site and `openchat-dev-local` for `http://localhost:5173`. Each allows only its own browser origin. They share the Lambda functions from [`src/api`](../src/api/README.md): `GET /health` (no authorization), `GET /me` (Cognito access token; returns only `sub`), `GET /models`, [`POST /chat`](#chat-f-29-f-30), [`/conversations`](#saved-conversations-139), and [`/memories`](#memory-165). They exist only with `enable_cognito = true`.
 
 **Applied on 2026-12-25.** See [what was verified](#verified-on-2026-12-25).
 
@@ -513,7 +513,7 @@ Not verified: sign-in from a local dev server, the browser console on the live p
 ### Security and reliability decisions
 
 - **Identity.** Access tokens only, `client_id` checked in the function, tenant from `sub`. No authorizer result cache and no API cache.
-- **Least privilege.** The health and identity roles may only write to their own log groups; the chat role may also invoke the [approved model families](../config/README.md), read the model check's result, and update the count table; the model list role may also read the model check's result; the conversations function may only write its logs ([its data access](#saved-conversations-139) comes from the user). Only its routes on these two APIs may invoke each route's function.
+- **Least privilege.** The health and identity roles may only write to their own log groups; the chat role may also invoke the [approved model families](../config/README.md), read the model check's result, update the count table, and, with tools on, call the one Gateway; the model list role may also read the model check's result; the conversations function may only write its logs ([its data access](#saved-conversations-139) comes from the user). Only its routes on these two APIs may invoke each route's function.
 - **Throttling.** Per method (every method except `POST /chat`, which is [lower](#settings)): 2 requests a second (burst 10) live, 1 (burst 5) local. It bounds cost and load for everyone together, so heavy abuse of `/health` or the API can also throttle real use. There is no WAF on the API.
 - **Logging.** Access logs hold request ID, time, method, route, status, size, latency, and error type, for 14 days. No addresses, headers, query strings, or bodies. Execution logging and data tracing are off.
 - **Endpoints.** The default `execute-api` addresses are public; there is no custom API domain.
@@ -614,7 +614,7 @@ Set `chat_enabled = false` and apply; this also stops the model check's calls. T
 
 ## Model check (#154, #162)
 
-[`dev/model-check.tf`](dev/model-check.tf): a function that asks each [discovered model](../config/README.md#which-models-are-offered) at each level, an EventBridge Scheduler schedule that runs it once a day, and a table holding the result, which is the app's whole model list (`GET /models`). It exists with Cognito. The rules: [config/README.md](../config/README.md#daily-check). Cost: [docs/cost.md](../docs/cost.md#model-check-154-162). **Removing the hand-picked list (#171) is not yet applied or tried against AWS.** After deploying it, check that the app offers Nemotron 3 Super, and read the log for `skipped no_price`: it means an approved model was not matched to a price. Until a check finishes (`deploy.sh --check-models`), models that were hand-picked before are not offered.
+[`dev/model-check.tf`](dev/model-check.tf): a function that asks each [discovered model](../config/README.md#which-models-are-offered) at each level, an EventBridge Scheduler schedule that runs it once a day, and a table holding the result, which is the app's whole model list (`GET /models`). It exists with Cognito. The rules: [config/README.md](../config/README.md#daily-check). Cost: [docs/cost.md](../docs/cost.md#model-check-154-162). **Not recorded since the hand-picked list was removed (#171):** that the app offers Nemotron 3 Super, and that the log has no `skipped no_price`, which means an approved model was not matched to a price.
 
 `bash infra/deploy.sh --check-models` runs it last and prints a count. Without the flag `deploy.sh` leaves it to the daily run, except on the deploy that creates it (#185). Use the flag after changing `config/models.json`, `chat_max_output_tokens`, or the check's own code. The count looks like `{"check":"done","passed":11,"failed":0,"hidden":0,"added":4}`. A failure there is a warning: the deployment stands. The deploy session needs rights for `scheduler` and `lambda:InvokeFunction`.
 
@@ -658,7 +658,7 @@ It lists what the Gateway offers, compares that with the file, and calls the all
 
 **Turning it off:** set `tools_enabled = false` and apply; the Gateway, targets, role, permission and key are removed. Nothing is stored in them.
 
-**Proven on 2026-12-28:** the owner applied it, ran the check, and made approved tool calls from the app. The AWS Knowledge server works as a target without authorization, the Gateway offered its 5 tools, and both allowed tools answered. If a target of your own fails to create, read its status reason in the AgentCore console.
+**Proven on 2026-12-28:** the owner applied it, ran the check, and made approved tool calls from the app. Saving those calls has not been tested live. The AWS Knowledge server works as a target without authorization, the Gateway offered its 5 tools, and both allowed tools answered. If a target of your own fails to create, read its status reason in the AgentCore console.
 
 ## Saved conversations (#139)
 
@@ -761,7 +761,7 @@ Nothing to set up: it works for each user mapped to a key [above](#map-the-users
 
 The signing key is created by OpenTofu. Replacing it (`-replace='random_password.memory_signing_key[0]'`) leaves every saved memory listed as not verified, to be deleted and added again. Do that if the state or a function's settings may have leaked.
 
-**Check after deploying** (not yet done):
+**Check after deploying.** Deployed on 2026-12-29; these results are not recorded:
 
 1. Add a memory with Zero Data Retention on, then ask about it in a new chat. The button says 1 in use, and the reply uses it.
 2. Ask with a few different models, including a Gemma and a Ministral model.

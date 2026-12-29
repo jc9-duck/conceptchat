@@ -1,23 +1,23 @@
 # Cost inventory
 
-What OpenChat is expected to be charged for. **In the owner's deployment, the OpenTofu state bucket, static frontend, Cognito sign-in, the base API, chat (F-29, F-30), and saved conversations (#139), the model check, and the tools Gateway (#150) have been applied.** No costs have been measured per service: every figure here is an expectation. It lists cost drivers from the approved plan; check the linked AWS pricing pages for current rates and free-tier terms. Update it in the same PR as any change that adds a cost driver.
+What OpenChat is expected to be charged for. **In the owner's deployment, the OpenTofu state bucket, static frontend, Cognito sign-in, the base API, chat (F-29, F-30), saved conversations (#139), the model check, the tools Gateway (#150), and memory (#165) have been applied.** No costs have been measured per service: every figure here is an expectation. It lists cost drivers from the approved plan; check the linked AWS pricing pages for current rates and free-tier terms. Update it in the same PR as any change that adds a cost driver.
 
 ## Inventory
 
 | Item | Charged for | Fixed or usage | Planned control |
 | --- | --- | --- | --- |
 | [KMS customer-managed keys](https://aws.amazon.com/kms/pricing/) | Each key per month (USD 1 as of December 2026; first and second rotations each add USD 1) | **Fixed** | Two keys, one per user (#139). Keys scheduled for deletion are not charged |
-| [KMS requests](https://aws.amazon.com/kms/pricing/) | Encrypt, decrypt, and data-key API calls | Usage | Bounded by two users |
-| [Bedrock tokens](https://aws.amazon.com/bedrock/pricing/) | Input and output tokens, by model | Usage | On-demand only, a reviewed list of models, bounded context and output length, [a cap on chats](#chat-f-29-f-30) |
+| [KMS requests](https://aws.amazon.com/kms/pricing/) | Encrypt, decrypt, and data-key API calls | Usage | Two users; [memory](#saved-conversations-139) adds one request for each memory in each chat |
+| [Bedrock tokens](https://aws.amazon.com/bedrock/pricing/) | Input and output tokens, by model | Usage | On-demand only, only models the [check offers](../config/README.md#which-models-are-offered), bounded context and output length, [a cap on chats](#chat-f-29-f-30) |
 | [CloudFront](https://aws.amazon.com/cloudfront/pricing/) | Free flat-rate plan: no monthly charge and no overage charges | **Fixed** (USD 0) | 1 million requests and 100 GB a month; cache hashed static assets, compression |
 | CloudFront Functions | Included in the Free plan | Usage (covered) | Two small functions |
 | [Cognito user pool](https://aws.amazon.com/cognito/pricing/) | Monthly active users (Essentials plan) | Usage | Two users, far inside the free tier; no SMS, email, or Plus features |
-| [Lambda](https://aws.amazon.com/lambda/pricing/) | Requests and duration. The pre-sign-up function, five API functions (health, identity, model list, chat, conversations), and the [model check](#model-check-154-162) | Usage | arm64; 128 to 512 MB; 5 to 180 second timeouts; no provisioned concurrency |
+| [Lambda](https://aws.amazon.com/lambda/pricing/) | Requests and duration. The pre-sign-up function, five API functions (health, identity, model list, chat, conversations), and the [model check](#model-check-154-162) | Usage | arm64; 128 to 512 MB; 5 to 900 second timeouts; no provisioned concurrency |
 | [API Gateway REST](https://aws.amazon.com/api-gateway/pricing/) (F-16) | Requests and data transfer out. No free tier after an account's first 12 months | Usage | Stage throttling; no cache cluster |
 | [CloudWatch alarms](https://aws.amazon.com/cloudwatch/pricing/) (F-16) | Alarm metrics beyond 10 | Covered by the free allowance | Ten standard alarm metrics, the whole free allowance; no detailed API metrics |
 | [SNS](https://aws.amazon.com/sns/pricing/) (F-16) | Requests and email deliveries | Usage | Alarm email only |
 | [S3](https://aws.amazon.com/s3/pricing/) | Storage and requests (site assets, saved conversations, OpenTofu state) | Usage | No lifecycle rules: deleting a conversation removes its versions; old state versions are kept |
-| [DynamoDB on-demand](https://aws.amazon.com/dynamodb/pricing/) | Read and write requests, storage | Usage | On-demand capacity, no provisioned throughput. Today: the chat count, the model check's result, and saved-conversation entries |
+| [DynamoDB on-demand](https://aws.amazon.com/dynamodb/pricing/) | Read and write requests, storage | Usage | On-demand capacity, no provisioned throughput. Today: the chat count, the model check's result, saved-conversation entries, and memories |
 | [CloudWatch Logs](https://aws.amazon.com/cloudwatch/pricing/) | Log ingestion and retention | Usage | Explicit retention period on every log group; no prompt or completion logging |
 | [Route 53](https://aws.amazon.com/route53/pricing/) | DNS queries. Alias queries to CloudFront are not charged. A hosted zone has its own monthly charge. Custom domain only | Usage | Reuse your existing zone; alias records; or [use the CloudFront address](../infra/README.md#choose-your-address) and no Route 53 |
 | [AWS WAF](https://aws.amazon.com/waf/pricing/) | One web ACL and one rate-based rule | Covered by the CloudFront Free plan | Billed separately if the plan is not in place (see below) |
@@ -40,7 +40,7 @@ Nothing added is billed while idle: two REST APIs, two functions, and log groups
 
 **Alarms.** CloudWatch's always-free allowance is [10 standard alarm metrics](https://aws.amazon.com/cloudwatch/pricing/) a month. The base API used 4; [chat](#chat-f-29-f-30) and [saved conversations](#saved-conversations-139) brought it to 10, leaving none. The owner found no existing alarms in 18 Regions; `me-south-1` timed out and was not checked.
 
-**Abuse.** `/health` and the preflight requests need no sign-in. Throttling applies to each method separately. Besides `POST /chat`, which is far lower, each API has 13 methods, at 2 requests a second on the live API and 1 on the local one: about 39 a second in total. Traffic held at every limit for a month would be about 101 million requests, at about USD 3.50 per million (the first REST tier in `us-east-1`, from the pricing page on 2026-12-25) about **USD 350**, plus data transfer, Lambda, and log ingestion. This assumes every request is billed, so it is an upper estimate. Normal use by two people is a few cents at most. Throttling is not a spending cap.
+**Abuse.** `/health` and the preflight requests need no sign-in. Throttling applies to each method separately. Besides `POST /chat`, which is far lower, each API has 19 methods, at 2 requests a second on the live API and 1 on the local one: about 57 a second in total. Traffic held at every limit for a month would be about 148 million requests, at about USD 3.50 per million (the first REST tier in `us-east-1`, from the pricing page on 2026-12-25) about **USD 520**, plus data transfer, Lambda, and log ingestion. This assumes every request is billed, so it is an upper estimate. Normal use by two people is a few cents at most. Throttling is not a spending cap.
 
 ## Chat (F-29, F-30)
 

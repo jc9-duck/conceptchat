@@ -48,7 +48,7 @@ The first line with a model on offer wins, and within it the newest by Bedrock's
 
 The Zero Data Retention note and the welcome (#167) rely on AWS's [abuse detection](https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html) page, which names the models whose traffic it keeps: on 2026-12-28 it named none in any approved family. **Check it before approving a family.**
 
-These families are also the models a [saved reply](../src/api/README.md#saved-format-schema-2) may name. **Do not remove a family** that saved conversations may name, or they can no longer be saved. To stop offering one, add its prefix to `discovery.exclude`.
+These families are also the models a [saved reply](../src/api/README.md#saved-format-schema-2-and-3) may name. **Do not remove a family** that saved conversations may name, or they can no longer be saved. To stop offering one, add its prefix to `discovery.exclude`.
 
 ## Effort
 

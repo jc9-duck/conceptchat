@@ -135,7 +135,7 @@ The first message is the user's. Anything not listed here is refused.
 | `id` | Optional UUID, unique in the conversation |
 | `parentMessageId` | Optional `id` of an earlier message |
 | `attempt` | Optional, assistant only: `{ "number": 1 to 1000 }`. The web app does not set this or `parentMessageId`; it keeps what it opens |
-| `reply` | Optional, assistant only. `status`: `complete` (also a reply cut at the length limit), `stopped`, or `failed`. `model`, optional `effort` (`none`, `low`, `medium`, `high`), and optional `usage` with both `inputTokens` and `outputTokens`, whole numbers from 0 to 1,000,000 |
+| `reply` | Optional, assistant only. `status`: `complete` (also a reply cut at the length limit), `stopped`, or `failed`. `model`, optional `effort` (`none`, `low`, `medium`, `high`), optional `memories` (how many the model was given, 1 to 50), and optional `usage` with both `inputTokens` and `outputTokens`, whole numbers from 0 to 1,000,000 |
 
 A **tool part** (#150) is one call and what came of it: `{ "type": "tool", "server", "tool", "input", "status", "result" }`, with `truncated: true` if the result was cut and `refused` (the reason) if it was not run.
 
@@ -156,6 +156,8 @@ The heaviest reply (five calls at these limits and 8,000 characters of text) is 
 - **Schema 1** (`{ "role", "content" }`) objects are still read, returned as one text part each. Opening does not rewrite them; the next save adds a schema 2 version. `PUT` also still takes `content` in place of `parts`, for a tab loaded before this format.
 - **Schema 3 is written only for a conversation with a tool part**; all others are still schema 2.
 - An object with any other schema number is not returned (`500 failed`).
+
+**Rolling back** to the version before memory (#165): it refuses to save a conversation whose replies record `memories`.
 
 **Rolling back** to the version before schema 3: only conversations that used a tool are affected. They stay listed and can be deleted, but cannot be opened until schema 3 is deployed again. A tab still running the newer app gets `400` on saving such a conversation.
 

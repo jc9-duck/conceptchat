@@ -88,7 +88,7 @@ In the PR for an AWS-facing change, record the security and reliability decision
 
 - Keep changes limited to the scoped issue. Avoid drive-by refactors, formatting sweeps, or unrelated scaffolding.
 - Follow the style of surrounding files. Do not introduce a package manager, framework, linter, test runner, or IaC structure without an issue that authorizes it.
-- Planned top-level areas are `src/` for application code, `infra/` for OpenTofu, `config/` for reviewed configuration, `tests/` for tests, `docs/` for documentation and ADRs, `.github/` for repository automation, and `.opencode/` for agent workflows. Some of these directories may not exist until their issues are delivered.
+- Planned top-level areas are `src/` for application code, `infra/` for OpenTofu, `config/` for reviewed configuration, `tests/` for tests, `docs/` for documentation and ADRs, `.github/` for repository automation, and `.opencode/` for agent workflows.
 - Keep public documentation accurate about what exists. Label planned behavior clearly and remove that label only when the capability is implemented.
 - Do not commit generated files that can be reproduced from source, except where an issue explicitly requires a generated artifact.
 - Use descriptive branches such as `chore/F-01-repository-baseline`, `feat/F-XX-short-description`, or `fix/F-XX-short-description`, using the planning reference when one exists.
@@ -105,7 +105,7 @@ These rules apply to Claude Code and OpenCode alike.
 - Work from a GitHub issue with a stated scope. Every change follows the same path: create a feature worktree and branch from `main`, commit on that branch, push, open a PR, and merge through that PR. Never commit or push directly to `main`, including for documentation, chores, or hotfixes.
 - After the PR is merged to `main`, remove the feature worktree and delete the local feature branch, for example with `git worktree remove <path>` followed by `git branch -d <branch>` from the primary checkout. Confirm there is no uncommitted or unmerged work before removal; never force-remove a worktree to discard work. Keep the worktree until the PR is merged and follow-up work is complete.
 - GitHub `main` protection should require a pull request and block direct pushes, force pushes, and branch deletion. Protection enforces this workflow; it does not replace the requirement to follow it.
-- PR titles should identify the planning reference, for example `F-01: Initialize public repository baseline`. PR bodies should include a summary, verification performed, and `Closes #<issue>`.
+- PR titles should identify the planning reference, for example `F-01: Initialize public repository baseline`. PR bodies should include a summary, verification performed, the docs and diagrams updated (or why none), and `Closes #<issue>`.
 - Put the verification actually performed in the PR description. Independent tester or QA output is optional and, when used, is attached to the PR.
 - Agents may create branches, commits, pushes, and PRs, and comment on issues and PRs. **Agents never merge without Jeff's instruction.** An agent may merge a PR only when Jeff tells it to, or when it asks to merge and Jeff says yes. That approval covers the PR in question, not later ones. Before merging, confirm the PR is mergeable and its checks pass, and report if not. Without that approval, do not merge by any route, including `gh pr merge`, `gh api` writes or GraphQL, GitHub MCP merge tools, or auto-merge. Local merges pushed to `main` are never allowed. Passing checks or an agent's recommendation is not merge authorization. Agents also do not approve production deployments.
 - Agents must not bypass branch protection. An agent may configure or strengthen protection only when Jeff explicitly directs that repository-administration work; ordinary feature work must not weaken or remove it.
@@ -173,7 +173,9 @@ Permissions live in `opencode.jsonc` as one small shared policy (issue #88). The
 
 ## Documentation expectations
 
+- **Every issue includes the task "Review and update relevant docs and diagrams",** including issues already open whose text lacks it.
+- **Every PR says which docs and diagrams it updated, or why none needed it.**
 - Update affected documentation in the same PR as the implementation. A feature is not complete if its public behavior, setup, or operational guidance is stale.
-- Record significant architecture decisions as ADRs under `docs/adr/` once that structure is introduced.
+- Record significant architecture decisions as ADRs under `docs/adr/`.
 - Keep `AGENTS.md` stable: project purpose, sources of truth, security rules, conventions, workflow, and verification expectations. Send changing scope and status to GitHub Issues/Projects.
 - Document trade-offs, limitations, and cost implications honestly. Do not present a proof-of-concept control as a production guarantee.

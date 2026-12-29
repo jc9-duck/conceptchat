@@ -1,6 +1,6 @@
 # Which models can use tools (#150, decision 5)
 
-**Status: the owner ran the probe on 2026-12-28.** Ten of 16 models can be given tools, including the default. Chat still has no tools; [the design](mcp-tools-design.md) says how they will be added. This page records [the results](#results), what AWS's docs said beforehand, and how to run the probe again.
+**Status: the owner ran the probe on 2026-12-28.** Ten of 16 models could be given tools, including the default. This is a record from before chat had tools; [they have since been added](mcp-tools-design.md), and the daily check now tests each model itself. This page records [the results](#results), what AWS's docs said beforehand, and how to run the probe again.
 
 ## What AWS's docs say (read 2026-12-28)
 
@@ -94,6 +94,6 @@ Each step was asked once, so one odd answer can put a model in the wrong row. Th
 
 - **Tools are on for the nine passes and for Nemotron 3 Super**, whose reasoning is dropped when the result goes back.
 - **The default model can use tools**, so no one has to change model to try them.
-- **The table above is a record, not configuration.** No list of models is written into the app. The daily model check will [test tool use itself](mcp-tools-design.md#which-models-get-tools) when a model first appears, save the answer, and chat will enforce it. The first check after that ships tests every model again, so its answers can differ from this run.
+- **The table above is a record, not configuration.** No list of models is written into the app. The daily model check [tests tool use itself](mcp-tools-design.md#which-models-get-tools) when a model first appears, saves the answer, and chat enforces it, so its answers can differ from this run.
 
 The earlier suggestion to give discovered models no tools is dropped: since #171 every model is discovered.

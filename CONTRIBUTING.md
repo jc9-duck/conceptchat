@@ -11,6 +11,7 @@ OpenChat is a proof of concept. The repository has a [web chat](src/web/README.m
 - Use [GitHub Issues](https://github.com/jc9-duck/openchat/issues) for features, bugs, chores, and ideas.
 - Check the [GitHub Project](https://github.com/users/jc9-duck/projects/1) and existing issues before starting work.
 - For a new idea, provide a short title and the idea or problem; motivation and links are optional. Ideas start in the Idea inbox and are triaged before becoming committed scope.
+- Every issue includes the task **Review and update relevant docs and diagrams**, including open issues whose text lacks it.
 - For implementation work, wait until the issue has clear acceptance criteria and is ready to be worked on. Comment on the issue to coordinate before investing significant effort.
 
 Security vulnerabilities should be reported privately as described in [SECURITY.md](SECURITY.md), not filed as public issues.
@@ -32,7 +33,7 @@ Security vulnerabilities should be reported privately as described in [SECURITY.
   - Verification performed, with exact commands only when they exist and were actually run.
   - Test or QA evidence when available.
   - `Closes #<issue-number>`.
-- Update documentation affected by the change in the same PR.
+- Update documentation and diagrams affected by the change in the same PR, and say in the PR body which you updated, or why none needed it.
 - The `repository-checks` workflow runs `bash .github/scripts/repository-checks.sh` against the PR. Run its no-argument form locally for repository-wide conflict-marker and shell-syntax checks. It does not build, lint, typecheck, test, or validate infrastructure.
 - The `application-checks` workflow runs `npm ci`, lint, typecheck, tests, and the build in `src/web` and `src/api`. Run the same [web](src/web/README.md#commands) and [API](src/api/README.md#commands) commands locally with Node.js 22 LTS.
 - The `opentofu-checks` workflow runs the [credential-free OpenTofu checks](infra/README.md#credential-free-checks) against the PR. It does not use AWS credentials and does not plan or apply.
