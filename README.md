@@ -4,7 +4,30 @@ OpenChat is a public, open-source reference implementation for running a ChatGPT
 
 **Status: proof of concept.** Working today: Google sign-in limited to one or two approved accounts, streamed chat with a choice of [open-weight models](config/README.md) that the app finds and tests on Amazon Bedrock (the newest working NVIDIA Nemotron by default), a daily and monthly chat cap, memories you add yourself, opt-in saving of conversations behind a Zero Data Retention toggle, and, if the deployer turns them on, [tools from approved MCP servers](docs/mcp-tools-design.md) that run only when the user approves each call. The owner's copy is deployed; see [current status](#current-status). GitHub Actions checks pull requests but deploys nothing.
 
+**Not yet proven.** These are built, but not shown to work live:
+
+- **Two real users kept apart:** never tried, for saved conversations, memories, or tools ([#145](https://github.com/jc9-duck/openchat/issues/145), [#196](https://github.com/jc9-duck/openchat/issues/196), [#209](https://github.com/jc9-duck/openchat/issues/209)).
+- **Saving across two devices:** not tested ([#196](https://github.com/jc9-duck/openchat/issues/196), [web app checks](infra/README.md#check-the-web-app)).
+- **Memory:** none of its live checks is recorded ([#209](https://github.com/jc9-duck/openchat/issues/209)).
+
+The [threat model](docs/threat-model.md#highest-risks) lists the other gaps.
+
+<!-- SCREENSHOT OF THE CHAT SCREEN. The owner supplies the image.
+     Save it as docs/images/chat.png, check that it shows no name, email address, or profile picture
+     you do not want public, and replace the line below with:
+     ![The OpenChat chat screen](docs/images/chat.png) -->
+> **Screenshot of the chat screen: to be added.**
+
 **Deploy your own:** use a domain you own, or none and the CloudFront address. Follow [Deploy your own copy](infra/README.md#deploy-your-own-copy).
+
+**Before you do: it can cost you money, and nothing here stops the bill.** The chat cap counts chats. It is **not a spending cap**. These are estimates from list prices in `us-east-1`, not measurements:
+
+- **The worst month at the default chat cap** is about USD 21 for models and the chat function, or about USD 42 with tools on ([threat model](docs/threat-model.md#chat-and-its-caps-denial-of-wallet)). The cap has not been tried live ([#178](https://github.com/jc9-duck/openchat/issues/178)).
+- **If someone holds the public API at every throttle** for a month, API requests alone are about USD 520, plus data transfer, Lambda, and logs ([cost inventory](docs/cost.md#base-api-f-16-f-17)).
+- **Neither figure includes** memory's extra model input, the [daily model check](docs/cost.md#model-check-154-162) (up to about USD 9 a month), or two KMS keys (USD 2 a month at first, up to USD 6 after two yearly rotations).
+- **No budget or alert on spending is created for you.** Set one in AWS Budgets. It only warns.
+
+A first deploy of everything into an empty AWS account, in one pass, has not been tried.
 
 **If you were invited to try it:**
 
@@ -35,7 +58,7 @@ Chat is capped at 100 a day and 2,000 a month, which you can [change](infra/READ
 OpenChat is an educational artifact, not a commercial competitor. It is intended to demonstrate:
 
 - A polished, desktop-first chat experience that remains usable in mobile browsers.
-- Open-weight models served through Amazon Bedrock, admitted through an explicit license and suitability review.
+- Open-weight models served through Amazon Bedrock. The owner approves model families, not single models: a new model in an [approved family](config/README.md#which-models-are-offered) is offered once it passes the rules and answers a test, **with no license or suitability review** ([#179](https://github.com/jc9-duck/openchat/issues/179)). Check a model's license before you rely on it.
 - A serverless AWS architecture that can scale to zero where practical.
 - Multi-user isolation with Amazon Cognito and no application-managed passwords.
 - A concrete two-user encryption demonstration using separate AWS KMS customer-managed keys.
@@ -43,7 +66,7 @@ OpenChat is an educational artifact, not a commercial competitor. It is intended
 - A public delivery process using GitHub Projects, issues, pull requests, and AI-assisted Claude Code and OpenCode sessions.
 - Small, reviewable, demonstrable feature increments, with decisions, trade-offs, and limitations documented along the way.
 
-The first release is intentionally bounded: responsive text chat for two approved demo identities, with classic chat behaviors such as stop, copy, automatic titles, and last-response regeneration. Tools from approved MCP servers (#150) and memory (#165) were added after that plan. Native applications, arbitrary tools chosen by users, file uploads, RAG, image generation, and public self-service registration are outside the initial MVP.
+The first release is intentionally bounded: responsive text chat for two approved demo identities, with classic chat behaviors such as stop, copy, and last-response regeneration. A saved conversation is titled with the start of its first message; generated titles are planned ([#56](https://github.com/jc9-duck/openchat/issues/56)). Tools from approved MCP servers (#150) and memory (#165) were added after that plan. Native applications, arbitrary tools chosen by users, file uploads, RAG, image generation, and public self-service registration are outside the initial MVP.
 
 ## Current status
 
@@ -59,7 +82,7 @@ The first release is intentionally bounded: responsive text chat for two approve
 | [Discovery of open-weight models](config/README.md#which-models-are-offered), with no hand-picked list (#162, #171), grouped by publisher | Deployed |
 | Markdown rendering, copy, and last-reply regeneration | Deployed |
 | [Tools from MCP servers](docs/mcp-tools-design.md) with approval of each call (#150), off unless the deployer sets [`tools_enabled`](infra/README.md#tools-gateway-150) | Deployed with the AWS Knowledge server; tool calls made in the app. Saving tool calls has not been tested live. [Live checks](https://github.com/jc9-duck/openchat/issues/196) are open |
-| Titles, deployment from GitHub Actions | Planned |
+| [Generated conversation titles](https://github.com/jc9-duck/openchat/issues/56), deployment from GitHub Actions | Planned |
 
 [GitHub Issues](https://github.com/jc9-duck/openchat/issues) hold the current scope. The pull request checks are `bash .github/scripts/repository-checks.sh`, the [web](src/web/README.md#commands) and [API](src/api/README.md#commands) commands, and the [OpenTofu checks](infra/README.md#credential-free-checks).
 
