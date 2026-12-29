@@ -65,9 +65,9 @@ export function Welcome({ onClose }: { onClose: () => void }) {
           switch turns them off for a conversation.
         </p>
         <p>
-          Some things are still kept: your sign-in record (including your name and email address), request details such
-          as times and error codes, and a count of chats. The website’s firewall also keeps a short sample of web
-          requests, including IP addresses.
+          Some things are still kept: your sign-in record (including your name, email address, and the address of your
+          Google picture), request details such as times and error codes, and a count of chats. The website’s firewall
+          also keeps a short sample of web requests, including IP addresses.
         </p>
         <p>
           Amazon Bedrock processes every message, and AWS may check it automatically for abuse. AWS does not list any

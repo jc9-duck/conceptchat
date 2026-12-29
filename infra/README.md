@@ -202,7 +202,7 @@ Also load the site in a browser and confirm the console shows no errors.
 
 ### Design decisions
 
-**Security.** The bucket is private (all public access blocked, ACLs disabled). Only this distribution, in this account, may read objects, and non-TLS requests are denied. CloudFront signs every origin request and redirects HTTP to HTTPS. It requires TLS 1.2 or later with a custom domain; on the CloudFront address the minimum is TLS 1.0 ([why](#choose-your-address)). Encryption at rest is SSE-S3; a KMS key would add a fixed charge to protect files that are public once served. Successful responses carry HSTS, `nosniff`, `X-Frame-Options: DENY`, a referrer policy, and a CSP that allows only the site's own scripts and styles and connections to itself, the Cognito login domain (F-15), and the live API. The Free plan does not allow a custom response headers policy, so a CloudFront Function (`dev/functions/security-headers.js`) sets these values. CloudFront does not run it for origin errors (status 400 and above); those get the managed `SecurityHeadersPolicy`, which has no CSP and uses `X-Frame-Options: SAMEORIGIN`. The frontend has [public build-time settings](../src/web/README.md#sign-in-settings) and no secrets. No IAM users, roles, or keys are created.
+**Security.** The bucket is private (all public access blocked, ACLs disabled). Only this distribution, in this account, may read objects, and non-TLS requests are denied. CloudFront signs every origin request and redirects HTTP to HTTPS. It requires TLS 1.2 or later with a custom domain; on the CloudFront address the minimum is TLS 1.0 ([why](#choose-your-address)). Encryption at rest is SSE-S3; a KMS key would add a fixed charge to protect files that are public once served. Successful responses carry HSTS, `nosniff`, `X-Frame-Options: DENY`, a referrer policy, and a CSP that allows only the site's own scripts and styles, connections to itself, the Cognito login domain (F-15), and the live API, and images from itself, `data:` URLs, and Google's avatar host `https://lh3.googleusercontent.com` (#202). The Free plan does not allow a custom response headers policy, so a CloudFront Function (`dev/functions/security-headers.js`) sets these values. CloudFront does not run it for origin errors (status 400 and above); those get the managed `SecurityHeadersPolicy`, which has no CSP and uses `X-Frame-Options: SAMEORIGIN`. The frontend has [public build-time settings](../src/web/README.md#sign-in-settings) and no secrets. No IAM users, roles, or keys are created.
 
 **Logging.** CloudFront access logs are off: the site is static, and logs would store visitor IP addresses. The trade-off is no request-level record for investigating abuse. CloudTrail event history still records management changes.
 
@@ -382,6 +382,14 @@ None of these is a secret. All are null while `enable_cognito` is `false`. Read 
 | Deployed | `<site_url>/auth/callback` | `<site_url>/` |
 
 Both are derived from the [site's address](#choose-your-address). Matching is exact, including the trailing slash. Setting `cognito_callback_urls` or `cognito_logout_urls` replaces the whole list, localhost included. The app handles `/auth/callback` (F-15). With a custom domain, the `cloudfront.net` address is not registered, so sign-in works only on the domain. Cognito accepts any port on `localhost` callbacks.
+
+### Profile picture (#202)
+
+The Google provider maps `picture` to the Cognito `picture` attribute. It is a standard attribute, so the pool's schema does not change, and the app client sets no `read_attributes` or `write_attributes`, so it keeps Cognito's default access to standard attributes. A mapped attribute must be writable, or federated sign-in fails.
+
+**In the plan for this change**, the only Cognito resource listed is `aws_cognito_identity_provider.google[0]`, **updated in-place** (`attribute_mapping` gains `picture`). The provider replaces this resource only when its name, type, or pool changes. `aws_cloudfront_function.security_headers` is also updated in-place, and the site files change. **Answer no if the user pool or app client is listed at all.** A new pool gives every user a new `sub`, which loses access to saved conversations and memories.
+
+After applying, sign out and in again. Not yet applied or tried against AWS.
 
 ### Browser sign-in (F-15)
 

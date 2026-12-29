@@ -18,9 +18,9 @@ const refusal = 'PreSignUp failed with error Sign-up is not allowed. '
 const encode = (value: object) => btoa(JSON.stringify(value)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
 
 // The signature is not checked: tokens come straight from the token endpoint over TLS.
-function tokens({ refresh = 'refresh-2', nonce }: { refresh?: string; nonce?: string } = {}) {
+function tokens({ refresh = 'refresh-2', nonce, picture }: { refresh?: string; nonce?: string; picture?: unknown } = {}) {
   const now = Math.floor(Date.now() / 1000)
-  const claims = { iss: config.issuer, aud: config.clientId, sub: 'user-1', email: 'demo@example.com', iat: now, exp: now + 900, nonce }
+  const claims = { iss: config.issuer, aud: config.clientId, sub: 'user-1', email: 'demo@example.com', iat: now, exp: now + 900, nonce, picture }
   return json({
     access_token: 'access',
     token_type: 'Bearer',
@@ -52,6 +52,7 @@ function open(path: string) {
           <>
             <p>{SHELL}</p>
             <p>{account.label}</p>
+            <p>picture: {account.picture ?? 'none'}</p>
             <button type="button" onClick={account.onSignOut}>
               Sign out
             </button>
@@ -127,6 +128,30 @@ test('starts sign-in with PKCE S256, state and nonce', async () => {
     code_challenge_method: 'S256',
     code_challenge: challenge,
   })
+})
+
+const AVATAR = 'https://lh3.googleusercontent.com/a/abc=s96-c'
+
+test.each([
+  ['the avatar host', AVATAR, AVATAR],
+  ['no claim', undefined, 'none'],
+  ['not a string', [AVATAR], 'none'],
+  ['not a URL', 'me.png', 'none'],
+  ['plain http', 'http://lh3.googleusercontent.com/a/abc', 'none'],
+  ['another host', 'https://evil.example/a.png', 'none'],
+  ['a look-alike host', 'https://lh3.googleusercontent.com.evil.example/a', 'none'],
+  ['another Google host', 'https://lh4.googleusercontent.com/a/abc', 'none'],
+  ['another port', 'https://lh3.googleusercontent.com:8443/a', 'none'],
+  ['user information', 'https://user@lh3.googleusercontent.com/a', 'none'],
+  ['a data URL', 'data:image/png;base64,AAAA', 'none'],
+])('takes the picture from the ID token: %s', async (_, claim, shown) => {
+  startTransaction()
+  fetchMock.mockImplementation(async () => tokens({ nonce: transaction.nonce, picture: claim }))
+  open('/auth/callback?code=abc&state=state-1')
+
+  expect(await screen.findByText(`picture: ${shown}`)).toBeInTheDocument()
+  // Held in memory only.
+  expect({ ...sessionStorage }).toEqual({ [REFRESH_TOKEN_KEY]: 'refresh-2' })
 })
 
 test('exchanges the callback code once and keeps only the refresh token', async () => {

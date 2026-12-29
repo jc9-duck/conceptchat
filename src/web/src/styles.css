@@ -612,7 +612,7 @@ p {
   }
 
   .header {
-    gap: 0.375rem;
+    gap: 0.25rem;
     padding: 0.5rem 0.75rem;
   }
 
@@ -622,8 +622,13 @@ p {
 
   .header .button {
     min-height: 2.5rem;
-    padding: 0.375rem 0.5rem;
+    /* Narrow enough that the avatar fits in the one row. */
+    padding: 0.375rem 0.1875rem;
     font-size: 0.8125rem;
+  }
+
+  .header .account {
+    gap: 0.25rem;
   }
 
   .account {
@@ -673,12 +678,13 @@ p {
 /* The narrowest phones. */
 @media (max-width: 22rem) {
   .header {
-    gap: 0.25rem;
+    gap: 0.1875rem;
     padding-inline: 0.5rem;
   }
 
   .header .button {
-    padding-inline: 0.25rem;
+    padding-inline: 0.125rem;
+    font-size: 0.75rem;
   }
 
   .brand {
@@ -792,6 +798,42 @@ p {
   min-width: 0;
   margin-left: auto;
   font-size: 0.8125rem;
+}
+
+.avatar {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.6875rem;
+  line-height: 1;
+}
+
+.avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* A long name is cut short before the account drops to a second row. */
+@media (min-width: 45.0625rem) {
+  .account {
+    flex: 1 1 10rem;
+    justify-content: flex-end;
+  }
+
+  .account .button {
+    flex: none;
+  }
 }
 
 .account-label {

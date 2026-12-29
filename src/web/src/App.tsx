@@ -4,6 +4,7 @@ import { ApiStatus } from './api/ApiStatus'
 import type { Account } from './auth/AuthGate'
 import type { Availability } from './chat/availability'
 import { useChatRuntime } from './chat/useChatRuntime'
+import { Avatar } from './components/Avatar'
 import { MemoryButton, MemoryPanel } from './components/Memory'
 import { ModelPicker } from './components/ModelPicker'
 import { ModelStatus } from './components/ModelStatus'
@@ -100,6 +101,7 @@ export function App({
             New chat
           </button>
           <div className="account">
+            <Avatar name={account.label} src={account.picture} />
             <span className="account-label">{account.label}</span>
             <button type="button" className="button" onClick={account.onSignOut}>
               Sign out

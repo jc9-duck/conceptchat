@@ -16,6 +16,8 @@ const CHANNEL_NAME = 'openchat.auth'
 const REFRESH_EARLY_MS = 60_000
 const RETRY_MS = 30_000
 const REQUEST_TIMEOUT_MS = 10_000
+/** The only host a profile picture is loaded from. The CSP allows the same one. */
+const PICTURE_HOST = 'lh3.googleusercontent.com'
 
 /** Why the sign-in page is showing. Server error text is never carried here. */
 export type Notice = 'not-allowed' | 'failed' | 'expired' | 'unavailable'
@@ -23,7 +25,7 @@ export type Notice = 'not-allowed' | 'failed' | 'expired' | 'unavailable'
 export type AuthState =
   | { status: 'loading' }
   | { status: 'signed-out'; notice?: Notice }
-  | { status: 'signed-in'; user: { label: string } }
+  | { status: 'signed-in'; user: { label: string; picture?: string } }
 
 interface Transaction {
   state: string
@@ -56,6 +58,7 @@ export function createAuthSession(
   let refreshAt = 0
   let expiresAt = 0
   let label = 'Signed in'
+  let picture: string | undefined
   let accessToken: string | undefined
   let idToken: string | undefined
   let signingOut = false
@@ -94,13 +97,15 @@ export function createAuthSession(
     const claims = oauth.getValidatedIdTokenClaims(tokens)
     const name = claims?.email ?? claims?.name
     if (typeof name === 'string') label = name
+    // A response without an ID token says nothing about the picture.
+    if (claims) picture = pictureUrl(claims.picture)
 
     const lifetime = (tokens.expires_in ?? 900) * 1000
     expiresAt = Date.now() + lifetime
     accessToken = tokens.access_token
     idToken = tokens.id_token ?? idToken
     schedule(Math.max(lifetime - REFRESH_EARLY_MS, RETRY_MS))
-    setState({ status: 'signed-in', user: { label } })
+    setState({ status: 'signed-in', user: { label, picture } })
   }
 
   const runRefresh = async () => {
@@ -288,6 +293,18 @@ export function createAuthSession(
       channel?.close()
       document.removeEventListener('visibilitychange', onVisible)
     },
+  }
+}
+
+/** The claim as a URL, only if it is https on the avatar host. */
+function pictureUrl(claim: unknown): string | undefined {
+  if (typeof claim !== 'string') return undefined
+  try {
+    const url = new URL(claim)
+    const allowed = url.protocol === 'https:' && url.host === PICTURE_HOST && !url.username && !url.password
+    return allowed ? url.href : undefined
+  } catch {
+    return undefined
   }
 }
 
