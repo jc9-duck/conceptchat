@@ -84,7 +84,7 @@ The code is in [`chat/tool-loop.ts`](src/chat/tool-loop.ts). Only tools in [`con
 
 With tools on, a model that passed the tool test also has `"tools": true`, and the body has `toolServers`, each with `id` and `name`.
 
-`default` is the [default model](../../config/README.md#the-default-model), or null when none is offered. `added` is every model on offer; `efforts` is left out for a model with no levels. `released` is when models arrived on Bedrock, for ordering. `checkedAt` is null before the first check, and `added` is then empty. It answers 503 if the result cannot be read, and the app then says the list could not be loaded.
+`default` is the [default model](../../config/README.md#the-default-model), or null when none is offered. `added` is every model on offer; `efforts` is left out for a model with no levels. `priceMissed` (1 or 2) is present only while the price list has no price for a model, and `price` is then the [last known one](../../config/README.md#a-price-missing-from-the-list). `released` is when models arrived on Bedrock, for ordering. `checkedAt` is null before the first check, and `added` is then empty. It answers 503 if the result cannot be read, and the app then says the list could not be loaded.
 
 ## Memory
 

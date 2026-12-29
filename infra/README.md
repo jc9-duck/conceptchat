@@ -666,7 +666,7 @@ Set `chat_enabled = false` and apply; this also stops the model check's calls. T
 
 ## Model check (#154, #162)
 
-[`dev/model-check.tf`](dev/model-check.tf): a function that asks each [discovered model](../config/README.md#which-models-are-offered) at each level, an EventBridge Scheduler schedule that runs it once a day, and a table holding the result, which is the app's whole model list (`GET /models`). It exists with Cognito. The rules: [config/README.md](../config/README.md#daily-check). Cost: [docs/cost.md](../docs/cost.md#model-check-154-162). **Not recorded since the hand-picked list was removed (#171):** that the app offers Nemotron 3 Super, and that the log has no `skipped no_price`, which means an approved model was not matched to a price.
+[`dev/model-check.tf`](dev/model-check.tf): a function that asks each [discovered model](../config/README.md#which-models-are-offered) at each level, an EventBridge Scheduler schedule that runs it once a day, and a table holding the result, which is the app's whole model list (`GET /models`). It exists with Cognito. The rules: [config/README.md](../config/README.md#daily-check). Cost: [docs/cost.md](../docs/cost.md#model-check-154-162). **Not recorded since the hand-picked list was removed (#171):** that the app offers Nemotron 3 Super, and that the log has no `skipped no_price` or `kept no_price`, which mean an approved model was not matched to a price.
 
 `bash infra/deploy.sh --check-models` runs it last and prints a count. Without the flag `deploy.sh` leaves it to the daily run, except on the deploy that creates it (#185). Use the flag after changing `config/models.json`, `chat_max_output_tokens`, or the check's own code. The count looks like `{"check":"done","passed":11,"failed":0,"hidden":0,"added":4}`. A failure there is a warning: the deployment stands. The deploy session needs rights for `scheduler` and `lambda:InvokeFunction`.
 
@@ -698,7 +698,7 @@ export AWS_PROFILE=your-sso-profile
 aws logs tail /aws/lambda/openchat-dev-model-check --region us-east-1 --since 1h
 ```
 
-It shows each model's result as a fixed code, `skipped` lines for models with no price or over the price limit, and `discovery_empty` or `discovery_unavailable` if the list could not be read. For AWS's own error text, run the owner's probe, which makes a billed call or two for each model and level:
+It shows each model's result as a fixed code, `skipped` lines for models with no price or over the price limit, `kept no_price 1` or `2` for a model still offered at its [last known price](../config/README.md#a-price-missing-from-the-list), and `discovery_empty` or `discovery_unavailable` if the list could not be read. For AWS's own error text, run the owner's probe, which makes a billed call or two for each model and level:
 
 ```bash
 (cd src/api && npm ci && AWS_REGION=us-east-1 npm run probe)

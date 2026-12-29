@@ -57,11 +57,15 @@ export async function checkModels(deps: Deps): Promise<Summary> {
   let listed: Found[] = previous?.found ?? []
   let released: Record<string, string> = {}
   try {
-    const { found, skipped, ...rest } = await discover(deps.models, deps.fetch, deps.env.AWS_REGION ?? 'us-east-1', maxTokens)
+    const region = deps.env.AWS_REGION ?? 'us-east-1'
+    const { found, skipped, ...rest } = await discover(deps.models, deps.fetch, region, maxTokens, previous?.found)
     if (found.length) listed = found
     else console.error('model_check: discovery_empty')
     released = rest.released
     for (const { id, reason } of skipped) console.log(`model_check: ${id} skipped ${reason}`)
+    for (const { id, priceMissed } of found) {
+      if (priceMissed) console.log(`model_check: ${id} kept no_price ${priceMissed}`)
+    }
   } catch {
     console.error('model_check: discovery_unavailable')
   }

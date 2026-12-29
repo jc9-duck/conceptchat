@@ -156,7 +156,7 @@ Each run asks each [discovered model](../config/README.md#which-models-are-offer
 
 A deploy adds a run only with `--check-models`, or when it creates the check. These are estimates from AWS's prices; nothing has been measured. The bounds are the price limit, the schedule (once a day), no rerun of a failed run, at most one retry of a request, `chat_max_output_tokens`, and the time limit of each call. The worst-case row uses prices like today's. At the price limit, a model priced mostly on output can cost up to USD 0.03 a call, so 40 such pairs would be about USD 1.20 a run and USD 37 a month. The chat cap does not count these calls, so add them to the [capped figures](#chat-f-29-f-30). `chat_enabled = false` stops them.
 
-**Models and the chat cap.** Every offered model is within the price limit, which counts memory at its defaults and tool results. The [capped figures](#worst-month-at-the-cap) show what it leaves out.
+**Models and the chat cap.** Every offered model is within the price limit (for up to 2 checks, at its [last known price](../config/README.md#a-price-missing-from-the-list), if the price list misses it), which counts memory at its defaults and tool results. The [capped figures](#worst-month-at-the-cap) show what it leaves out.
 
 [EventBridge Scheduler](https://aws.amazon.com/eventbridge/pricing/) includes 14 million invocations a month free (read 2026-12-28); this uses about 31. Lambda and DynamoDB use is a few requests a day. Each app load adds one `GET /models` request and one read, and each chat one more read.
 
