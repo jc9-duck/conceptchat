@@ -358,6 +358,7 @@ test('a failed delete is not shown as deleted, stops saving, and can be tried ag
 
   await user.click(toggle())
   await says('Delete not confirmed: a saved copy may still be stored.')
+  expect(screen.getByText('Memories you add are saved, even when this is On.')).toBeVisible() // #220
   expect(toggle()).not.toBeChecked()
 
   await ask(user, 'after')

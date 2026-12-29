@@ -71,11 +71,16 @@ export function Retention({ store, state }: { store: ChatStore; state: Snapshot 
           </button>
         )}
       </div>
+      {state.memories.error !== 'saving_unavailable' && (
+        <p className="memory-note">Memories you add are saved, even when this is On.</p>
+      )}
       <details className="kept">
         <summary>What is still kept when this is On</summary>
         <p>
-          Your messages and title are not stored by this app. It still keeps your sign-in record, request details such
-          as times and error codes, and a count of chats. Amazon Bedrock processes every message:{' '}
+          Your messages and title are not stored by this app. It still keeps your sign-in record (including your name,
+          email address, and the address of your Google picture), request details such as times and error codes, and a
+          count of chats. The website’s firewall also keeps a short sample of web requests, including IP addresses.
+          Amazon Bedrock processes every message:{' '}
           <a href={ABUSE_DETECTION} target="_blank" rel="noreferrer">
             AWS does not list this model among those whose prompts and replies it keeps for abuse detection
           </a>
