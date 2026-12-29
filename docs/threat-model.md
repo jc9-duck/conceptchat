@@ -131,7 +131,7 @@ With the toggle on, this app does not store the conversation: no messages, title
 | The app writes content anyway | The chat role has no access of its own to saved data and only reads memories; the browser calls no save route (`chat.tf`, `memory/chat.ts`, `saving.test.tsx`) | | **Code** (#196) |
 | Content lands in logs | Fixed codes only; no error messages from Bedrock are logged | A change could add a log line; tests cover only today's paths | **Code** (#178) |
 | Bedrock keeps content | No invocation logging is configured by this project; offered families are not on AWS's abuse-retention list (read 2026-12-28) | Neither account setting is enforced. AWS may store and review suspected child sexual abuse material whatever the setting (#176) | Logging checked once by hand, 2026-12-26 |
-| People read more into the name | The app and ADR say what is still kept: sign-in record, request metadata, chat counts, CloudTrail key use, memories, and what a tool server keeps | The browser still holds the conversation while the tab is open | **No** |
+| People read more into the name | The app and ADR say what is still kept: sign-in record, request metadata, firewall request samples, chat counts, memories (also said at the switch, #220), and what a tool server keeps; the ADR also names CloudTrail key use | The browser still holds the conversation while the tab is open | **No** |
 
 ## Model discovery
 
