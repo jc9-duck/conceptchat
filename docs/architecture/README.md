@@ -1,6 +1,6 @@
 # OpenChat architecture diagram
 
-[`implemented.drawio`](implemented.drawio) is the source and [`implemented.svg`](implemented.svg) the export. It shows what the code and OpenTofu on `main` create, drawn at `b234887` on 2026-12-29. What is deployed and tested is in the [README](../../README.md#current-status).
+[`implemented.drawio`](implemented.drawio) is the source and [`implemented.svg`](implemented.svg) the export. It shows what the code and OpenTofu on `main` create, drawn at `0fc616b` on 2026-12-29. What is deployed and tested is in the [README](../../README.md#current-status).
 
 The F-60 target diagram (the plan as of 2026-12-22) was removed in #201: most of it is built, some of it differently. Git history keeps it.
 
@@ -8,7 +8,7 @@ The F-60 target diagram (the plan as of 2026-12-22) was removed in #201: most of
 
 ## Text version
 
-1. **Browser.** A React single-page app. It gets no AWS credentials and has no direct access to data, keys or models.
+1. **Browser.** A React single-page app. It gets no AWS credentials and has no direct access to data, keys or models. It loads the signed-in user's profile picture straight from Google (`lh3.googleusercontent.com`).
 2. **Static site.** CloudFront with a WAF rate limit serves a private S3 bucket. A custom domain adds ACM and Route 53.
 3. **Sign-in.** Cognito managed login with Google, using PKCE. A pre-sign-up Lambda admits one or two listed emails. Apple is defined but off.
 4. **API.** Two API Gateway REST APIs (live and local development) with a Cognito authorizer. Lambdas: health, identity, model list, chat, conversations.

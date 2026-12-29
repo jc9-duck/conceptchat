@@ -75,7 +75,7 @@ This is not a click-by-click guide, because these screens change. Follow each pr
 
 ## Architecture
 
-![As-built architecture. The browser loads the app through CloudFront and WAF from a private S3 bucket, signs in with Google through Cognito, and calls API Gateway. A chat Lambda counts each chat, calls Amazon Bedrock, reads the user's memories, and, after the user approves a call, reaches an MCP server through an AgentCore Gateway. A conversations Lambda stores saved chats and memories in DynamoDB and S3 under a KMS key for each user, using a role the user's own ID token unlocks. A daily model check decides which models are offered.](docs/architecture/implemented.svg)
+![As-built architecture. The browser loads the app through CloudFront and WAF from a private S3 bucket, signs in with Google through Cognito, loads the user's profile picture from Google, and calls API Gateway. A chat Lambda counts each chat, calls Amazon Bedrock, reads the user's memories, and, after the user approves a call, reaches an MCP server through an AgentCore Gateway. A conversations Lambda stores saved chats and memories in DynamoDB and S3 under a KMS key for each user, using a role the user's own ID token unlocks. A daily model check decides which models are offered.](docs/architecture/implemented.svg)
 
 This is what the code creates; [current status](#current-status) says what is deployed. See [the diagram's text version and source](docs/architecture/README.md).
 
