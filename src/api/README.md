@@ -108,6 +108,8 @@ Also not stopped: someone holding the user's session can add a memory through th
 
 **In chat.** The function trades the ID token for a session narrowed to `dynamodb:Query` and `kms:Decrypt`, checks signatures, and puts the text in the system prompt, oldest first. A model that takes no system message gets it before the first message instead. If memory cannot be read, the reply goes on without it and says so.
 
+**"Remember this".** Every message, with memory or without, tells the model that it cannot save one and to point to **Add to memory** (#206). Without memories that note is all the system prompt holds, and a model that refuses it is asked again without it. A model may still not follow it.
+
 ## Saved conversations
 
 Infrastructure: [`conversations.tf`](../../infra/dev/conversations.tf). Design: [ADR 0001](../../docs/adr/0001-zero-data-retention.md). The [web app](../web/README.md#saving-and-zero-data-retention) calls them only when a user turns Zero Data Retention off, opens the saved list, or deletes.

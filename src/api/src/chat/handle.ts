@@ -187,7 +187,9 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
       abort.signal,
       choice,
       tools && { tools: toolSpecs(tools), steps: stepMessages(steps) },
-      memory?.texts.length ? systemText(memory.texts, tools !== undefined) : undefined,
+      systemText(memory?.texts ?? [], tools !== undefined),
+      // Without memories it is only a note, and the reply matters more.
+      !memory?.texts.length,
     )
     reply ??= open(200, 'application/x-ndjson')
     if (told && !toolRun) send(told)

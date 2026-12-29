@@ -5,6 +5,7 @@ import { readRequest } from '../src/chat/limits'
 import { handleConversations } from '../src/conversations/handle'
 import { fakeAws, idToken, KEYS, ROLE } from './fake-aws'
 import { passed } from './offered'
+import { CANNOT_SAVE } from '../src/memory/chat'
 
 const SECRET = 'very-private-memory'
 const A = '11111111-1111-4111-8111-111111111111'
@@ -79,13 +80,13 @@ const add = (id: string, text: string, sub?: string) => api('PUT', { id, sub, bo
 const listed = async (sub?: string) => (await api('GET', { sub })).body.memories
 const stored = (sub: string, id: string) => aws.items.get(`${sub}/memory#${id}`)!
 
-async function chat(options: { sub?: string; body?: object; token?: string | null; refuseSystem?: boolean } = {}) {
+async function chat(options: { sub?: string; body?: object; token?: string | null; refuseSystem?: boolean | string } = {}) {
   const sub = options.sub ?? 'alice'
   const chunks: string[] = []
   let status = 0
   const bedrock = vi.fn(async (command: { input: { system?: { text: string }[]; messages: { content: { text: string }[] }[] } }) => {
     if (options.refuseSystem && command.input.system) {
-      throw Object.assign(new Error("This model doesn't support system messages."), { name: 'ValidationException' })
+      throw Object.assign(new Error(options.refuseSystem === true ? "This model doesn't support system messages." : options.refuseSystem), { name: 'ValidationException' })
     }
     return {
       stream: (async function* () {
@@ -216,16 +217,16 @@ describe('memory in chat', () => {
     expect(aws.calls).toEqual(['AssumeRoleWithWebIdentity', 'Query', 'Decrypt', 'Decrypt'])
   })
 
-  test('off, or nothing saved, sends no instructions', async () => {
+  test('off, or nothing saved, says only that nothing can be saved from the chat', async () => {
     const empty = await chat()
     expect(empty.events[0]).toEqual({ type: 'memory', count: 0 })
-    expect(empty.sent).not.toHaveProperty('system')
+    expect(empty.system).toBe(CANNOT_SAVE)
 
     await add(A, SECRET)
     aws.calls.length = 0
     const off = await chat({ body: { memory: false } })
     expect(off.events[0]).toMatchObject({ type: 'delta' })
-    expect(off.sent).not.toHaveProperty('system')
+    expect(off.system).toBe(CANNOT_SAVE)
     expect(aws.calls).toEqual([])
   })
 
@@ -251,7 +252,15 @@ describe('memory in chat', () => {
     const { events, sent } = await chat()
     expect(events[0]).toEqual({ type: 'memory', count: 0, unavailable: true })
     expect(events.at(-1)).toMatchObject({ type: 'done' })
+    expect(sent!.system).toEqual([{ text: CANNOT_SAVE }])
+  })
+
+  test('a model that refuses the note in other words still replies, without it', async () => {
+    const { events, sent, bedrock } = await chat({ refuseSystem: 'Invalid request.' })
+    expect(bedrock).toHaveBeenCalledTimes(2)
     expect(sent).not.toHaveProperty('system')
+    expect(sent!.messages[0]!.content.map((part) => part.text)).toEqual(['hi'])
+    expect(events.at(-1)).toMatchObject({ type: 'done' })
   })
 
   test('a model that takes no system message gets the text before the first message', async () => {

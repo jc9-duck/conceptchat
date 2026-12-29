@@ -111,6 +111,7 @@ The IAM roles, OIDC provider, and STS calls have no charge. There is no point-in
 **Memory (#165)** adds no resource and no fixed charge: items in the same table, the same function, and a signing key held in the state. It adds requests and model input:
 
 - Each chat with memory reads the records once and makes one KMS request per memory, at most 20 by default. Loading the app or opening the panel does the same. At the 100-a-day chat limit that is about 2,000 KMS requests a day, about 60,000 a month against 20,000 free, or about USD 0.12 a month.
+- A short note that the model cannot save memories is input on every message, with memory or without: about 60 tokens (an estimate) (#206).
 - **The text is input to the model on every message.** At the defaults it is at most 10,000 characters, roughly 2,500 tokens (an estimate), on each request, including each continuation after a tool approval. `memory_max_count` and `memory_max_chars` set it. The model price limit (`maxModelUsdPerChat`) was not recalculated to include it.
 
 ## Budgets are not a spending cap
