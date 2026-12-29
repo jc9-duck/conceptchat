@@ -114,7 +114,7 @@ Authorization code flow with PKCE (S256), `state` and `nonce`, for a public clie
 
 | Value | Where | Lifetime |
 | --- | --- | --- |
-| Access and ID tokens | Memory only. The ID token gives the email shown in the header, and is sent only with saved-conversation requests, to the API | 15 minutes |
+| Access and ID tokens | Memory only. The ID token gives the email shown in the header, and is sent to the API only with saved-conversation and memory requests, including a chat that uses memory | 15 minutes |
 | Refresh token | `sessionStorage` (this tab) | Up to 7 days from sign-in |
 | `state`, `nonce`, PKCE verifier | `sessionStorage`, removed when the callback is read | One sign-in |
 
