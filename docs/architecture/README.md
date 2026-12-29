@@ -5,7 +5,7 @@ This directory contains the two architecture views required by F-60:
 | View | Source | Rendered output | Meaning |
 | --- | --- | --- | --- |
 | Target | [`target.drawio`](target.drawio) | [`target.svg`](target.svg) | Reviewed MVP design — **planned, not deployed** |
-| As implemented | [`implemented.drawio`](implemented.drawio) | [`implemented.svg`](implemented.svg) | Repository, planning, and delivery state verified on the recorded date; State bucket, static frontend, Cognito sign-in, base API, chat, and saved conversations deployed |
+| As implemented | [`implemented.drawio`](implemented.drawio) | [`implemented.svg`](implemented.svg) | Repository, planning, and delivery state verified on the recorded date; State bucket, static frontend, Cognito sign-in, base API, chat, saved conversations, model check, and tools deployed |
 
 The editable `.drawio` files and the rendered `.svg` files are committed together. The SVGs are self-contained: AWS icons are embedded in the files, with no AWS/CDN hotlinks and no dependency on the downloadable AWS icon package at render time.
 
@@ -37,9 +37,9 @@ The diagram is a left-to-right and top-to-bottom description of the planned MVP.
 
 ## As implemented / verified current state
 
-![As-implemented diagram showing repository contents, GitHub delivery state, a deployed OpenTofu state bucket, a deployed F-12 static frontend, a deployed base API and chat, and deployed saved conversations.](implemented.svg)
+![As-implemented diagram showing repository contents, GitHub delivery state, a deployed OpenTofu state bucket, a deployed F-12 static frontend, a deployed base API and chat, deployed saved conversations, and a deployed model check and tools Gateway.](implemented.svg)
 
-**Caption: As implemented.** Updated **2026-12-27** against repository `main` at commit **`949dd99`**. Saved conversations (#139) are recorded from the [runbook's live test result](../../infra/README.md#live-smoke-test) of that date and the owner's report after deploying the web app; chat from the owner's apply and live chats on 2026-12-26; the base API from the owner's deployment and live tests; F-15 from the owner's sign-in test and a header check; F-13 and F-14 from the owner's apply, a no-change plan, and read-only checks; the static frontend and state bucket from the owner's apply output and HTTPS checks on 2026-12-22. This update checked no AWS account.
+**Caption: As implemented.** Updated **2026-12-28** against repository `main` at commit **`afb6ddf`**. The model check (#154) and tools (#150) are recorded from the owner's applies and live tool calls of that day; whether the merged saving of tool calls is deployed is not yet confirmed. Saved conversations (#139) are recorded from the [runbook's live test result](../../infra/README.md#live-smoke-test) of that date and the owner's report after deploying the web app; chat from the owner's apply and live chats on 2026-12-26; the base API from the owner's deployment and live tests; F-15 from the owner's sign-in test and a header check; F-13 and F-14 from the owner's apply, a no-change plan, and read-only checks; the static frontend and state bucket from the owner's apply output and HTTPS checks on 2026-12-22. This update checked no AWS account.
 
 ### Text alternative for the implemented diagram
 
@@ -50,6 +50,7 @@ The diagram is a left-to-right and top-to-bottom description of the planned MVP.
 - **AWS: Cognito sign-in deployed.** The user pool, public app client, Google provider, login domain, and pre-sign-up allowlist Lambda (with its log group and role) are applied. The deployed app requires sign-in and sends the tighter CSP (F-15).
 - **AWS: base API deployed.** Two Regional REST APIs (live site and local development), health and identity Lambda functions in `src/api/`, access logs, throttling, and alarms from `infra/dev` (F-16, F-17) are applied.
 - **AWS: chat deployed.** The `POST /chat` function, its DynamoDB count table, and Bedrock access are applied. Saved conversations (#139: S3 bucket, KMS keys, table, user role, and function) are applied, including the token fix in #143; the app's toggle and list are deployed, and the owner confirmed on 2026-12-27 that saving works. A second device and a second user have not been tested. The GitHub OIDC deployment role has no code. The target diagram is not evidence of deployment.
+- **AWS: model check and tools deployed.** A daily scheduled function tests the discovered models and stores the list the app offers. With `tools_enabled`, an AgentCore Gateway, callable only with IAM, has one target for each server; the committed one is the AWS Knowledge MCP server, which is outside this account. The chat function calls the Gateway only for a call the user approved.
 - **Local authoring environment.** draw.io desktop exported the SVGs and temporary PNG previews used for inspection.
 - **Legend/update rule.** Each box states its status in text; the dashed boundary marks the AWS account; future AWS resources are intentionally omitted. Update this view in the same PR as any infrastructure change and record the new verified date and commit.
 

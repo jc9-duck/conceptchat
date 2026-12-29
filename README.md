@@ -2,7 +2,7 @@
 
 OpenChat is a public, open-source reference implementation for running a ChatGPT/Claude-style chat experience without depending on closed consumer AI products.
 
-**Status: proof of concept.** Working today: Google sign-in limited to one or two approved accounts, streamed chat with a choice of [open-weight models](config/README.md) that the app finds and tests on Amazon Bedrock (the newest working NVIDIA Nemotron by default), a daily and monthly chat cap, and opt-in saving of conversations behind a Zero Data Retention toggle. The owner's copy is deployed; see [current status](#current-status). GitHub Actions checks pull requests but deploys nothing.
+**Status: proof of concept.** Working today: Google sign-in limited to one or two approved accounts, streamed chat with a choice of [open-weight models](config/README.md) that the app finds and tests on Amazon Bedrock (the newest working NVIDIA Nemotron by default), a daily and monthly chat cap, opt-in saving of conversations behind a Zero Data Retention toggle, and, if the deployer turns them on, [tools from approved MCP servers](docs/mcp-tools-design.md) that run only when the user approves each call. The owner's copy is deployed; see [current status](#current-status). GitHub Actions checks pull requests but deploys nothing.
 
 **Deploy your own:** use a domain you own, or none and the CloudFront address. Follow [Deploy your own copy](infra/README.md#deploy-your-own-copy).
 
@@ -42,7 +42,7 @@ OpenChat is an educational artifact, not a commercial competitor. It is intended
 - A public delivery process using GitHub Projects, issues, pull requests, and AI-assisted Claude Code and OpenCode sessions.
 - Small, reviewable, demonstrable feature increments, with decisions, trade-offs, and limitations documented along the way.
 
-The first release is intentionally bounded: responsive text chat for two approved demo identities, with classic chat behaviors such as stop, copy, automatic titles, and last-response regeneration. Native applications, arbitrary tools, file uploads, RAG, image generation, and public self-service registration are outside the initial MVP.
+The first release is intentionally bounded: responsive text chat for two approved demo identities, with classic chat behaviors such as stop, copy, automatic titles, and last-response regeneration. Tools from approved MCP servers were added after that plan (#150). Native applications, arbitrary tools chosen by users, file uploads, RAG, image generation, and public self-service registration are outside the initial MVP.
 
 ## Current status
 
@@ -52,11 +52,12 @@ The first release is intentionally bounded: responsive text chat for two approve
 | [Sign-in](infra/README.md#sign-in-f-13-f-14-cognito-with-google-two-approved-users) with Google through Cognito, with an allowlist | Deployed. Sign in with Apple is defined but off |
 | [API](src/api/README.md) and [streamed chat](infra/README.md#chat-f-29-f-30) with a [model picker](config/README.md) and a spending cap | Deployed |
 | [Saved conversations](infra/README.md#saved-conversations-139), one KMS key per user ([ADR 0001](docs/adr/0001-zero-data-retention.md)) | Deployed on 2026-12-27. The backend was [tested live](infra/README.md#live-smoke-test); the owner confirmed saving works in the [web UI](src/web/README.md#saving-and-zero-data-retention). A second device and a second user have not been tested |
-| [Deployed version](infra/README.md#deployed-version-151) shown in the app and at `/version.json` (#151) | Built, not yet deployed |
+| [Deployed version](infra/README.md#deployed-version-151) shown in the app and at `/version.json` (#151) | Deployed |
 | [Daily model check](config/README.md#daily-check) that leaves failing models out of the picker (#154) | Deployed |
-| [Discovery of open-weight models](config/README.md#which-models-are-offered), with no hand-picked list (#162, #171), grouped by publisher | In the code; the change that removes the hand-picked list (#171) is not yet deployed |
-| Markdown rendering, copy, and last-reply regeneration | In the code, not yet in the deployed site |
-| Titles, model picker, deployment from GitHub Actions | Planned |
+| [Discovery of open-weight models](config/README.md#which-models-are-offered), with no hand-picked list (#162, #171), grouped by publisher | Deployed |
+| Markdown rendering, copy, and last-reply regeneration | Deployed |
+| [Tools from MCP servers](docs/mcp-tools-design.md) with approval of each call (#150), off unless the deployer sets [`tools_enabled`](infra/README.md#tools-gateway-150) | Deployed with the AWS Knowledge server; tool calls made in the app. Saving them is merged, not yet confirmed live. [Live checks](https://github.com/jc9-duck/openchat/issues/196) are open |
+| Titles, deployment from GitHub Actions | Planned |
 
 [GitHub Issues](https://github.com/jc9-duck/openchat/issues) hold the current scope. The pull request checks are `bash .github/scripts/repository-checks.sh`, the [web](src/web/README.md#commands) and [API](src/api/README.md#commands) commands, and the [OpenTofu checks](infra/README.md#credential-free-checks).
 

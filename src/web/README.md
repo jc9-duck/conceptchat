@@ -36,10 +36,14 @@ Replies are rendered as markdown ([`Markdown.tsx`](src/components/Markdown.tsx))
 
 - No HTML is created from it. Raw HTML shows as text.
 - Images are never loaded, so a reply cannot make the browser call another site by itself.
-- Only absolute `http`, `https` and `mailto` links work. They open in a new tab without a referrer, and hovering shows the real address.
+- Only absolute `http`, `https` and `mailto` links work. They open in a new tab without a referrer, and hovering shows the real address. In a reply that used a tool they are only written out.
 - The Content Security Policy is unchanged.
 
 It uses [`react-markdown`](https://github.com/remarkjs/react-markdown), which builds React elements rather than HTML strings, and [`remark-gfm`](https://github.com/remarkjs/remark-gfm) for tables, both MIT. Errors are shown as fixed messages ([`client.ts`](src/chat/client.ts)), never as server or model text. Without `VITE_API_URL`, sending a message says chat isn't set up.
+
+### Tools
+
+Where the deployer turned them on (#150), a **Tools** button under the message box lists the servers, for a model that passed the tool test. All are off for every new or opened conversation, and a notice says where content goes while one is on. Each call shows the server, the tool and the full arguments, with **Approve** and **Don't allow**; nothing runs without a click, and a new message leaves the call unrun. Results are closed, plain text. In a reply that used a tool, links are written out and cannot be clicked. Tool calls are held in this tab, and saved only with the conversation.
 
 ### Layout
 

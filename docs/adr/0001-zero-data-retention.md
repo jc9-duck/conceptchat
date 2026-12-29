@@ -32,6 +32,11 @@ OpenChat exists to show the difference between a consumer chat that keeps histor
 - A saved conversation also records, per reply, its status, model, effort, and token counts, and may hold message IDs, a parent, and an attempt number (schema 2, #59). They are in the same encrypted object, under the same key and rules. With Zero Data Retention on, none of it is stored.
 - **Those records come from the browser.** A user can change their own, so they are shown, never used for caps or billing.
 - A stored object is never converted: older versions stay as written, and are read in their own format.
+- **Tools send content outside the app (#150).** Off by default and turned on per conversation. An approved call sends its arguments, which can include the user's words, to the tool's server: outside this AWS account, under that server's rules. Zero Data Retention covers only what this app stores, not what that server or the Gateway keeps, and the screen says so.
+- While a call waits, the browser holds the half-finished reply and sends it back, signed by the server, so the chat route still stores nothing. The signing key is in the OpenTofu state and the chat function's settings; it protects the reply from being altered, not from being read.
+- A saved conversation also holds each tool call's arguments, status and result (schema 3), in the same encrypted object. A reply waiting for approval is not saved. With Zero Data Retention on, none of it is stored.
+- Saved tool records come from the browser too: shown as plain text, never used for permissions or limits, and not sent to a model again.
+- Arguments and results are never logged, and Gateway log delivery stays off.
 - **An account administrator can still change the policies.** It is deliberate and CloudTrail records it. A swapped document also fails the hash check unless the key policy is changed too. A key in the user's own account cannot be re-granted by our administrator, though that administrator controls the role the key trusts.
 - Someone who changes the table policy could also restore an older entry, and so an older saved version, without the check noticing.
 - A compromised function, including one an administrator changed, can misuse the tokens of users while they are using it, until those tokens expire.
