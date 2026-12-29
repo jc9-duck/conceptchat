@@ -1,8 +1,8 @@
 import { useExternalStoreRuntime, type ThreadMessageLike } from '@assistant-ui/react'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { createConversationsApi } from '../conversations/api'
 import { fetchAvailability, type Availability } from './availability'
-import type { ChatMessage } from './history'
+import { unlinkAfterTools, type ChatMessage } from './history'
 import { tailOf } from './saved-parts'
 import { createChatStore, hasUnsaved } from './store'
 
@@ -74,8 +74,9 @@ export function useChatRuntime(
     return () => window.removeEventListener('beforeunload', warn)
   }, [unsaved])
 
+  const messages = useMemo(() => unlinkAfterTools(state.messages), [state.messages])
   const runtime = useExternalStoreRuntime({
-    messages: state.messages,
+    messages,
     convertMessage,
     isRunning: state.running,
     isDisabled: state.busy === 'opening' || !state.choice.model,
