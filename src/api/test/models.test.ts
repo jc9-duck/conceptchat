@@ -154,7 +154,7 @@ afterEach(() => vi.restoreAllMocks())
 test('checks every level with chat’s settings, stores the result, and the app is told', async () => {
   const dynamo = table()
   const model = bedrock(first)
-  const summary = await checkModels({ ...listing, bedrock: model as never, dynamo: dynamo as never, env, now: () => NOW })
+  const summary = await checkModels({ ...listing, bedrock: model as never, dynamo: dynamo as never, env, now: () => NOW, remainingMs: () => 900_000 })
 
   expect(summary).toEqual({ check: 'done', passed: choices.length - 1, failed: 1, hidden: 1, added: IDS.length })
   expect(model.sent).toHaveLength(choices.length)
@@ -179,7 +179,7 @@ test('calls no model while chat is off', async () => {
   const model = bedrock()
   const dynamo = table()
   const off = { ...env, CHAT_ENABLED: 'false' }
-  const summary = await checkModels({ ...listing, bedrock: model as never, dynamo: dynamo as never, env: off, now: () => NOW })
+  const summary = await checkModels({ ...listing, bedrock: model as never, dynamo: dynamo as never, env: off, now: () => NOW, remainingMs: () => 900_000 })
 
   expect(summary.check).toBe('off')
   expect(model.sent).toEqual([])
@@ -214,4 +214,20 @@ describe('GET /models', () => {
 test('one model’s levels fit the function’s 900 seconds, each tested and then retried', () => {
   const most = Math.max(...choices.map((choice) => choices.filter((other) => other.modelId === choice.modelId).length))
   expect(most * (30 + 175)).toBeLessThan(900 - 60)
+})
+
+test('tests tool use only while tools are on, after the ordinary result is stored', async () => {
+  const dynamo = table()
+  const model = bedrock()
+  const deps = { ...listing, bedrock: model as never, dynamo: dynamo as never, now: () => NOW, remainingMs: () => 900_000 }
+
+  await checkModels({ ...deps, env })
+  expect(JSON.stringify(model.sent)).not.toContain('toolConfig')
+
+  dynamo.calls.length = 0
+  const summary = await checkModels({ ...deps, env: { ...env, TOOLS_ENABLED: 'true' } })
+  // This model only ever answers in words, so none may use tools.
+  expect(summary.withTools).toBe(0)
+  expect(JSON.stringify(model.sent)).toContain('toolConfig')
+  expect(dynamo.calls).toEqual(['GetItemCommand', 'PutItemCommand', 'PutItemCommand'])
 })

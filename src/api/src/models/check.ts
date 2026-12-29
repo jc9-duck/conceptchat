@@ -11,7 +11,8 @@ import { choicesOf } from '../chat/catalog'
 import { probeAll, type ProbeResult } from '../chat/probe'
 import { defaultOf } from './default'
 import { discover, type Found } from './discovery'
-import { addedModels, nextStatus, readStatus, writeStatus } from './status'
+import { addedModels, nextStatus, readStatus, toolTestsDue, withToolTests, writeStatus } from './status'
+import { testTools } from './tool-test'
 
 export interface Deps {
   bedrock: Pick<BedrockRuntimeClient, 'send'>
@@ -21,6 +22,8 @@ export interface Deps {
   dynamo: Pick<DynamoDBClient, 'send'>
   env: Record<string, string | undefined>
   now(): Date
+  /** Time left before the function is stopped. */
+  remainingMs(): number
 }
 
 export interface Summary {
@@ -31,6 +34,8 @@ export interface Summary {
   hidden: number
   /** Models now offered. */
   added: number
+  /** Of those, the models that may be given tools. Only while tools are on. */
+  withTools?: number
 }
 
 export async function checkModels(deps: Deps): Promise<Summary> {
@@ -68,8 +73,22 @@ export async function checkModels(deps: Deps): Promise<Summary> {
   const results = await probeAll(deps.bedrock, choices, maxTokens, timeoutMs, report)
 
   const now = deps.now()
-  const status = nextStatus(previous, results, now, listed, released)
+  let status = nextStatus(previous, results, now, listed, released)
+  // Stored before the tool tests, so that running out of time cannot lose it.
   await writeStatus(deps.dynamo, table, status)
+  // Only while tools are on: with them off nothing more is asked or billed.
+  const toolsOn = deps.env.TOOLS_ENABLED === 'true'
+  const due = toolsOn ? toolTestsDue(status, results) : []
+  if (due.length) {
+    const tested = await testTools(deps.bedrock, due, maxTokens, deps.remainingMs, ({ choice, verdict, usable }) => {
+      const outcome = verdict === 'untested' ? 'untested' : usable ? 'pass' : 'fail'
+      console.log(`model_check: ${choice.modelId} ${choice.effort ?? '-'} tools ${outcome}`)
+    })
+    if (tested.some(({ verdict }) => verdict !== 'untested')) {
+      status = withToolTests(status, tested)
+      await writeStatus(deps.dynamo, table, status)
+    }
+  }
   const passed = results.filter((result) => result.ok).length
   const added = addedModels(status)
   console.log(`model_check: default ${defaultOf(added, status.released) ?? '-'}`)
@@ -79,5 +98,6 @@ export async function checkModels(deps: Deps): Promise<Summary> {
     failed: results.length - passed,
     hidden: status.choices.filter((entry) => entry.hidden).length,
     added: added.length,
+    ...(toolsOn && { withTools: added.filter((model) => model.tools).length }),
   }
 }
