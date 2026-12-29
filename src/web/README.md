@@ -37,7 +37,7 @@ Replies are rendered as markdown ([`Markdown.tsx`](src/components/Markdown.tsx))
 - No HTML is created from it. Raw HTML shows as text.
 - Images are never loaded, so a reply cannot make the browser call another site by itself.
 - Only absolute `http`, `https` and `mailto` links work. They open in a new tab without a referrer, and hovering shows the real address. In a reply that used a tool they are only written out.
-- The Content Security Policy is unchanged.
+- The Content Security Policy allows the [profile picture's](#profile-picture-202) host, so these rules in the app, not the policy, are what keep a reply or tool result from loading an image from it.
 
 It uses [`react-markdown`](https://github.com/remarkjs/react-markdown), which builds React elements rather than HTML strings, and [`remark-gfm`](https://github.com/remarkjs/remark-gfm) for tables, both MIT. Errors are shown as fixed messages ([`client.ts`](src/chat/client.ts)), never as server or model text. Without `VITE_API_URL`, sending a message says chat isn't set up.
 
@@ -47,7 +47,7 @@ Where the deployer turned them on (#150), a **Tools** button under the message b
 
 ### Layout
 
-The header holds only **Saved conversations**, **New chat**, **Sign out**, and a small **?** beside the title. The model and effort menus, Zero Data Retention, and usage sit under the message box. On a narrow screen the header is one row, **Saved conversations** shows as **Saved**, and the keyboard hint is left to screen readers. The API access check is shown only if it fails.
+The header holds only **Saved conversations**, **New chat**, the [profile picture](#profile-picture-202) and name, **Sign out**, and a small **?** beside the title. The model and effort menus, Zero Data Retention, and usage sit under the message box. On a narrow screen the header is one row, **Saved conversations** shows as **Saved**, the name is hidden and the picture stays, and the keyboard hint is left to screen readers. The API access check is shown only if it fails.
 
 ### Welcome
 
@@ -120,6 +120,15 @@ Authorization code flow with PKCE (S256), `state` and `nonce`, for a public clie
 
 Nothing goes into `localStorage` or into a cookie set by the app, and tokens are never logged. Cognito keeps its own login cookie on its domain for one hour.
 
+### Profile picture (#202)
+
+A small round Google picture sits beside the name, over the first letter of the name shown. The letter stays if there is no picture or it fails to load, so nothing moves.
+
+- The address comes from the validated ID token's `picture` claim, which Cognito copies from Google at each sign-in. A session that began before the mapping was deployed shows the letter until the next sign-in.
+- Only `https://lh3.googleusercontent.com` is used ([`session.ts`](src/auth/session.ts)), and the Content Security Policy allows the same host.
+- The browser fetches the image from Google with `referrerpolicy="no-referrer"`. Google still sees the request and the IP address.
+- The app holds the address in memory and does not save or log it. Cognito keeps it in the user's record, and it is part of the ID token the app already sends to the API.
+
 ### Session restore and refresh
 
 - A reload restores the session by exchanging the refresh token. A new tab, or a reopened browser, shows the sign-in page.
@@ -135,7 +144,7 @@ Sign out removes the local tokens, revokes the refresh token, then visits Cognit
 
 Script that runs on this origin can read the refresh token from `sessionStorage`, or use the session while the page is open. There is no server to hold tokens in an `HttpOnly` cookie, so the app limits the risk instead of removing it:
 
-- A Content Security Policy (set by CloudFront, see [`security-headers.js`](../../infra/dev/functions/security-headers.js)) allows only this site's scripts and styles, and connections only to this site, the Cognito login domain, and the live API. It applies to the deployed site, not to `npm run dev` or `npm run preview`. Do not add `'unsafe-inline'`, `'unsafe-eval'`, or third-party sources without review.
+- A Content Security Policy (set by CloudFront, see [`security-headers.js`](../../infra/dev/functions/security-headers.js)) allows only this site's scripts and styles, connections only to this site, the Cognito login domain, and the live API, and images only from this site, `data:` URLs, and `https://lh3.googleusercontent.com`. It applies to the deployed site, not to `npm run dev` or `npm run preview`. Do not add `'unsafe-inline'`, `'unsafe-eval'`, or third-party sources without review.
 - `sessionStorage` ends with the tab, so a token is not left on disk for later visits the way `localStorage` would leave it.
 - Short access tokens, rotation, and revocation limit how long a stolen token is useful. A stolen refresh token can still be used until it is rotated, revoked, or expires.
 
