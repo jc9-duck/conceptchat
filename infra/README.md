@@ -713,7 +713,7 @@ bash tests/live/conversations-smoke.sh "$(tofu -chdir=infra/dev output -raw api_
 bash tests/live/conversations-smoke.sh "$(tofu -chdir=infra/dev output -raw api_local_url)" http://localhost:5173
 ```
 
-It saves, lists, reads, updates, and deletes a made-up conversation, and checks that no version or entry is left. It also tries to get in, and every attempt must be refused:
+It saves, lists, reads, updates, and deletes a made-up conversation, and checks that no version is left, that the entry is only a marker with the ID, and that it cannot be saved again. It also tries to get in, and every attempt must be refused:
 
 | Attempt | Expected |
 |---|---|
@@ -737,7 +737,8 @@ After publishing the site, check in the browser, with developer tools open on th
 1. With Zero Data Retention On, chat. There is no request to `/conversations`, and a reload leaves nothing.
 2. Turn it Off. The status says **Saved.** only after the `PUT` succeeds. Reload, then open it from **Saved conversations** on this device and on a second one.
 3. Turn it On and confirm. It leaves the list on both devices. Repeat with **Delete** in the list.
-4. As the second mapped user, the list shows none of the first user's conversations.
+4. Delete elsewhere ([#214](https://github.com/jc9-duck/openchat/issues/214)): save a conversation and open it on two devices. Delete it on one, then send a message on the other. It says **The saved copy was deleted elsewhere**, and the list stays without it.
+5. As the second mapped user, the list shows none of the first user's conversations.
 
 ### Teardown
 

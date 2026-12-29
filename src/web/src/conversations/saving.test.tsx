@@ -23,6 +23,8 @@ interface Stored {
   messages: SavedMessage[]
 }
 const server = new Map<string, Stored>()
+/** IDs that were deleted. They are never saved again (#214). */
+const gone = new Set<string>()
 /** Replies to use instead of the stand-in's, one per matching request. */
 const failures: { method: string; reply: (apply: () => Response) => Response | Promise<Response> }[] = []
 
@@ -44,10 +46,12 @@ function conversations(method: string, id: string | undefined, init: RequestInit
   const stored = server.get(id)
   if (method === 'DELETE') {
     server.delete(id)
+    gone.add(id)
     return json(200, { id, deleted: true })
   }
   if (method === 'GET') return stored ? json(200, { id, ...stored }) : json(404, { code: 'not_found' })
   const { version, messages } = JSON.parse(init.body as string) as Stored
+  if (gone.has(id)) return json(404, { code: 'not_found' })
   if (version === 0 && stored) return json(409, { code: 'version_conflict' })
   if (version > 0 && !stored) return json(404, { code: 'not_found' })
   if (stored && stored.version !== version) return json(409, { code: 'version_conflict' })
@@ -76,6 +80,7 @@ beforeEach(() => {
   hideWelcome()
   replies = 0
   server.clear()
+  gone.clear()
   failures.length = 0
   vi.stubGlobal('fetch', fetchMock)
   vi.spyOn(window, 'confirm').mockReturnValue(true)
@@ -316,6 +321,29 @@ test('does not overwrite a change made on another device', async () => {
 test('does not bring back a conversation deleted on another device', async () => {
   const { user } = await saved()
   server.clear()
+
+  await ask(user, 'still here')
+
+  await says('The saved copy was deleted elsewhere.')
+  expect(toggle()).toBeChecked()
+  expect(server.size).toBe(0)
+})
+
+// #214. The first save was stored, but its reply was lost.
+test('does not bring back a conversation deleted elsewhere when its first save was never confirmed', async () => {
+  failures.push({
+    method: 'PUT',
+    reply: (apply) => {
+      apply()
+      return Promise.reject(new TypeError('lost'))
+    },
+  })
+  const { user } = start()
+  await ask(user, 'Hello')
+  await user.click(toggle())
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Try saving again' })).toBeInTheDocument())
+  const [id] = [...server.keys()]
+  conversations('DELETE', id, {})
 
   await ask(user, 'still here')
 
