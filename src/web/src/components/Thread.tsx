@@ -4,6 +4,7 @@ import { Composer } from './Composer'
 import { CopyButton } from './CopyButton'
 import { Markdown } from './Markdown'
 import { ReplyUsage } from './Usage'
+import { Waiting } from './Waiting'
 import type { Spend } from '../chat/usage'
 
 export function Thread({ controls, below }: { controls: ReactNode; below: ReactNode }) {
@@ -31,7 +32,7 @@ export function Thread({ controls, below }: { controls: ReactNode; below: ReactN
                 <h2 className="message-author">{message.role === 'user' ? 'You' : 'Assistant'}</h2>
                 {/* Never HTML: replies are markdown (see Markdown.tsx), the rest is text. */}
                 {reply ? <Markdown text={text} /> : <div className="message-text">{text}</div>}
-                {waiting && <p className="message-status">Waiting for the model…</p>}
+                {waiting && <Waiting />}
                 {notice && (
                   <p className="message-status" role="alert">
                     {notice}

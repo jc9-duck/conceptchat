@@ -249,6 +249,23 @@ p {
   color: var(--muted);
 }
 
+/* #188: the changing line while a reply is on its way. */
+.waiting {
+  font-style: italic;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .waiting [aria-hidden] {
+    animation: waiting-pulse 2s ease-in-out infinite;
+  }
+}
+
+@keyframes waiting-pulse {
+  50% {
+    opacity: 0.6;
+  }
+}
+
 /* #154: why there is no model, and when the check ran. */
 .model-note {
   font-size: 0.8125rem;
