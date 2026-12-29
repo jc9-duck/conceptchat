@@ -80,7 +80,8 @@ export function Retention({ store, state }: { store: ChatStore; state: Snapshot 
             AWS does not list this model among those whose prompts and replies it keeps for abuse detection
           </a>
           , but it may store and review content flagged as possible child sexual abuse material. With a tool on, what the
-          model asks for also goes to that tool's server, under its own rules.
+          model asks for, which can include your words, is also sent to that tool's server once you approve it. This
+          setting does not cover what that server keeps.
         </p>
       </details>
     </div>

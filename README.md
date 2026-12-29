@@ -12,7 +12,8 @@ OpenChat is a public, open-source reference implementation for running a ChatGPT
 - It offers only [open-weight models](config/README.md), meaning the model itself can be downloaded. That is not always open source: some licenses restrict use (Gemma 3's, for example).
 - Expensive models are left out to keep the demo's cost down.
 - Zero Data Retention is on for every new conversation, so the app does not save your messages. It still keeps some [records](docs/adr/0001-zero-data-retention.md), and Amazon Bedrock processes every message.
-- Everyone shares a daily and a monthly chat limit.
+- Tools, where offered, are off until you turn them on, and each call waits for your approval. What an approved call sends, which can include your words, goes to that tool's server, outside this app, which has its own retention rules.
+- Everyone shares a daily and a monthly chat limit, and each approval of a tool call uses one more chat.
 - Models can be wrong.
 
 The app says more in a welcome screen after sign-in (the **?** beside the title reopens it).
