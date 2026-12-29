@@ -1,6 +1,6 @@
 # Tools from MCP servers (#150): design
 
-**Status: proposed. Build steps 1 (the Gateway and the owner's check, applied by the owner on 2026-12-28) 2 (the tool test in the model check), 3 (the loop in the chat function) and 4 (the screen) are written.** Saving tool calls (step 5) is not: a saved conversation keeps only a reply's text, and **when reopened, its links can be clicked again**. With `tools_enabled`, `GET /models` lists the servers to the screen as `toolServers`. The [threat review](mcp-tools-review.md) is recorded separately. This design follows the [decisions on #150](https://github.com/jc9-duck/openchat/issues/150) and the [probe results](tool-use-results.md). AWS facts were read from AWS's documentation on 2026-12-28; nothing was deployed or called in an AWS account. What could not be confirmed is listed under [Unverified](#unverified).
+**Status: proposed. Build steps 1 (the Gateway and the owner's check, applied by the owner on 2026-12-28) 2 (the tool test in the model check), 3 (the loop in the chat function), 4 (the screen) and 5 (saving) are written.** With `tools_enabled`, `GET /models` lists the servers to the screen as `toolServers`. The [threat review](mcp-tools-review.md) is recorded separately. This design follows the [decisions on #150](https://github.com/jc9-duck/openchat/issues/150) and the [probe results](tool-use-results.md). AWS facts were read from AWS's documentation on 2026-12-28; nothing was deployed or called in an AWS account. What could not be confirmed is listed under [Unverified](#unverified).
 
 ## In short
 
@@ -153,8 +153,8 @@ A call's input must match the pinned schema. Only text content from a result is 
 ## What is saved
 
 - **Zero Data Retention on:** nothing, as today.
-- **Off:** an assistant message gains a part, `{ type: "tool", server, tool, input, status, result }`, in order with its text parts. `status` is `ran`, `denied` or `failed`. This is saved schema 3; schemas 1 and 2 stay readable and are not rewritten.
-- A reply waiting for approval is not saved.
+- **Off:** an assistant message gains a part, `{ type: "tool", server, tool, input, status, result }`, in order with its text parts. `status` is `ran`, `denied` or `failed`, with `truncated` and `refused` where they apply. This is saved schema 3, written only for a conversation that has a tool part; schemas 1 and 2 stay readable and are not rewritten. A reopened reply looks as it did live, with links written out. Tool calls and results are not sent to a model again: a follow-up sends the text only.
+- A reply waiting for approval is not saved. A call left unanswered by a new message is saved as `denied`.
 - Five calls add at most about 34 KB to a reply. The existing conversation limits apply.
 - Saved tool records come from the browser, like token counts: shown, never used for permissions or limits.
 
