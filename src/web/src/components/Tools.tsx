@@ -56,11 +56,11 @@ export function ToolCards({
       {step.calls.map((call) => {
         const result = step.results.find((entry) => entry.id === call.id)
         const decided = approval?.decisions[call.id]
-        const tool = call.tool.replace(/^.*___/, '').replaceAll('_', ' ')
+        const tool = visible(call.tool.replace(/^.*___/, '').replaceAll('_', ' '))
         return (
           <li key={call.id} className="tool-call">
             <p className="tool-name">
-              {serverName(call.server)}: {tool}
+              {visible(serverName(call.server))}: {tool}
             </p>
             {(call.refused === undefined || Object.keys(call.input).length > 0) && (
               <pre className="tool-text" tabIndex={0}>

@@ -6,6 +6,7 @@ import type { Availability } from './availability'
 import { choiceFor, offered, type Choice, type Model } from './catalog'
 import { NOTICES, streamReply } from './client'
 import { recentTurns, type Approval, type ChatMessage } from './history'
+import { fromParts, settle, toParts } from './saved-parts'
 import { asked, toolRun, type Decision, type ToolCall, type ToolRun, type ToolServer } from './tools'
 import type { Spend, Tokens } from './usage'
 
@@ -65,8 +66,9 @@ const KEPT = 'Your previous reply is kept.'
 /** A saved copy records that a reply failed, not why. */
 export const DID_NOT_FINISH = 'This reply did not finish.'
 
-function toSaved({ id, role, text, status, usage, lineage }: ChatMessage): SavedMessage {
-  const message: SavedMessage = { id, role, parts: [{ type: 'text', text }], ...lineage }
+function toSaved(held: ChatMessage): SavedMessage {
+  const { id, role, status, usage, lineage } = held
+  const message: SavedMessage = { id, role, parts: toParts(held), ...lineage }
   if (!status || !usage) return message
   const { model, effort, tokens } = usage
   message.reply = {
@@ -82,7 +84,7 @@ function toSaved({ id, role, text, status, usage, lineage }: ChatMessage): Saved
 function fromSaved(saved: SavedMessage): ChatMessage {
   const { id = crypto.randomUUID(), role, parentMessageId, attempt, reply } = saved
   const lineage = { ...(parentMessageId && { parentMessageId }), ...(attempt && { attempt }) }
-  const message: ChatMessage = { id, role, text: textOf(saved), lineage }
+  const message: ChatMessage = { id, role, ...fromParts(saved), lineage }
   if (!reply) return message
   const { status, model, effort, usage } = reply
   const tokens = usage ? { input: usage.inputTokens, output: usage.outputTokens } : null
@@ -94,18 +96,19 @@ function fromSaved(saved: SavedMessage): ChatMessage {
 const abandon = ({ approval, ...message }: ChatMessage): ChatMessage => {
   if (!approval) return message
   if (message.replaces) return message.replaces
-  return { ...message, status: 'stopped', notice: 'The tool call was not run.' }
+  const steps = settle(message.steps!, 'denied', 'Not run: a new message was sent instead.')
+  return { ...message, steps, status: 'stopped', notice: 'The tool call was not run.' }
 }
 
 /**
  * What a save would send. A reply still arriving, waiting for approval, or with
- * no text, is left out.
+ * neither text nor a tool call, is left out.
  * While one is being regenerated, the reply it would replace stands in for it.
  */
 export const toSave = (messages: ChatMessage[]): SavedMessage[] =>
   messages
     .map((message) => ((message.pending || message.approval) && message.replaces) || message)
-    .filter((message) => !message.pending && !message.approval && message.text.trim() !== '')
+    .filter((message) => !message.pending && !message.approval && (message.text.trim() !== '' || message.steps))
     .map(toSaved)
 
 /** True while leaving the conversation would lose something the user chose to save. */
@@ -116,9 +119,13 @@ export const hasUnsaved = ({ retention, running, saved, messages }: Snapshot) =>
   return running || (current.length > 0 && JSON.stringify(current) !== saved)
 }
 
+/** What a message says, and the tools it used. */
+const said = (message: SavedMessage) =>
+  JSON.stringify([textOf(message), message.parts.filter((part) => part.type === 'tool')])
+
 /** The same turns, whatever is recorded about them. */
 const sameTurns = (a: SavedMessage[], b: SavedMessage[]) =>
-  a.length === b.length && a.every((message, i) => message.role === b[i].role && textOf(message) === textOf(b[i]))
+  a.length === b.length && a.every((message, i) => message.role === b[i].role && said(message) === said(b[i]))
 
 /** The same turns and records. IDs are left out, and so is the order of fields. */
 const sameMessages = (a: SavedMessage[], b: SavedMessage[]) => {
@@ -361,7 +368,9 @@ export function createChatStore(options: {
       const complete = notice === null || notice === 'max_tokens' || notice === 'tool_limit' || notice === 'tool_refused'
       if (!complete && replaces && replaces.text.trim() !== '') return { ...replaces, notice: `${words} ${KEPT}` }
       const status = complete ? 'complete' : notice === 'stopped' ? 'stopped' : 'failed'
-      return { ...reply, pending: false, notice: words, status, usage }
+      // Stopped or failed partway: a call may have run without its result arriving.
+      const steps = reply.steps && settle(reply.steps, 'failed', 'No result was received.')
+      return { ...reply, ...(steps && { steps }), pending: false, notice: words, status, usage }
     })
     // A newer request may have started while this one was ending.
     if (request !== controller) return

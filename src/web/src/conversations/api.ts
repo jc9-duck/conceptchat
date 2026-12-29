@@ -20,11 +20,25 @@ export type Code = (typeof SERVER_CODES)[number] | 'unauthorized' | 'throttled' 
 
 export type Result<T> = { ok: true; value: T } | { ok: false; code: Code }
 
-/** Saved format schema 2 (src/api/src/conversations/format.ts, which checks it). */
+/** One tool call of a reply, as saved (#150). */
+export interface SavedToolPart {
+  type: 'tool'
+  server: string
+  tool: string
+  input: Record<string, unknown>
+  status: 'ran' | 'denied' | 'failed'
+  result: string
+  truncated?: boolean
+  refused?: string
+}
+
+export type SavedPart = { type: 'text'; text: string } | SavedToolPart
+
+/** Saved format schema 2 and 3 (src/api/src/conversations/format.ts, which checks it). */
 export interface SavedMessage {
   id?: string
   role: 'user' | 'assistant'
-  parts: { type: 'text'; text: string }[]
+  parts: SavedPart[]
   parentMessageId?: string
   attempt?: { number: number }
   reply?: {
@@ -35,15 +49,28 @@ export interface SavedMessage {
   }
 }
 
-export const textOf = (message: SavedMessage) => message.parts.map((part) => part.text).join('')
+export const textOf = (message: SavedMessage) => message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('')
 
-/** Refuses a shape this build cannot show, such as a part that is not text. */
+const isPart = (part: Partial<SavedToolPart> | { type?: string; text?: unknown } | null, role: unknown) => {
+  if (part?.type === 'text') return typeof (part as { text?: unknown }).text === 'string'
+  if (part?.type !== 'tool' || role !== 'assistant') return false
+  const { server, tool, input, status, result, refused } = part as Partial<SavedToolPart>
+  return (
+    [server, tool, result].every((value) => typeof value === 'string') &&
+    typeof input === 'object' &&
+    input !== null &&
+    (status === 'ran' || status === 'denied' || status === 'failed') &&
+    (refused === undefined || typeof refused === 'string')
+  )
+}
+
+/** Refuses a shape this build cannot show, such as an unknown part. */
 const isMessage = (value: unknown) => {
   const { role, parts } = (value ?? {}) as Partial<SavedMessage>
   return (
     (role === 'user' || role === 'assistant') &&
     Array.isArray(parts) &&
-    parts.every((part) => part?.type === 'text' && typeof part.text === 'string')
+    parts.every((part) => isPart(part, role))
   )
 }
 

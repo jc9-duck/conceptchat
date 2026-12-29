@@ -3,11 +3,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createConversationsApi } from '../conversations/api'
 import { fetchAvailability, type Availability } from './availability'
 import type { ChatMessage } from './history'
+import { tailOf } from './saved-parts'
 import { createChatStore, hasUnsaved } from './store'
-
-/** The text after the last tool call, or all of it. */
-const tailOf = ({ text, steps = [] }: ChatMessage) =>
-  text.slice(steps.map((step) => step.text).filter(Boolean).join('\n\n').length)
 
 const convertMessage = (message: ChatMessage): ThreadMessageLike => ({
   id: message.id,
