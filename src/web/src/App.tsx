@@ -9,6 +9,7 @@ import { ModelStatus } from './components/ModelStatus'
 import { Retention } from './components/Retention'
 import { SavedList } from './components/SavedList'
 import { Thread } from './components/Thread'
+import { ToolMenu, ToolNotice } from './components/Tools'
 import { ConversationUsage } from './components/Usage'
 import { Welcome } from './components/Welcome'
 import { welcomeHidden } from './components/welcomeChoice'
@@ -101,9 +102,19 @@ export function App({
           )}
           <main className="main">
             <Thread
-              controls={<ModelPicker store={store} state={state} />}
+              controls={
+                <>
+                  <ModelPicker store={store} state={state} />
+                  <ToolMenu store={store} state={state} />
+                </>
+              }
+              tools={{
+                serverName: (id) => state.offer.toolServers?.find((server) => server.id === id)?.name ?? id,
+                onDecide: (replyId, callId, decision) => void store.decide(replyId, callId, decision),
+              }}
               below={
                 <>
+                  <ToolNotice state={state} />
                   <ModelStatus offer={state.offer} />
                   <Retention store={store} state={state} />
                   <ConversationUsage state={state} />

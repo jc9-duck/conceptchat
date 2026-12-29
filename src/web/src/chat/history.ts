@@ -4,7 +4,20 @@
  * (src/api/src/chat/limits.ts), which enforces them.
  */
 import type { SavedMessage } from '../conversations/api'
+import type { Choice } from './catalog'
+import type { Decision, ToolStep } from './tools'
 import type { Spend } from './usage'
+
+/** A reply that waits for the user to decide on tool calls (#150). */
+export interface Approval {
+  /** The server's signature over the reply so far. */
+  state: string
+  decisions: Record<string, Decision>
+  /** What the reply was asked with; a continuation must send the same. */
+  turns: Turn[]
+  choice: Choice
+  servers: string[]
+}
 
 export const MAX_USER_CHARS = 4_000
 const MAX_ASSISTANT_CHARS = 20_000
@@ -27,6 +40,9 @@ export interface ChatMessage {
   usage?: Spend
   /** Lineage from a saved copy, kept so that saving again does not drop it. */
   lineage?: Pick<SavedMessage, 'parentMessageId' | 'attempt'>
+  /** Tool calls in this reply, in order. Not saved yet. */
+  steps?: ToolStep[]
+  approval?: Approval
   /** While regenerating: the reply this one will replace if it completes. */
   replaces?: ChatMessage
 }

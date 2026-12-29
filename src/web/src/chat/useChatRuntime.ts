@@ -5,6 +5,10 @@ import { fetchAvailability, type Availability } from './availability'
 import type { ChatMessage } from './history'
 import { createChatStore, hasUnsaved } from './store'
 
+/** The text after the last tool call, or all of it. */
+const tailOf = ({ text, steps = [] }: ChatMessage) =>
+  text.slice(steps.map((step) => step.text).filter(Boolean).join('\n\n').length)
+
 const convertMessage = (message: ChatMessage): ThreadMessageLike => ({
   id: message.id,
   role: message.role,
@@ -12,7 +16,15 @@ const convertMessage = (message: ChatMessage): ThreadMessageLike => ({
   ...(message.role === 'assistant' && {
     status: message.pending ? { type: 'running' } : { type: 'complete', reason: 'stop' },
     metadata: {
-      custom: { notice: message.notice, usage: message.usage, waiting: message.pending && message.text.trim() === '' },
+      custom: {
+        notice: message.notice,
+        usage: message.approval ? undefined : message.usage,
+        // Nothing new to read yet: before the first words, and after a tool call.
+        waiting: message.pending && tailOf(message).trim() === '',
+        steps: message.steps,
+        tail: tailOf(message),
+        approval: message.approval,
+      },
     },
   }),
 })

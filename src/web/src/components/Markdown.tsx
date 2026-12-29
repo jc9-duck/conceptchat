@@ -71,7 +71,18 @@ class PlainOnFailure extends Component<{ text: string; children: ReactNode }, { 
   }
 }
 
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+/** Writes each link's address out, with nothing to click. */
+const unlinkedComponents: Components = {
+  ...components,
+  a: ({ href, children }) => (
+    <>
+      {children}
+      {href ? <span className="link-address"> ({href})</span> : null}
+    </>
+  ),
+}
+
+export const Markdown = memo(function Markdown({ text, unlinked }: { text: string; unlinked?: boolean }) {
   // Keeps footnote IDs from repeating between replies.
   const prefix = useId()
   return (
@@ -81,7 +92,7 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
           remarkPlugins={[remarkGfm]}
           remarkRehypeOptions={{ clobberPrefix: prefix }}
           urlTransform={safeUrl}
-          components={components}
+          components={unlinked ? unlinkedComponents : components}
         >
           {text}
         </ReactMarkdown>

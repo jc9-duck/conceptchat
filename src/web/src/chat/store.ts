@@ -5,7 +5,8 @@ import { textOf, type Code, type ConversationsApi, type Result, type SavedMessag
 import type { Availability } from './availability'
 import { choiceFor, offered, type Choice, type Model } from './catalog'
 import { NOTICES, streamReply } from './client'
-import { recentTurns, type ChatMessage, type Turn } from './history'
+import { recentTurns, type Approval, type ChatMessage } from './history'
+import { asked, toolRun, type Decision, type ToolCall, type ToolRun, type ToolServer } from './tools'
 import type { Spend, Tokens } from './usage'
 
 /** What the picker may show, from the daily model check (#154). */
@@ -14,6 +15,7 @@ export interface Offer {
   checkedAt: string | null
   /** The model that starts selected. */
   default?: string
+  toolServers?: ToolServer[]
   /** 'unset': there is no API to ask. */
   list: 'loading' | 'ready' | 'failed' | 'unset'
 }
@@ -23,6 +25,8 @@ export interface Snapshot {
   id: string
   /** The model for the next reply. Kept across conversations; never saved. */
   choice: Choice
+  /** MCP servers on for this conversation. All off for each new one. */
+  tools: string[]
   messages: ChatMessage[]
   /**
    * Every request to a model in this conversation that this tab knows of. Only
@@ -86,14 +90,22 @@ function fromSaved(saved: SavedMessage): ChatMessage {
   return { ...message, status, notice, usage: { replyId: id, model, effort, tokens } }
 }
 
+/** A reply nobody will continue: its calls were not run. */
+const abandon = ({ approval, ...message }: ChatMessage): ChatMessage => {
+  if (!approval) return message
+  if (message.replaces) return message.replaces
+  return { ...message, status: 'stopped', notice: 'The tool call was not run.' }
+}
+
 /**
- * What a save would send. A reply still arriving, or with no text, is left out.
+ * What a save would send. A reply still arriving, waiting for approval, or with
+ * no text, is left out.
  * While one is being regenerated, the reply it would replace stands in for it.
  */
 export const toSave = (messages: ChatMessage[]): SavedMessage[] =>
   messages
-    .map((message) => (message.pending && message.replaces) || message)
-    .filter((message) => !message.pending && message.text.trim() !== '')
+    .map((message) => ((message.pending || message.approval) && message.replaces) || message)
+    .filter((message) => !message.pending && !message.approval && message.text.trim() !== '')
     .map(toSaved)
 
 /** True while leaving the conversation would lose something the user chose to save. */
@@ -125,6 +137,7 @@ const sameMessages = (a: SavedMessage[], b: SavedMessage[]) => {
 const fresh = (choice: Choice): Omit<Snapshot, 'offer'> => ({
   id: crypto.randomUUID(),
   choice,
+  tools: [],
   messages: [],
   spent: [],
   reopened: false,
@@ -151,6 +164,7 @@ export function createChatStore(options: {
     checkedAt: found.checkedAt,
     list: 'ready',
     default: found.default,
+    toolServers: found.toolServers,
   })
   const first: Offer = initial ? listed(initial) : { models: [], checkedAt: null, list: apiUrl ? 'loading' : 'unset' }
   let state: Snapshot = { ...fresh(choiceFor('', first.models, first.default)), offer: first }
@@ -276,33 +290,75 @@ export function createChatStore(options: {
   /**
    * Asks the model for the reply with this ID, then saves. A regenerated reply
    * replaces the previous one only if it completes; otherwise that one stays.
+   * With tools, one reply can take several requests, and waits between them.
    */
-  const receive = async (replyId: string, turns: Turn[]) => {
+  const receive = async (
+    replyId: string,
+    { turns, choice, servers }: Pick<Approval, 'turns' | 'choice' | 'servers'>,
+    run?: { toolRun: ToolRun; approval: Approval },
+  ) => {
     const of = epoch
     const controller = new AbortController()
     request = controller
-    const { choice } = state
     let tokens: Tokens | null = null
+    let waiting: { calls: ToolCall[]; state: string } | null = null
+    let results = 0
+    let written = ''
     const notice = apiUrl
       ? await streamReply({
           apiUrl,
           token: getAccessToken(),
           turns,
           choice,
+          tools: servers,
+          toolRun: run?.toolRun,
           signal: controller.signal,
-          onText: (piece) => update(replyId, (reply) => ({ ...reply, text: reply.text + piece })),
+          onText: (piece) =>
+            update(replyId, (reply) => {
+              // What came after a tool call starts a new paragraph.
+              const gap = written === '' && reply.text !== '' ? '\n\n' : ''
+              written += piece
+              return { ...reply, text: reply.text + gap + piece }
+            }),
           onUsage: (counts) => {
             tokens = counts
+          },
+          onToolCalls: (calls, signature) => {
+            waiting = { calls, state: signature }
+          },
+          onToolResult: (result) => {
+            results++
+            update(replyId, (reply) => {
+              const last = reply.steps!.at(-1)!
+              return { ...reply, steps: [...reply.steps!.slice(0, -1), { ...last, results: [...last.results, result] }] }
+            })
           },
         })
       : 'not_configured'
     if (of !== epoch) return
-    // Counted even if the reply is discarded below: it was billed.
-    const usage: Spend = { replyId, model: choice.model, effort: choice.effort, tokens }
-    set({ spent: [...state.spent, usage] })
+    // Counted even if the reply is discarded below: it was billed. One entry for
+    // each reply, whatever number of requests it took.
+    const before = state.spent.find((spend) => spend.replyId === replyId)
+    const sum = before
+      ? before.tokens && tokens && { input: before.tokens.input + (tokens as Tokens).input, output: before.tokens.output + (tokens as Tokens).output }
+      : tokens
+    const usage: Spend = { replyId, model: choice.model, effort: choice.effort, tokens: sum }
+    set({ spent: [...state.spent.filter((spend) => spend.replyId !== replyId), usage] })
+
+    // Refused before anything ran, so the same approval can be tried again.
+    const again = run && results === 0 && (notice === 'throttled' || notice === 'unavailable' || notice === 'network')
+    const asks = waiting as { calls: ToolCall[]; state: string } | null
     update(replyId, ({ replaces, ...reply }) => {
-      const words = notice ? NOTICES[notice] : undefined
-      const complete = notice === null || notice === 'max_tokens'
+      const words = notice ? NOTICES[run && notice === 'invalid_request' ? 'approval_lost' : notice] : undefined
+      if (again) {
+        return { ...reply, replaces, pending: false, notice: words, usage, approval: { ...run.approval, decisions: {} } }
+      }
+      if (asks && !notice) {
+        const steps = [...(reply.steps ?? []), { text: written, calls: asks.calls, results: [] }]
+        const approval = { state: asks.state, decisions: {}, turns, choice, servers }
+        return { ...reply, replaces, pending: false, notice: undefined, usage, steps, approval }
+      }
+      const complete = notice === null || notice === 'max_tokens' || notice === 'tool_limit' || notice === 'tool_refused'
       if (!complete && replaces && replaces.text.trim() !== '') return { ...replaces, notice: `${words} ${KEPT}` }
       const status = complete ? 'complete' : notice === 'stopped' ? 'stopped' : 'failed'
       return { ...reply, pending: false, notice: words, status, usage }
@@ -310,8 +366,26 @@ export function createChatStore(options: {
     // A newer request may have started while this one was ending.
     if (request !== controller) return
     set({ running: false })
+    // Nothing to ask the user about: the model is told why, and goes on.
+    if (asks && !notice && asked(asks.calls).length === 0) return proceed(replyId)
     save()
   }
+
+  /** Continues a reply once every call has a decision. */
+  const proceed = async (replyId: string) => {
+    const reply = state.messages.find((message) => message.id === replyId)
+    const approval = reply?.approval
+    if (!reply?.steps || !approval || state.running) return
+    if (!asked(reply.steps.at(-1)!.calls).every((call) => approval.decisions[call.id])) return
+    const run = toolRun(reply.steps, approval.decisions, approval.state)
+    set({ running: true })
+    update(replyId, (message) => ({ ...message, approval: undefined, pending: true, notice: undefined }))
+    await receive(replyId, approval, { toolRun: run, approval })
+  }
+
+  /** The servers to ask with: none unless the model can use them. */
+  const serversFor = (model: string) =>
+    state.offer.models.find((entry) => entry.id === model)?.tools ? state.tools : []
 
   const busy = () => state.busy !== null
 
@@ -327,16 +401,33 @@ export function createChatStore(options: {
     async send(text: string) {
       if (!state.choice.model) return
       const replyId = crypto.randomUUID()
-      const turns = recentTurns(state.messages, text)
+      const messages = state.messages.map(abandon)
+      const turns = recentTurns(messages, text)
+      const { choice } = state
       set({
         running: true,
         messages: [
-          ...state.messages,
+          ...messages,
           { id: crypto.randomUUID(), role: 'user', text },
           { id: replyId, role: 'assistant', text: '', pending: true },
         ],
       })
-      await receive(replyId, turns)
+      await receive(replyId, { turns, choice, servers: serversFor(choice.model) })
+    },
+
+    /** Approve or refuse one call. The last decision continues the reply. */
+    async decide(replyId: string, callId: string, decision: Decision) {
+      if (state.running || state.busy === 'opening') return
+      update(replyId, (reply) =>
+        reply.approval
+          ? { ...reply, approval: { ...reply.approval, decisions: { ...reply.approval.decisions, [callId]: decision } } }
+          : reply,
+      )
+      await proceed(replyId)
+    },
+
+    toggleTool(id: string) {
+      set({ tools: state.tools.includes(id) ? state.tools.filter((other) => other !== id) : [...state.tools, id] })
     },
 
     /**
@@ -354,7 +445,8 @@ export function createChatStore(options: {
       const { parentMessageId } = reply.lineage ?? {}
       const lineage = parentMessageId ? { parentMessageId } : undefined
       update(reply.id, () => ({ id: replyId, role: 'assistant', text: '', pending: true, lineage, replaces: reply }))
-      await receive(replyId, turns)
+      const { choice } = state
+      await receive(replyId, { turns, choice, servers: serversFor(choice.model) })
     },
 
     stop: () => request?.abort(),
