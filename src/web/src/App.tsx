@@ -3,12 +3,16 @@ import { useRef, useState } from 'react'
 import { ApiStatus } from './api/ApiStatus'
 import type { Account } from './auth/AuthGate'
 import type { Availability } from './chat/availability'
+import { toRemember } from './chat/remember'
 import { useChatRuntime } from './chat/useChatRuntime'
+import { Avatar } from './components/Avatar'
+import { MemoryButton, MemoryPanel } from './components/Memory'
 import { ModelPicker } from './components/ModelPicker'
 import { ModelStatus } from './components/ModelStatus'
 import { Retention } from './components/Retention'
 import { SavedList } from './components/SavedList'
 import { Thread } from './components/Thread'
+import { ToolMenu, ToolNotice } from './components/Tools'
 import { ConversationUsage } from './components/Usage'
 import { Welcome } from './components/Welcome'
 import { welcomeHidden } from './components/welcomeChoice'
@@ -24,11 +28,29 @@ export function App({
   /** A model list already in hand, for tests. */
   models?: Availability
 }) {
-  const { runtime, store, state, api } = useChatRuntime(apiUrl, account.getAccessToken, account.getIdToken, models)
   const [listOpen, setListOpen] = useState(false)
   const listButton = useRef<HTMLButtonElement>(null)
+  // The memory panel, in the same place as the list, so one is open at a time.
+  // `opened` starts a fresh panel for each new draft.
+  const [memory, setMemory] = useState<{ draft: string; opened: number } | null>(null)
+  const memoryButton = useRef<HTMLButtonElement>(null)
   // The list stays open during a delete from it, so its outcome is always seen.
   const [deleting, setDeleting] = useState<string | null>(null)
+  const openMemory = (draft = '') => {
+    if (deleting) return
+    setListOpen(false)
+    setMemory((was) => ({ draft, opened: (was?.opened ?? 0) + 1 }))
+  }
+  const { runtime, store, state, api } = useChatRuntime(
+    apiUrl,
+    account.getAccessToken,
+    account.getIdToken,
+    models,
+    (text) => {
+      const words = toRemember(text)
+      if (words) openMemory(words)
+    },
+  )
   // Shown after sign-in until the user asks not to see it (#167).
   const [welcome, setWelcome] = useState(() => !welcomeHidden())
   const aboutButton = useRef<HTMLButtonElement>(null)
@@ -40,6 +62,10 @@ export function App({
     if (deleting) return
     setListOpen(false)
     listButton.current?.focus()
+  }
+  const closeMemory = () => {
+    setMemory(null)
+    memoryButton.current?.focus()
   }
 
   return (
@@ -74,7 +100,10 @@ export function App({
             aria-expanded={listOpen}
             aria-label="Saved conversations"
             disabled={deleting !== null}
-            onClick={() => setListOpen((open) => !open)}
+            onClick={() => {
+              setMemory(null)
+              setListOpen((open) => !open)
+            }}
           >
             Saved<span className="wide-only"> conversations</span>
           </button>
@@ -82,13 +111,17 @@ export function App({
             New chat
           </button>
           <div className="account">
+            <Avatar name={account.label} src={account.picture} />
             <span className="account-label">{account.label}</span>
             <button type="button" className="button" onClick={account.onSignOut}>
               Sign out
             </button>
           </div>
         </header>
-        <div className={listOpen ? 'body body-with-list' : 'body'}>
+        <div className={listOpen || memory ? 'body body-with-list' : 'body'}>
+          {memory && (
+            <MemoryPanel key={memory.opened} store={store} state={state} draft={memory.draft} onClose={closeMemory} />
+          )}
           {listOpen && (
             <SavedList
               api={api}
@@ -101,9 +134,28 @@ export function App({
           )}
           <main className="main">
             <Thread
-              controls={<ModelPicker store={store} state={state} />}
+              onRemember={apiUrl && state.memories.error !== 'saving_unavailable' ? openMemory : undefined}
+              controls={
+                <>
+                  <ModelPicker store={store} state={state} />
+                  <ToolMenu store={store} state={state} />
+                </>
+              }
+              tools={{
+                serverName: (id) => state.offer.toolServers?.find((server) => server.id === id)?.name ?? id,
+                onDecide: (replyId, callId, decision) => void store.decide(replyId, callId, decision),
+              }}
               below={
                 <>
+                  <ToolNotice state={state} />
+                  {apiUrl && (
+                    <MemoryButton
+                      ref={memoryButton}
+                      state={state}
+                      expanded={memory !== null}
+                      onClick={() => (memory ? closeMemory() : openMemory())}
+                    />
+                  )}
                   <ModelStatus offer={state.offer} />
                   <Retention store={store} state={state} />
                   <ConversationUsage state={state} />

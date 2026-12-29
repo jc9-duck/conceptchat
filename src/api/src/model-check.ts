@@ -13,4 +13,13 @@ const bedrock = new BedrockRuntimeClient({ maxAttempts: 2 })
 const models = new BedrockClient({ maxAttempts: 2 })
 const dynamo = new DynamoDBClient({ maxAttempts: 2 })
 
-export const handler = () => checkModels({ bedrock, models, fetch, dynamo, env: process.env, now: () => new Date() })
+export const handler = (_event: unknown, context: { getRemainingTimeInMillis(): number }) =>
+  checkModels({
+    bedrock,
+    models,
+    fetch,
+    dynamo,
+    env: process.env,
+    now: () => new Date(),
+    remainingMs: () => context.getRemainingTimeInMillis(),
+  })

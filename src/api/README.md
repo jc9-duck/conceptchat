@@ -6,10 +6,12 @@ The Lambda functions behind the REST API (F-16, F-17, F-29). Infrastructure: [`i
 | --- | --- | --- |
 | `GET /health` | None | `{"status":"ok"}` |
 | `GET /me` | Cognito access token | `{"sub":"..."}`, the caller's tenant identifier and nothing else |
-| `GET /models` | Cognito access token | When the models were last checked, which levels to leave out, and which discovered models to add (see [Model check](#model-check)) |
+| `GET /models` | Cognito access token | The models on offer, which may use tools, and the tool servers a user may turn on (see [Model check](#model-check)) |
 | `POST /chat` | Cognito access token | The chosen model's reply, streamed (see [Chat](#chat)) |
 | `GET /conversations` | Access and ID token | The caller's saved conversations (see [Saved conversations](#saved-conversations)) |
 | `GET`, `PUT`, `DELETE /conversations/{id}` | Access and ID token | Read, save, or delete one |
+| `GET`, `DELETE /memories` | Access and ID token | List the caller's memories, or delete them all (see [Memory](#memory)) |
+| `PUT`, `DELETE /memories/{id}` | Access and ID token | Add or edit one, or delete it |
 
 ## Commands
 
@@ -33,6 +35,8 @@ Request body, and nothing else is accepted (no system prompt or token limit):
 { "messages": [{ "role": "user", "content": "Hello" }], "model": "openai.gpt-oss-20b-1:0", "effort": "low" }
 ```
 
+`"memory": true`, with the ID token in `X-Id-Token`, uses the caller's saved [memories](#memory). No memory text or other instruction is accepted from the browser.
+
 `model` and `effort` are optional. Without them the [default model](../../config/README.md#the-default-model) and Medium, or the closest level, apply. Both must be offered by the last [model check](../../config/README.md#daily-check); this is checked before the chat is counted. `effort` is refused for a model with no levels.
 
 Turns start and end with the user and alternate. At most 20 messages, 4,000 characters for a user message, 20,000 for an assistant one, and 32 KB in all. Nothing is stored: the browser resends recent turns, so a user could alter earlier "assistant" text. That affects only their own chat.
@@ -41,6 +45,7 @@ Success is status 200 with `application/x-ndjson`, one JSON object per line:
 
 | Line | Meaning |
 | --- | --- |
+| `{"type":"memory","count":2}` | First, when memory was asked for: how many the model was given. `"unavailable":true` if some or all could not be read |
 | `{"type":"delta","text":"..."}` | The next piece of the reply |
 | `{"type":"done","stopReason":"..."}` | The reply finished |
 | `{"type":"error","code":"..."}` | It failed partway; the status is already 200 |
@@ -61,9 +66,15 @@ The final `done` event carries `"usage": {"inputTokens": 12, "outputTokens": 34}
 
 **Stop does not stop the model.** Lambda does not interrupt a streaming function when the client disconnects, so generation can continue, and be billed, up to the output limit. A stopped chat also counts toward the cap.
 
+### Tools
+
+With `tools_enabled`, `POST /chat` also accepts `tools` (server IDs turned on) and `toolRun` (the half-finished reply, the user's decisions, and the server's signature), up to 64 KB with `toolRun` ([request and stream](../../docs/mcp-tools-design.md#request-and-stream)). The stream adds `tool_result` and `tool_calls` events, and `done` can carry `stopReason` `tool_use`, `tool_limit` or `tool_refused`. A model that has not passed the tool test is refused with `400 tools_unavailable`. A request that continues a reply answers 200 before the model is asked, so a refusal from the model then arrives as an `error` line.
+
+The code is in [`chat/tool-loop.ts`](src/chat/tool-loop.ts). Only tools in [`config/`](../../config/README.md#tools) can be reached; at most 5 calls a reply; nothing runs without the user's decision; and each request is counted before anything runs. Arguments and results are never logged.
+
 ## Model check
 
-[`model-check.ts`](src/model-check.ts) is not behind the API. Scheduler and `deploy.sh` run it ([rules](../../config/README.md#daily-check)). `GET /models` answers, for any signed-in user:
+[`model-check.ts`](src/model-check.ts) is not behind the API. With tools on it also tests tool use ([which models get tools](../../config/README.md#which-models-get-tools)). Scheduler and `deploy.sh --check-models` run it ([rules](../../config/README.md#daily-check)). `GET /models` answers, for any signed-in user:
 
 ```json
 { "checkedAt": "2026-12-28T09:00:00.000Z", "default": "openai.gpt-oss-20b-1:0",
@@ -71,7 +82,33 @@ The final `done` event carries `"usage": {"inputTokens": 12, "outputTokens": 34}
   "released": { "openai.gpt-oss-20b-1:0": "2025-08-05T00:00:00.000Z" } }
 ```
 
+With tools on, a model that passed the tool test also has `"tools": true`, and the body has `toolServers`, each with `id` and `name`.
+
 `default` is the [default model](../../config/README.md#the-default-model), or null when none is offered. `added` is every model on offer; `efforts` is left out for a model with no levels. `released` is when models arrived on Bedrock, for ordering. `checkedAt` is null before the first check, and `added` is then empty. It answers 503 if the result cannot be read, and the app then says the list could not be loaded.
+
+## Memory
+
+Things the user asks to have remembered (#165), sent to the model with each message. **Only a request from the signed-in user to `/memories` writes one.** The chat route only reads, and the model and tools have no way to these routes.
+
+`PUT /memories/{id}` takes `{"text":"..."}` to add one (`{id}` is a new lowercase UUID), or `{"text":"...","updatedAt":"..."}` to edit, with the `updatedAt` last seen. By default at most 20 memories of 500 characters ([settings](../../infra/README.md#memory-165)). Text with hidden characters, such as direction overrides, is refused. `GET` answers `{"memories":[{"id","createdAt","updatedAt","text","verified"}],"limits":{...}}`. Refusals use the codes below, and `not_verified`.
+
+**Storage.** One item per memory in the conversations table, under a `memory#` sort key, with the text encrypted with the user's key. No object versions and no point-in-time recovery, so a delete removes every stored copy. Encryption and delete do not depend on Zero Data Retention.
+
+**Signing.** The server signs each record (HMAC-SHA256, its own key) over the user, the record's ID, its dates, and the encrypted text. A record whose signature does not match is listed as `"verified": false`, can only be deleted, and is never sent to the model.
+
+| A record that is | Result |
+| --- | --- |
+| Unsigned, or altered in its text or dates | Not verified |
+| Copied from another user, or to another ID | Not verified |
+| **Put back after it was deleted** | **Accepted: signing cannot stop this** |
+| **Replaced by an earlier copy of itself** | **Accepted** |
+| **Removed outside the app** | **Not noticed** |
+
+Also not stopped: someone holding the user's session can add a memory through this API (it shows in the list), and whoever can read the function settings or the OpenTofu state holds the key and can forge one. This is tamper detection, not tamper proofing.
+
+**In chat.** The function trades the ID token for a session narrowed to `dynamodb:Query` and `kms:Decrypt`, checks signatures, and puts the text in the system prompt, oldest first. A model that takes no system message gets it before the first message instead. If memory cannot be read, the reply goes on without it and says so.
+
+**"Remember this".** Every message, with memory or without, tells the model that it cannot save one and to point to **Add to memory** (#206). Without memories that note is all the system prompt holds, and a model that refuses it is asked again without it. A model may still not follow it.
 
 ## Saved conversations
 
@@ -91,28 +128,47 @@ Send the access token in `Authorization` and the ID token in `X-Id-Token`. The f
 
 The first message is the user's. Anything not listed here is refused.
 
-### Saved format (schema 2)
+### Saved format (schema 2 and 3)
 
 | Field | Rule |
 | --- | --- |
 | `role` | `user` or `assistant` |
-| `parts` | 1 to 16, in order, each `{ "type": "text", "text" }` and not empty; no other type yet. Together not blank, and at most 4,000 characters for a user message or 64,000 for an assistant one |
+| `parts` | 1 to 16, in order, each a text part `{ "type": "text", "text" }`, not empty, or for an assistant message a tool part (below). Without a tool part the text together is not blank. At most 4,000 characters of text for a user message or 64,000 for an assistant one |
 | `id` | Optional UUID, unique in the conversation |
 | `parentMessageId` | Optional `id` of an earlier message |
 | `attempt` | Optional, assistant only: `{ "number": 1 to 1000 }`. The web app does not set this or `parentMessageId`; it keeps what it opens |
-| `reply` | Optional, assistant only. `status`: `complete` (also a reply cut at the length limit), `stopped`, or `failed`. `model`, optional `effort` (`none`, `low`, `medium`, `high`), and optional `usage` with both `inputTokens` and `outputTokens`, whole numbers from 0 to 1,000,000 |
+| `reply` | Optional, assistant only. `status`: `complete` (also a reply cut at the length limit), `stopped`, or `failed`. `model`, optional `effort` (`none`, `low`, `medium`, `high`), optional `memories` (how many the model was given, 1 to 50), and optional `usage` with both `inputTokens` and `outputTokens`, whole numbers from 0 to 1,000,000 |
+
+A **tool part** (#150) is one call and what came of it: `{ "type": "tool", "server", "tool", "input", "status", "result" }`, with `truncated: true` if the result was cut and `refused` (the reason) if it was not run.
+
+| Field | Rule |
+| --- | --- |
+| `server`, `tool` | Names: letters, digits and hyphens (`tool` also `_`), at most 64 characters. Not checked against the configured servers, so a reply outlives its server |
+| `input` | An object, at most 2 KB as JSON |
+| `status` | `ran`, `denied` or `failed`. A call still waiting for approval is never saved |
+| `result` | Text, may be empty, at most 8 KB as JSON; 25 KB for all of a reply's results |
+| `refused` | At most 1,000 characters |
+
+At most 5 tool parts in a reply. **A tool part is what the browser says**, like `reply`: shown as plain text, never used for permissions or limits, and never sent to a model again.
+
+The heaviest reply (five calls at these limits and 8,000 characters of text) is about 43 KB, so the default request size holds **nine**; a save over it is refused whole and the earlier copy stays.
 
 - **`reply` is what the browser says**, so it is display data only. No cap or bill reads it.
 - **`model` must be in an [approved family](../../config/README.md#which-models-are-offered).** This is wider than what chat accepts, so that a reply outlives its model: this function does not read the model list, and an invented ID inside a family passes. Nothing calls it.
 - **Schema 1** (`{ "role", "content" }`) objects are still read, returned as one text part each. Opening does not rewrite them; the next save adds a schema 2 version. `PUT` also still takes `content` in place of `parts`, for a tab loaded before this format.
+- **Schema 3 is written only for a conversation with a tool part**; all others are still schema 2.
 - An object with any other schema number is not returned (`500 failed`).
+
+**Rolling back** to the version before memory (#165): it refuses to save a conversation whose replies record `memories`.
+
+**Rolling back** to the version before schema 3: only conversations that used a tool are affected. They stay listed and can be deleted, but cannot be opened until schema 3 is deployed again. A tab still running the newer app gets `400` on saving such a conversation.
 
 **Rolling back** to the version before schema 2: new saves are written as schema 1 again. Conversations already saved as schema 2 stay listed and can be deleted, but that web app cannot open them (it stays on opening until a reload, and writes nothing). Deploying schema 2 again restores them. A tab still running the newer app gets `400` on saving until reloaded.
 
 | Success (200) | Body |
 | --- | --- |
 | List | `{"conversations":[{"id","title","version","state","createdAt","updatedAt"}]}`, newest first. `title` is null if it cannot be decrypted |
-| Read | The same fields plus `messages` in schema 2, in the order saved |
+| Read | The same fields plus `messages` as above, in the order saved |
 | Save | The same fields without `messages` |
 | Delete | `{"id","deleted":true}`, also when there was nothing to delete |
 

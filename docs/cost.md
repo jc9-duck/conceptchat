@@ -1,26 +1,27 @@
 # Cost inventory
 
-What OpenChat is expected to be charged for. **In the owner's deployment, the OpenTofu state bucket, static frontend, Cognito sign-in, the base API, chat (F-29, F-30), and saved conversations (#139) have been applied.** No costs have been measured per service: every figure here is an expectation. It lists cost drivers from the approved plan; check the linked AWS pricing pages for current rates and free-tier terms. Update it in the same PR as any change that adds a cost driver.
+What OpenChat is expected to be charged for. **In the owner's deployment, the OpenTofu state bucket, static frontend, Cognito sign-in, the base API, chat (F-29, F-30), saved conversations (#139), the model check, the tools Gateway (#150), and memory (#165) have been applied.** No costs have been measured per service: every figure here is an expectation. It lists cost drivers from the approved plan; check the linked AWS pricing pages for current rates and free-tier terms. Update it in the same PR as any change that adds a cost driver.
 
 ## Inventory
 
 | Item | Charged for | Fixed or usage | Planned control |
 | --- | --- | --- | --- |
 | [KMS customer-managed keys](https://aws.amazon.com/kms/pricing/) | Each key per month (USD 1 as of December 2026; first and second rotations each add USD 1) | **Fixed** | Two keys, one per user (#139). Keys scheduled for deletion are not charged |
-| [KMS requests](https://aws.amazon.com/kms/pricing/) | Encrypt, decrypt, and data-key API calls | Usage | Bounded by two users |
-| [Bedrock tokens](https://aws.amazon.com/bedrock/pricing/) | Input and output tokens, by model | Usage | On-demand only, a reviewed list of models, bounded context and output length, [a cap on chats](#chat-f-29-f-30) |
+| [KMS requests](https://aws.amazon.com/kms/pricing/) | Encrypt, decrypt, and data-key API calls | Usage | Two users; [memory](#saved-conversations-139) adds one request for each memory in each chat |
+| [Bedrock tokens](https://aws.amazon.com/bedrock/pricing/) | Input and output tokens, by model | Usage | On-demand only, only models the [check offers](../config/README.md#which-models-are-offered), bounded context and output length, [a cap on chats](#chat-f-29-f-30) |
 | [CloudFront](https://aws.amazon.com/cloudfront/pricing/) | Free flat-rate plan: no monthly charge and no overage charges | **Fixed** (USD 0) | 1 million requests and 100 GB a month; cache hashed static assets, compression |
 | CloudFront Functions | Included in the Free plan | Usage (covered) | Two small functions |
 | [Cognito user pool](https://aws.amazon.com/cognito/pricing/) | Monthly active users (Essentials plan) | Usage | Two users, far inside the free tier; no SMS, email, or Plus features |
-| [Lambda](https://aws.amazon.com/lambda/pricing/) | Requests and duration. The pre-sign-up function, five API functions (health, identity, model list, chat, conversations), and the [model check](#model-check-154-162) | Usage | arm64; 128 to 512 MB; 5 to 180 second timeouts; no provisioned concurrency |
+| [Lambda](https://aws.amazon.com/lambda/pricing/) | Requests and duration. The pre-sign-up function, five API functions (health, identity, model list, chat, conversations), and the [model check](#model-check-154-162) | Usage | arm64; 128 to 512 MB; 5 to 900 second timeouts; no provisioned concurrency |
 | [API Gateway REST](https://aws.amazon.com/api-gateway/pricing/) (F-16) | Requests and data transfer out. No free tier after an account's first 12 months | Usage | Stage throttling; no cache cluster |
 | [CloudWatch alarms](https://aws.amazon.com/cloudwatch/pricing/) (F-16) | Alarm metrics beyond 10 | Covered by the free allowance | Ten standard alarm metrics, the whole free allowance; no detailed API metrics |
 | [SNS](https://aws.amazon.com/sns/pricing/) (F-16) | Requests and email deliveries | Usage | Alarm email only |
 | [S3](https://aws.amazon.com/s3/pricing/) | Storage and requests (site assets, saved conversations, OpenTofu state) | Usage | No lifecycle rules: deleting a conversation removes its versions; old state versions are kept |
-| [DynamoDB on-demand](https://aws.amazon.com/dynamodb/pricing/) | Read and write requests, storage | Usage | On-demand capacity, no provisioned throughput. Today: the chat count, the model check's result, and saved-conversation entries |
+| [DynamoDB on-demand](https://aws.amazon.com/dynamodb/pricing/) | Read and write requests, storage | Usage | On-demand capacity, no provisioned throughput. Today: the chat count, the model check's result, saved-conversation entries, and memories |
 | [CloudWatch Logs](https://aws.amazon.com/cloudwatch/pricing/) | Log ingestion and retention | Usage | Explicit retention period on every log group; no prompt or completion logging |
 | [Route 53](https://aws.amazon.com/route53/pricing/) | DNS queries. Alias queries to CloudFront are not charged. A hosted zone has its own monthly charge. Custom domain only | Usage | Reuse your existing zone; alias records; or [use the CloudFront address](../infra/README.md#choose-your-address) and no Route 53 |
 | [AWS WAF](https://aws.amazon.com/waf/pricing/) | One web ACL and one rate-based rule | Covered by the CloudFront Free plan | Billed separately if the plan is not in place (see below) |
+| [AgentCore Gateway](https://aws.amazon.com/bedrock/agentcore/pricing/) (#150) | Tool lists and calls, USD 0.005 per 1,000. No hourly or monthly charge | Usage | Off by default (`tools_enabled`); no semantic search, stored credential, or log delivery. Chat calls it only for approved calls, at most 5 in a reply |
 | Any always-on resource (NAT gateway, EC2, containers, load balancer, provisioned concurrency) | Hourly, even when idle | **Fixed** | **Avoid.** Needs an explicit, reviewed decision |
 
 ## Sign-in (F-13, F-14)
@@ -39,7 +40,7 @@ Nothing added is billed while idle: two REST APIs, two functions, and log groups
 
 **Alarms.** CloudWatch's always-free allowance is [10 standard alarm metrics](https://aws.amazon.com/cloudwatch/pricing/) a month. The base API used 4; [chat](#chat-f-29-f-30) and [saved conversations](#saved-conversations-139) brought it to 10, leaving none. The owner found no existing alarms in 18 Regions; `me-south-1` timed out and was not checked.
 
-**Abuse.** `/health` and the preflight requests need no sign-in. Throttling applies to each method separately. Besides `POST /chat`, which is far lower, each API has 13 methods, at 2 requests a second on the live API and 1 on the local one: about 39 a second in total. Traffic held at every limit for a month would be about 101 million requests, at about USD 3.50 per million (the first REST tier in `us-east-1`, from the pricing page on 2026-12-25) about **USD 350**, plus data transfer, Lambda, and log ingestion. This assumes every request is billed, so it is an upper estimate. Normal use by two people is a few cents at most. Throttling is not a spending cap.
+**Abuse.** `/health` and the preflight requests need no sign-in. Throttling applies to each method separately. Besides `POST /chat`, which is far lower, each API has 19 methods, at 2 requests a second on the live API and 1 on the local one: about 57 a second in total. Traffic held at every limit for a month would be about 148 million requests, at about USD 3.50 per million (the first REST tier in `us-east-1`, from the pricing page on 2026-12-25) about **USD 520**, plus data transfer, Lambda, and log ingestion. This assumes every request is billed, so it is an upper estimate. Normal use by two people is a few cents at most. Throttling is not a spending cap.
 
 ## Chat (F-29, F-30)
 
@@ -87,7 +88,11 @@ Each run asks each [discovered model](../config/README.md#which-models-are-offer
 | Worst: every model only reasons and each retry uses 4,096 tokens | About USD 0.30 | About **USD 9** |
 | Function time, worst: 900 seconds at 256 MB | Under USD 0.01 | About USD 0.10 |
 
-Each deploy adds one run. These are estimates from AWS's prices; nothing has been measured. The bounds are the price limit, the schedule (once a day), no rerun of a failed run, at most one retry of a request, `chat_max_output_tokens`, and the time limit of each call. The chat cap does not count these calls, so add them to the [capped figures](#chat-f-29-f-30). `chat_enabled = false` stops them.
+**Chat with tools (#150).** Every model call, including each continuation after an approval, counts against the cap, so a reply with one approved call uses 2 chats and one with five separate calls uses 6. The chat function is billed while it waits for a tool. A request can carry up to 24 KB of tool results on top of the conversation, so the largest reply step is about twice as large and the [worst month](#chat-f-29-f-30) goes from about USD 21 to **about USD 42** (the owner kept the caps). The signing key is a random value in the function's settings: no secret service, no charge.
+
+**Tool tests (#150), only with `tools_enabled`.** Each model and level is tested once, with 3 calls, when it first passes; a failure is tested once more. The owner's probe of 16 models made 71 calls for about USD 0.0034. Worst case for 40 pairs, every call using its whole output: about USD 1.20, once. A new test version tests them all again.
+
+A deploy adds a run only with `--check-models`, or when it creates the check. These are estimates from AWS's prices; nothing has been measured. The bounds are the price limit, the schedule (once a day), no rerun of a failed run, at most one retry of a request, `chat_max_output_tokens`, and the time limit of each call. The chat cap does not count these calls, so add them to the [capped figures](#chat-f-29-f-30). `chat_enabled = false` stops them.
 
 **Models and the chat cap.** Every offered model is within the price limit, so the [capped figures](#chat-f-29-f-30) bound all of them.
 
@@ -99,9 +104,15 @@ Each deploy adds one run. These are estimates from AWS's prices; nothing has bee
 
 Everything else is billed by use: KMS requests (20,000 a month free), S3 storage and requests, on-demand DynamoDB, one function, its logs, and its routes. One new alarm makes ten alarm metrics, the whole free allowance.
 
-**Versions.** Every save stores the conversation again and keeps the old one. With 100 conversations of 100 saves, averaging 128 KB, one user holds about 1.3 GB, about USD 0.03 a month at USD 0.023 per GB. At the hard limits (100 conversations, 200 saves, 384 KiB each) it is about 7.9 GB, about USD 0.18. Schema 2 (#59) adds about 27 KB to a 200-message conversation. These are estimates; nothing has been measured. Deleting a conversation removes its versions. Object Lock has no charge.
+**Versions.** Every save stores the conversation again and keeps the old one. With 100 conversations of 100 saves, averaging 128 KB, one user holds about 1.3 GB, about USD 0.03 a month at USD 0.023 per GB. At the hard limits (100 conversations, 200 saves, 384 KiB each) it is about 7.9 GB, about USD 0.18. Schema 2 (#59) adds about 27 KB to a 200-message conversation. Saved tool calls (#150, schema 3) add at most about 35 KB to a reply, inside the same 384 KiB limit, so the hard limits are unchanged. These are estimates; nothing has been measured. Deleting a conversation removes its versions. Object Lock has no charge.
 
 The IAM roles, OIDC provider, and STS calls have no charge. There is no point-in-time recovery, S3 access logging, or CloudTrail data events.
+
+**Memory (#165)** adds no resource and no fixed charge: items in the same table, the same function, and a signing key held in the state. It adds requests and model input:
+
+- Each chat with memory reads the records once and makes one KMS request per memory, at most 20 by default. Loading the app or opening the panel does the same. At the 100-a-day chat limit that is about 2,000 KMS requests a day, about 60,000 a month against 20,000 free, or about USD 0.12 a month.
+- A short note that the model cannot save memories is input on every message, with memory or without: about 60 tokens (an estimate) (#206).
+- **The text is input to the model on every message.** At the defaults it is at most 10,000 characters, roughly 2,500 tokens (an estimate), on each request, including each continuation after a tool approval. `memory_max_count` and `memory_max_chars` set it. The model price limit (`maxModelUsdPerChat`) was not recalculated to include it.
 
 ## Budgets are not a spending cap
 

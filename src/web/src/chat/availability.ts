@@ -1,6 +1,7 @@
 // GET /models: the models the daily check passed (#154, #171). Any failure
 // gives null, and the app says the list could not be loaded.
 import type { Added } from './catalog'
+import type { ToolServer } from './tools'
 
 export interface Availability {
   checkedAt: string | null
@@ -9,6 +10,8 @@ export interface Availability {
   default?: string
   /** When models arrived on Bedrock, by ID. */
   released: Record<string, string>
+  /** MCP servers that can be turned on, while tools are on (#150). */
+  toolServers?: ToolServer[]
 }
 
 const TIMEOUT_MS = 15_000
@@ -29,11 +32,15 @@ export async function fetchAvailability(apiUrl: string, token: string): Promise<
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
     if (!response.ok) return null
-    const { checkedAt, added, released, default: preferred } = ((await response.json()) ?? {}) as Record<string, unknown>
+    const { checkedAt, added, released, toolServers, default: preferred } = ((await response.json()) ?? {}) as Record<string, unknown>
     if (!Array.isArray(added) || !added.every(isAdded)) return null
     const when = typeof checkedAt === 'string' && !Number.isNaN(Date.parse(checkedAt)) ? checkedAt : null
     const dates = Object.entries((released ?? {}) as object).filter(([, value]) => typeof value === 'string')
+    const servers = (Array.isArray(toolServers) ? toolServers : []).filter(
+      (server): server is ToolServer => typeof server?.id === 'string' && typeof server.name === 'string',
+    )
     return {
+      ...(servers.length && { toolServers: servers }),
       checkedAt: when,
       added,
       ...(typeof preferred === 'string' && { default: preferred }),

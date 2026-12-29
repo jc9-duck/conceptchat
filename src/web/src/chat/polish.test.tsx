@@ -205,10 +205,10 @@ test('turning saving Off while regenerating saves the old reply until the new on
 
   await user.click(button('Regenerate'))
   await user.click(toggle())
-  await waitFor(() => expect(stored?.messages[1]?.parts[0].text).toBe('Old'))
+  await waitFor(() => expect(stored?.messages[1]?.parts[0]).toMatchObject({ text: 'Old' }))
   finish()
 
-  await waitFor(() => expect(stored!.messages[1].parts[0].text).toBe('New'))
+  await waitFor(() => expect(stored!.messages[1].parts[0]).toMatchObject({ text: 'New' }))
   expect(stored!.messages).toHaveLength(2)
 })
 

@@ -2,7 +2,7 @@
 
 OpenChat is a public, open-source reference implementation for running a ChatGPT/Claude-style chat experience without depending on closed consumer AI products.
 
-**Status: proof of concept.** Working today: Google sign-in limited to one or two approved accounts, streamed chat with a choice of [open-weight models](config/README.md) that the app finds and tests on Amazon Bedrock (the newest working NVIDIA Nemotron by default), a daily and monthly chat cap, and opt-in saving of conversations behind a Zero Data Retention toggle. The owner's copy is deployed; see [current status](#current-status). GitHub Actions checks pull requests but deploys nothing.
+**Status: proof of concept.** Working today: Google sign-in limited to one or two approved accounts, streamed chat with a choice of [open-weight models](config/README.md) that the app finds and tests on Amazon Bedrock (the newest working NVIDIA Nemotron by default), a daily and monthly chat cap, memories you add yourself, opt-in saving of conversations behind a Zero Data Retention toggle, and, if the deployer turns them on, [tools from approved MCP servers](docs/mcp-tools-design.md) that run only when the user approves each call. The owner's copy is deployed; see [current status](#current-status). GitHub Actions checks pull requests but deploys nothing.
 
 **Deploy your own:** use a domain you own, or none and the CloudFront address. Follow [Deploy your own copy](infra/README.md#deploy-your-own-copy).
 
@@ -11,8 +11,9 @@ OpenChat is a public, open-source reference implementation for running a ChatGPT
 - OpenChat is a proof of concept of a ChatGPT/Claude-style chat on AWS serverless services, not a commercial product.
 - It offers only [open-weight models](config/README.md), meaning the model itself can be downloaded. That is not always open source: some licenses restrict use (Gemma 3's, for example).
 - Expensive models are left out to keep the demo's cost down.
-- Zero Data Retention is on for every new conversation, so the app does not save your messages. It still keeps some [records](docs/adr/0001-zero-data-retention.md), and Amazon Bedrock processes every message.
-- Everyone shares a daily and a monthly chat limit.
+- Zero Data Retention is on for every new conversation, so the app does not save that conversation. A memory you add is saved either way. It still keeps some [records](docs/adr/0001-zero-data-retention.md), and Amazon Bedrock processes every message.
+- Tools, where offered, are off until you turn them on, and each call waits for your approval. What an approved call sends, which can include your words, goes to that tool's server, outside this app, which has its own retention rules.
+- Everyone shares a daily and a monthly chat limit, and each approval of a tool call uses one more chat.
 - Models can be wrong.
 
 The app says more in a welcome screen after sign-in (the **?** beside the title reopens it).
@@ -42,7 +43,7 @@ OpenChat is an educational artifact, not a commercial competitor. It is intended
 - A public delivery process using GitHub Projects, issues, pull requests, and AI-assisted Claude Code and OpenCode sessions.
 - Small, reviewable, demonstrable feature increments, with decisions, trade-offs, and limitations documented along the way.
 
-The first release is intentionally bounded: responsive text chat for two approved demo identities, with classic chat behaviors such as stop, copy, automatic titles, and last-response regeneration. Native applications, arbitrary tools, file uploads, RAG, image generation, and public self-service registration are outside the initial MVP.
+The first release is intentionally bounded: responsive text chat for two approved demo identities, with classic chat behaviors such as stop, copy, automatic titles, and last-response regeneration. Tools from approved MCP servers (#150) and memory (#165) were added after that plan. Native applications, arbitrary tools chosen by users, file uploads, RAG, image generation, and public self-service registration are outside the initial MVP.
 
 ## Current status
 
@@ -52,11 +53,13 @@ The first release is intentionally bounded: responsive text chat for two approve
 | [Sign-in](infra/README.md#sign-in-f-13-f-14-cognito-with-google-two-approved-users) with Google through Cognito, with an allowlist | Deployed. Sign in with Apple is defined but off |
 | [API](src/api/README.md) and [streamed chat](infra/README.md#chat-f-29-f-30) with a [model picker](config/README.md) and a spending cap | Deployed |
 | [Saved conversations](infra/README.md#saved-conversations-139), one KMS key per user ([ADR 0001](docs/adr/0001-zero-data-retention.md)) | Deployed on 2026-12-27. The backend was [tested live](infra/README.md#live-smoke-test); the owner confirmed saving works in the [web UI](src/web/README.md#saving-and-zero-data-retention). A second device and a second user have not been tested |
-| [Deployed version](infra/README.md#deployed-version-151) shown in the app and at `/version.json` (#151) | Built, not yet deployed |
+| [Memory](src/web/README.md#memory): things you ask it to remember, signed and encrypted with your key (#165) | Deployed on 2026-12-29 (owner). Its [live checks](infra/README.md#memory-165) are not recorded |
+| [Deployed version](infra/README.md#deployed-version-151) shown in the app and at `/version.json` (#151) | Deployed |
 | [Daily model check](config/README.md#daily-check) that leaves failing models out of the picker (#154) | Deployed |
-| [Discovery of open-weight models](config/README.md#which-models-are-offered), with no hand-picked list (#162, #171), grouped by publisher | In the code; the change that removes the hand-picked list (#171) is not yet deployed |
-| Markdown rendering, copy, and last-reply regeneration | In the code, not yet in the deployed site |
-| Titles, model picker, deployment from GitHub Actions | Planned |
+| [Discovery of open-weight models](config/README.md#which-models-are-offered), with no hand-picked list (#162, #171), grouped by publisher | Deployed |
+| Markdown rendering, copy, and last-reply regeneration | Deployed |
+| [Tools from MCP servers](docs/mcp-tools-design.md) with approval of each call (#150), off unless the deployer sets [`tools_enabled`](infra/README.md#tools-gateway-150) | Deployed with the AWS Knowledge server; tool calls made in the app. Saving tool calls has not been tested live. [Live checks](https://github.com/jc9-duck/openchat/issues/196) are open |
+| Titles, deployment from GitHub Actions | Planned |
 
 [GitHub Issues](https://github.com/jc9-duck/openchat/issues) hold the current scope. The pull request checks are `bash .github/scripts/repository-checks.sh`, the [web](src/web/README.md#commands) and [API](src/api/README.md#commands) commands, and the [OpenTofu checks](infra/README.md#credential-free-checks).
 
@@ -72,18 +75,16 @@ This is not a click-by-click guide, because these screens change. Follow each pr
 
 ## Architecture
 
-The diagram is the original target design. Much of it is now built (see [current status](#current-status)); Apple sign-in and delivery from GitHub Actions are not in use. For what is deployed, see the [as-implemented view](docs/architecture/README.md#as-implemented--verified-current-state).
+![As-built architecture. The browser loads the app through CloudFront and WAF from a private S3 bucket, signs in with Google through Cognito, loads the user's profile picture from Google, and calls API Gateway. A chat Lambda counts each chat, calls Amazon Bedrock, reads the user's memories, and, after the user approves a call, reaches an MCP server through an AgentCore Gateway. A conversations Lambda stores saved chats and memories in DynamoDB and S3 under a KMS key for each user, using a role the user's own ID token unlocks. A daily model check decides which models are offered.](docs/architecture/implemented.svg)
 
-![Target architecture diagram: browser and Apple/Google identity providers connect to planned AWS edge and identity services; API Gateway and Lambda reach private DynamoDB, S3 message storage, two demo KMS CMKs, and Bedrock. A GitHub Actions OIDC delivery boundary shows the planned deployment role and OpenTofu state. The browser receives no AWS credentials and has no direct access to DynamoDB, S3, KMS, or Bedrock.](docs/architecture/target.svg)
-
-*Target / planned — not deployed.* The diagram is a reviewed MVP design, not an inventory of running infrastructure. See the [architecture diagrams](docs/architecture/README.md) for editable sources, accessible text alternatives, icon-attribution notes, and the separate verified as-implemented view.
+This is what the code creates; [current status](#current-status) says what is deployed. See [the diagram's text version and source](docs/architecture/README.md).
 
 | Area | Approach |
 | --- | --- |
 | Web client | React, Vite, TypeScript, and assistant-ui, with locally owned components |
 | API and compute | Amazon API Gateway REST API with response streaming to on-demand AWS Lambda functions running Node.js/TypeScript |
 | Identity | Cognito user pool with Google federation (Apple optional and off), authorization code flow with PKCE, and an allowlist for two approved demo identities |
-| Data | Only for conversations a user chooses to save: DynamoDB entries and versioned, locked private S3 objects |
+| Data | Conversations a user chooses to save (DynamoDB entries and versioned, locked private S3 objects) and memories they add (DynamoDB) |
 | Encryption | A separate KMS key per user, usable only in that user's signed-in session; a user may bring their own |
 | Model access | Amazon Bedrock ConverseStream with open-weight models from approved families, each tested before it is offered |
 | Frontend hosting | Private S3 origin behind CloudFront with Origin Access Control and AWS WAF |

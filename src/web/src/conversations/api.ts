@@ -1,4 +1,4 @@
-// The saved-conversation routes (src/api/README.md#saved-conversations). A
+// The saved-conversation and memory routes (src/api/README.md). A
 // success is reported only when the API's own reply confirms it. Server error
 // text is never carried, and nothing is logged.
 
@@ -14,17 +14,32 @@ const SERVER_CODES = [
   'invalid_request',
   'unavailable',
   'integrity_failed',
+  'not_verified',
 ] as const
 
 export type Code = (typeof SERVER_CODES)[number] | 'unauthorized' | 'throttled' | 'network' | 'failed'
 
 export type Result<T> = { ok: true; value: T } | { ok: false; code: Code }
 
-/** Saved format schema 2 (src/api/src/conversations/format.ts, which checks it). */
+/** One tool call of a reply, as saved (#150). */
+export interface SavedToolPart {
+  type: 'tool'
+  server: string
+  tool: string
+  input: Record<string, unknown>
+  status: 'ran' | 'denied' | 'failed'
+  result: string
+  truncated?: boolean
+  refused?: string
+}
+
+export type SavedPart = { type: 'text'; text: string } | SavedToolPart
+
+/** Saved format schema 2 and 3 (src/api/src/conversations/format.ts, which checks it). */
 export interface SavedMessage {
   id?: string
   role: 'user' | 'assistant'
-  parts: { type: 'text'; text: string }[]
+  parts: SavedPart[]
   parentMessageId?: string
   attempt?: { number: number }
   reply?: {
@@ -32,18 +47,58 @@ export interface SavedMessage {
     model: string
     effort?: string
     usage?: { inputTokens: number; outputTokens: number }
+    /** How many memories the model was given (#165). */
+    memories?: number
   }
 }
 
-export const textOf = (message: SavedMessage) => message.parts.map((part) => part.text).join('')
+/** One memory (#165). Only the user writes them. */
+export interface Memory {
+  id: string
+  createdAt: string
+  updatedAt: string
+  /** Null if the server could not decrypt it. */
+  text: string | null
+  /** False if the server did not sign the record as it is. It is never sent to a model. */
+  verified: boolean
+}
 
-/** Refuses a shape this build cannot show, such as a part that is not text. */
+export interface MemoryList {
+  memories: Memory[]
+  limits: { maxMemories: number; maxChars: number }
+}
+
+const isMemory = (value: unknown): value is Memory => {
+  const { id, createdAt, updatedAt, text, verified } = (value ?? {}) as Partial<Memory>
+  return (
+    [id, createdAt, updatedAt].every((field) => typeof field === 'string') &&
+    (text === null || typeof text === 'string') &&
+    typeof verified === 'boolean'
+  )
+}
+
+export const textOf = (message: SavedMessage) => message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('')
+
+const isPart = (part: Partial<SavedToolPart> | { type?: string; text?: unknown } | null, role: unknown) => {
+  if (part?.type === 'text') return typeof (part as { text?: unknown }).text === 'string'
+  if (part?.type !== 'tool' || role !== 'assistant') return false
+  const { server, tool, input, status, result, refused } = part as Partial<SavedToolPart>
+  return (
+    [server, tool, result].every((value) => typeof value === 'string') &&
+    typeof input === 'object' &&
+    input !== null &&
+    (status === 'ran' || status === 'denied' || status === 'failed') &&
+    (refused === undefined || typeof refused === 'string')
+  )
+}
+
+/** Refuses a shape this build cannot show, such as an unknown part. */
 const isMessage = (value: unknown) => {
   const { role, parts } = (value ?? {}) as Partial<SavedMessage>
   return (
     (role === 'user' || role === 'assistant') &&
     Array.isArray(parts) &&
-    parts.every((part) => part?.type === 'text' && typeof part.text === 'string')
+    parts.every((part) => isPart(part, role))
   )
 }
 
@@ -73,7 +128,7 @@ export function createConversationsApi(
     let response: Response
     let reply: Body
     try {
-      response = await fetch(`${apiUrl}/conversations${path}`, {
+      response = await fetch(`${apiUrl}${path}`, {
         method,
         headers: {
           authorization: `Bearer ${access}`,
@@ -97,19 +152,32 @@ export function createConversationsApi(
     return value === null ? { ok: false, code: 'failed' } : { ok: true, value }
   }
 
+  const deleted = (body: Body) => (body?.deleted === true ? true : null)
   const version = (body: Body) => (typeof body?.version === 'number' ? { version: body.version } : null)
 
   return {
     list: () =>
-      call('GET', '', (body) => (Array.isArray(body?.conversations) ? (body.conversations as Summary[]) : null)),
+      call('GET', '/conversations', (body) => (Array.isArray(body?.conversations) ? (body.conversations as Summary[]) : null)),
     read: (id: string) =>
-      call('GET', `/${id}`, (body) =>
+      call('GET', `/conversations/${id}`, (body) =>
         typeof body?.version === 'number' && Array.isArray(body.messages) && body.messages.every(isMessage)
           ? { version: body.version, messages: body.messages as SavedMessage[] }
           : null,
       ),
     save: (id: string, expected: number, messages: SavedMessage[]) =>
-      call('PUT', `/${id}`, version, { version: expected, messages }),
-    remove: (id: string) => call('DELETE', `/${id}`, (body) => (body?.deleted === true ? true : null)),
+      call('PUT', `/conversations/${id}`, version, { version: expected, messages }),
+    remove: (id: string) => call('DELETE', `/conversations/${id}`, deleted),
+    memories: () =>
+      call('GET', '/memories', (body) => {
+        const { memories, limits } = (body ?? {}) as Partial<MemoryList>
+        return Array.isArray(memories) && memories.every(isMemory) && typeof limits?.maxChars === 'number'
+          ? { memories, limits }
+          : null
+      }),
+    /** `updatedAt` is what was last seen, for an edit. */
+    saveMemory: (id: string, text: string, updatedAt?: string) =>
+      call('PUT', `/memories/${id}`, (body) => (isMemory(body) ? body : null), { text, ...(updatedAt !== undefined && { updatedAt }) }),
+    removeMemory: (id: string) => call('DELETE', `/memories/${encodeURIComponent(id)}`, deleted),
+    removeMemories: () => call('DELETE', '/memories', deleted),
   }
 }

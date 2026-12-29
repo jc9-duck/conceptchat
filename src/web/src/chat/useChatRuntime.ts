@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createConversationsApi } from '../conversations/api'
 import { fetchAvailability, type Availability } from './availability'
 import type { ChatMessage } from './history'
+import { tailOf } from './saved-parts'
 import { createChatStore, hasUnsaved } from './store'
 
 const convertMessage = (message: ChatMessage): ThreadMessageLike => ({
@@ -12,7 +13,18 @@ const convertMessage = (message: ChatMessage): ThreadMessageLike => ({
   ...(message.role === 'assistant' && {
     status: message.pending ? { type: 'running' } : { type: 'complete', reason: 'stop' },
     metadata: {
-      custom: { notice: message.notice, usage: message.usage, waiting: message.pending && message.text.trim() === '' },
+      custom: {
+        notice: message.notice,
+        usage: message.approval ? undefined : message.usage,
+        // Nothing new to read yet: before the first words, and after a tool call.
+        waiting: message.pending && tailOf(message).trim() === '',
+        steps: message.steps,
+        tail: tailOf(message),
+        approval: message.approval,
+        memories: message.memories,
+        memoryMissed: message.memoryMissed,
+        unlinked: message.unlinked,
+      },
     },
   }),
 })
@@ -23,10 +35,12 @@ export function useChatRuntime(
   getAccessToken: () => string | undefined,
   getIdToken: () => string | undefined,
   initial?: Availability,
+  /** Told of each message the user sends, where a memory can be saved. */
+  onSend?: (text: string) => void,
 ) {
   const [{ api, store }] = useState(() => {
     const api = createConversationsApi(apiUrl, getAccessToken, getIdToken)
-    return { api, store: createChatStore({ apiUrl, getAccessToken, api, initial }) }
+    return { api, store: createChatStore({ apiUrl, getAccessToken, getIdToken, api, initial }) }
   })
   const state = useSyncExternalStore(store.subscribe, store.getState)
 
@@ -41,6 +55,11 @@ export function useChatRuntime(
     return () => {
       current = false
     }
+  }, [apiUrl, getAccessToken, store])
+
+  // Read once at the start, so that the chat can say how many are in use.
+  useEffect(() => {
+    if (apiUrl && getAccessToken()) void store.loadMemories()
   }, [apiUrl, getAccessToken, store])
 
   // Signing out removes the chat, so end any request with it.
@@ -60,7 +79,11 @@ export function useChatRuntime(
     convertMessage,
     isRunning: state.running,
     isDisabled: state.busy === 'opening' || !state.choice.model,
-    onNew: (message) => store.send(message.content.map((part) => (part.type === 'text' ? part.text : '')).join('')),
+    onNew: (message) => {
+      const text = message.content.map((part) => (part.type === 'text' ? part.text : '')).join('')
+      if (apiUrl && state.memories.error !== 'saving_unavailable') onSend?.(text)
+      return store.send(text)
+    },
     onReload: () => store.regenerate(),
     onCancel: async () => store.stop(),
   })

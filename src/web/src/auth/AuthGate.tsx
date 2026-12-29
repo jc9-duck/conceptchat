@@ -5,6 +5,8 @@ import type { AuthSession, AuthState, Notice } from './session'
 
 export interface Account {
   label: string
+  /** The Google profile picture's address, already checked. */
+  picture?: string
   onSignOut: () => void
   /** The current access token, for calls to the API only. */
   getAccessToken: () => string | undefined
@@ -47,6 +49,7 @@ function SessionGate({ session, children }: { session: AuthSession; children: (a
   if (state.status === 'signed-in') {
     return children({
       label: state.user.label,
+      picture: state.user.picture,
       onSignOut: () => void session.signOut(),
       getAccessToken: session.getAccessToken,
       getIdToken: session.getIdToken,

@@ -74,7 +74,7 @@ output "alarm_topic_arn" {
 }
 
 output "model_check_function_arn" {
-  description = "Function that checks which models answer. deploy.sh runs it."
+  description = "Function that checks which models answer. deploy.sh --check-models runs it."
   value       = one(aws_lambda_function.model_check[*].arn)
 }
 
@@ -98,4 +98,10 @@ output "conversations_role_arn" {
 output "conversation_key_arns" {
   description = "Each user slot's KMS key."
   value       = local.conversation_key_arns
+}
+
+# #150: used by npm run tools:check in src/api.
+output "tools_gateway_url" {
+  description = "MCP address of the tools Gateway. Null until tools_enabled is true."
+  value       = one(aws_bedrockagentcore_gateway.tools[*].gateway_url)
 }

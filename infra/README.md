@@ -1,11 +1,11 @@
 # OpenTofu configuration
 
-**Status of the owner's deployment:** the state bucket, static frontend, sign-in, API, chat, and saved conversations have been applied (the last on 2026-12-27, including the [token fix](#live-smoke-test)). Dated records below describe that deployment. A new copy starts at [Deploy your own copy](#deploy-your-own-copy).
+**Status of the owner's deployment:** everything here has been applied, last with [memory](#memory-165) on 2026-12-29. Dated records below say what was checked. A new copy starts at [Deploy your own copy](#deploy-your-own-copy).
 
 | Directory | Purpose | State key |
 | --- | --- | --- |
 | `bootstrap/` | One-time creation of the remote-state bucket | `bootstrap/terraform.tfstate` |
-| `dev/` | The single development root configuration (static frontend, Cognito, base API, chat, saved conversations) | `dev/terraform.tfstate` |
+| `dev/` | The single development root configuration (static frontend, Cognito, API, chat, saved conversations and memory, model check, tools) | `dev/terraform.tfstate` |
 
 ## Deploy your own copy
 
@@ -184,7 +184,7 @@ On 2026-12-22 the owner ran `tofu plan` (17 to add, 0 to change, 0 to destroy) a
 
 - Without credentials, reading `index.html` from the bucket and listing the bucket both returned 403, and all four Block Public Access settings were on.
 
-**Not yet verified:** an update deployment. The browser console was not reported.
+The browser console was not reported.
 
 A Mac that looked the name up before the record existed may keep failing to resolve it for a while; flushing the DNS cache is `sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder`.
 
@@ -202,7 +202,7 @@ Also load the site in a browser and confirm the console shows no errors.
 
 ### Design decisions
 
-**Security.** The bucket is private (all public access blocked, ACLs disabled). Only this distribution, in this account, may read objects, and non-TLS requests are denied. CloudFront signs every origin request and redirects HTTP to HTTPS. It requires TLS 1.2 or later with a custom domain; on the CloudFront address the minimum is TLS 1.0 ([why](#choose-your-address)). Encryption at rest is SSE-S3; a KMS key would add a fixed charge to protect files that are public once served. Successful responses carry HSTS, `nosniff`, `X-Frame-Options: DENY`, a referrer policy, and a CSP that allows only the site's own scripts and styles and connections to itself, the Cognito login domain (F-15), and the live API. The Free plan does not allow a custom response headers policy, so a CloudFront Function (`dev/functions/security-headers.js`) sets these values. CloudFront does not run it for origin errors (status 400 and above); those get the managed `SecurityHeadersPolicy`, which has no CSP and uses `X-Frame-Options: SAMEORIGIN`. The frontend has [public build-time settings](../src/web/README.md#sign-in-settings) and no secrets. No IAM users, roles, or keys are created.
+**Security.** The bucket is private (all public access blocked, ACLs disabled). Only this distribution, in this account, may read objects, and non-TLS requests are denied. CloudFront signs every origin request and redirects HTTP to HTTPS. It requires TLS 1.2 or later with a custom domain; on the CloudFront address the minimum is TLS 1.0 ([why](#choose-your-address)). Encryption at rest is SSE-S3; a KMS key would add a fixed charge to protect files that are public once served. Successful responses carry HSTS, `nosniff`, `X-Frame-Options: DENY`, a referrer policy, and a CSP that allows only the site's own scripts and styles, connections to itself, the Cognito login domain (F-15), and the live API, and images from itself, `data:` URLs, and Google's avatar host `https://lh3.googleusercontent.com` (#202). The Free plan does not allow a custom response headers policy, so a CloudFront Function (`dev/functions/security-headers.js`) sets these values. CloudFront does not run it for origin errors (status 400 and above); those get the managed `SecurityHeadersPolicy`, which has no CSP and uses `X-Frame-Options: SAMEORIGIN`. The frontend has [public build-time settings](../src/web/README.md#sign-in-settings) and no secrets. No IAM users, roles, or keys are created.
 
 **Logging.** CloudFront access logs are off: the site is static, and logs would store visitor IP addresses. The trade-off is no request-level record for investigating abuse. CloudTrail event history still records management changes.
 
@@ -383,6 +383,14 @@ None of these is a secret. All are null while `enable_cognito` is `false`. Read 
 
 Both are derived from the [site's address](#choose-your-address). Matching is exact, including the trailing slash. Setting `cognito_callback_urls` or `cognito_logout_urls` replaces the whole list, localhost included. The app handles `/auth/callback` (F-15). With a custom domain, the `cloudfront.net` address is not registered, so sign-in works only on the domain. Cognito accepts any port on `localhost` callbacks.
 
+### Profile picture (#202)
+
+The Google provider maps `picture` to the Cognito `picture` attribute. It is a standard attribute, so the pool's schema does not change, and the app client sets no `read_attributes` or `write_attributes`, so it keeps Cognito's default access to standard attributes. A mapped attribute must be writable, or federated sign-in fails.
+
+**In the plan for this change**, the only Cognito resource listed is `aws_cognito_identity_provider.google[0]`, **updated in-place** (`attribute_mapping` gains `picture`). The provider replaces this resource only when its name, type, or pool changes. `aws_cloudfront_function.security_headers` is also updated in-place, and the site files change. **Answer no if the user pool or app client is listed at all.** A new pool gives every user a new `sub`, which loses access to saved conversations and memories.
+
+After applying, sign out and in again. Not yet applied or tried against AWS.
+
 ### Browser sign-in (F-15)
 
 The app uses the code flow with PKCE (S256), `state`, and `nonce`, rotates refresh tokens through `/oauth2/token`, and on sign-out revokes the refresh token and visits `/logout`. Cognito verifies a PKCE challenge when one is sent but **does not require one**, so this depends on the app. Token storage, refresh, and the XSS trade-off: [web README](../src/web/README.md#authentication).
@@ -406,7 +414,7 @@ The app uses the code flow with PKCE (S256), `state`, and `nonce`, rotates refre
 
 ## Base API (F-16, F-17)
 
-`dev/api.tf` defines two Regional REST APIs from one definition: `openchat-dev-web` for the live site and `openchat-dev-local` for `http://localhost:5173`. Each allows only its own browser origin. They share the Lambda functions from [`src/api`](../src/api/README.md): `GET /health` (no authorization), `GET /me` (Cognito access token; returns only `sub`), [`POST /chat`](#chat-f-29-f-30), and [`/conversations`](#saved-conversations-139). They exist only with `enable_cognito = true`.
+`dev/api.tf` defines two Regional REST APIs from one definition: `openchat-dev-web` for the live site and `openchat-dev-local` for `http://localhost:5173`. Each allows only its own browser origin. They share the Lambda functions from [`src/api`](../src/api/README.md): `GET /health` (no authorization), `GET /me` (Cognito access token; returns only `sub`), `GET /models`, [`POST /chat`](#chat-f-29-f-30), [`/conversations`](#saved-conversations-139), and [`/memories`](#memory-165). They exist only with `enable_cognito = true`.
 
 **Applied on 2026-12-25.** See [what was verified](#verified-on-2026-12-25).
 
@@ -513,7 +521,7 @@ Not verified: sign-in from a local dev server, the browser console on the live p
 ### Security and reliability decisions
 
 - **Identity.** Access tokens only, `client_id` checked in the function, tenant from `sub`. No authorizer result cache and no API cache.
-- **Least privilege.** The health and identity roles may only write to their own log groups; the chat role may also invoke the [approved model families](../config/README.md), read the model check's result, and update the count table; the model list role may also read the model check's result; the conversations function may only write its logs ([its data access](#saved-conversations-139) comes from the user). Only its routes on these two APIs may invoke each route's function.
+- **Least privilege.** The health and identity roles may only write to their own log groups; the chat role may also invoke the [approved model families](../config/README.md), read the model check's result, update the count table, and, with tools on, call the one Gateway; the model list role may also read the model check's result; the conversations function may only write its logs ([its data access](#saved-conversations-139) comes from the user). Only its routes on these two APIs may invoke each route's function.
 - **Throttling.** Per method (every method except `POST /chat`, which is [lower](#settings)): 2 requests a second (burst 10) live, 1 (burst 5) local. It bounds cost and load for everyone together, so heavy abuse of `/health` or the API can also throttle real use. There is no WAF on the API.
 - **Logging.** Access logs hold request ID, time, method, route, status, size, latency, and error type, for 14 days. No addresses, headers, query strings, or bodies. Execution logging and data tracing are off.
 - **Endpoints.** The default `execute-api` addresses are public; there is no custom API domain.
@@ -614,9 +622,9 @@ Set `chat_enabled = false` and apply; this also stops the model check's calls. T
 
 ## Model check (#154, #162)
 
-[`dev/model-check.tf`](dev/model-check.tf): a function that asks each [discovered model](../config/README.md#which-models-are-offered) at each level, an EventBridge Scheduler schedule that runs it once a day, and a table holding the result, which is the app's whole model list (`GET /models`). It exists with Cognito. The rules: [config/README.md](../config/README.md#daily-check). Cost: [docs/cost.md](../docs/cost.md#model-check-154-162). **Removing the hand-picked list (#171) is not yet applied or tried against AWS.** After deploying it, check that the app offers Nemotron 3 Super, and read the log for `skipped no_price`: it means an approved model was not matched to a price. Until the check at the end of `deploy.sh` finishes, models that were hand-picked before are not offered.
+[`dev/model-check.tf`](dev/model-check.tf): a function that asks each [discovered model](../config/README.md#which-models-are-offered) at each level, an EventBridge Scheduler schedule that runs it once a day, and a table holding the result, which is the app's whole model list (`GET /models`). It exists with Cognito. The rules: [config/README.md](../config/README.md#daily-check). Cost: [docs/cost.md](../docs/cost.md#model-check-154-162). **Not recorded since the hand-picked list was removed (#171):** that the app offers Nemotron 3 Super, and that the log has no `skipped no_price`, which means an approved model was not matched to a price.
 
-`deploy.sh` runs it last and prints a count, such as `{"check":"done","passed":11,"failed":0,"hidden":0,"added":4}`. A failure there is a warning: the deployment stands. The deploy session needs rights for `scheduler` and `lambda:InvokeFunction`.
+`bash infra/deploy.sh --check-models` runs it last and prints a count. Without the flag `deploy.sh` leaves it to the daily run, except on the deploy that creates it (#185). Use the flag after changing `config/models.json`, `chat_max_output_tokens`, or the check's own code. The count looks like `{"check":"done","passed":11,"failed":0,"hidden":0,"added":4}`. A failure there is a warning: the deployment stands. The deploy session needs rights for `scheduler` and `lambda:InvokeFunction`.
 
 | Role | May |
 | --- | --- |
@@ -635,7 +643,30 @@ aws lambda invoke --region us-east-1 --cli-read-timeout 910 \
 
 After the first apply, check that the schedule's next daily run appears in that log group, and that the app shows **Models last checked**.
 
-To rebuild the list from nothing, delete the item `latest` from the `openchat-dev-model-status` table and run the check again: no model is offered in between. To roll back, revert on `main` and run `deploy.sh`.
+To rebuild the list from nothing, delete the item `latest` from the `openchat-dev-model-status` table and run the check again (`deploy.sh --check-models`): no model is offered in between. To roll back, revert on `main` and run `deploy.sh`.
+
+## Tools Gateway (#150)
+
+`tools_enabled = true` creates an AgentCore Gateway to the MCP servers in [`config/tools.json`](../config/tools.json), and a role with no permissions. It also gives the chat function permission to call it, a random signing key for approvals, and a larger request burst. The chat function calls it only for a request that turns a server on, with the **Tools** button. The key is in the OpenTofu state. Read the [threat review](../docs/mcp-tools-review.md) first.
+
+1. Add `tools_enabled = true` to `infra/dev/terraform.tfvars`.
+2. From an up-to-date `main`, run `bash infra/deploy.sh`. The plan should add one role, one Gateway, and one target for each server, including [your own](../config/README.md#your-own-servers). If the Gateway fails because it cannot assume the new role, run it again.
+3. From `src/api`:
+
+   ```bash
+   npm ci
+   npm run tools:check -- "$(tofu -chdir=../../infra/dev output -raw tools_gateway_url)"
+   ```
+
+It lists what the Gateway offers, compares that with the file, and calls the allowed tools with fixed public questions. It exits 1 if a tool is missing, has changed, or fails. It needs `bedrock-agentcore:InvokeGateway` on your own identity.
+
+**Trying it in the app:** run `bash infra/deploy.sh`, pick a model that passed the tool test (the default has), open **Tools**, turn on a server, and ask something it can look up, such as "Search the AWS docs: what is an AgentCore Gateway?". Approve the call and check that a result and an answer appear.
+
+**Adding it to the app's cost and limits:** approvals send one request after another, so the chat burst is 8 (live) and 6 (local) while tools are on. Tool tests add to the daily model check ([cost](../docs/cost.md#chat-f-29-f-30)). Live checks: [#196](https://github.com/jc9-duck/openchat/issues/196).
+
+**Turning it off:** set `tools_enabled = false` and apply; the Gateway, targets, role, permission and key are removed. Nothing is stored in them.
+
+**Proven on 2026-12-28:** the owner applied it, ran the check, and made approved tool calls from the app. Saving those calls has not been tested live. The AWS Knowledge server works as a target without authorization, the Gateway offered its 5 tools, and both allowed tools answered. If a target of your own fails to create, read its status reason in the AgentCore console.
 
 ## Saved conversations (#139)
 
@@ -726,6 +757,25 @@ After publishing the site, check in the browser, with developer tools open on th
 
    Each line should print `0`. Anything else means some objects were not deleted: stop.
 3. The bucket and keys have `prevent_destroy`. Removing them is a reviewed change that drops it. KMS keys are deleted after a 30-day wait, and are not billed while waiting.
+
+## Memory (#165)
+
+Nothing to set up: it works for each user mapped to a key [above](#map-the-users-to-keys), after a deploy that updates the API and the site together. Limits, in `terraform.tfvars`:
+
+| Variable | Default | Allowed |
+| --- | --- | --- |
+| `memory_max_count` | 20 | 1 to 50 |
+| `memory_max_chars` | 500 | 1 to 1,000 |
+
+The signing key is created by OpenTofu. Replacing it (`-replace='random_password.memory_signing_key[0]'`) leaves every saved memory listed as not verified, to be deleted and added again. Do that if the state or a function's settings may have leaked.
+
+**Check after deploying.** Deployed on 2026-12-29; these results are not recorded:
+
+1. Add a memory with Zero Data Retention on, then ask about it in a new chat. The button says 1 in use, and the reply uses it.
+2. Ask with a few different models, including a Gemma and a Ministral model.
+3. Change a memory item's `updatedAt` with that user's own credentials (the table policy refuses an administrator's). The panel shows it as not verified, and a new chat does not use it.
+4. Delete it: no item with its `memory#` sort key remains.
+5. As the second user, the panel shows none of the first user's memories.
 
 ## Upgrading a deployment made before #141
 

@@ -11,6 +11,8 @@
     "build": "tsc -p . && node build.mjs",
     "probe": "esbuild src/probe.ts --bundle --platform=node --target=node22 --outfile=dist/probe.cjs --log-level=warning && node dist/probe.cjs",
     "probe:tools": "esbuild src/tool-probe.ts --bundle --platform=node --target=node22 --outfile=dist/tool-probe.cjs --log-level=warning && node dist/tool-probe.cjs",
+    "tools:add": "esbuild src/tools-add.ts --bundle --platform=node --target=node22 --outfile=dist/tools-add.cjs --log-level=warning && node dist/tools-add.cjs",
+    "tools:check": "esbuild src/tools-check.ts --bundle --platform=node --target=node22 --outfile=dist/tools-check.cjs --log-level=warning && node dist/tools-check.cjs",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -p .",
     "test": "vitest run"
@@ -32,6 +34,8 @@
     "@aws-sdk/client-dynamodb": "^3.1197.0",
     "@aws-sdk/client-kms": "^3.1197.0",
     "@aws-sdk/client-s3": "^3.1197.0",
-    "@aws-sdk/client-sts": "^3.1197.0"
+    "@aws-sdk/client-sts": "^3.1197.0",
+    "@aws-sdk/credential-provider-node": "^3.973.3",
+    "@smithy/signature-v4": "^5.8.0"
   }
 }

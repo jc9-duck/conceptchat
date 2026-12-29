@@ -2,11 +2,19 @@ import type { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime'
 import type { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { readIdentity } from '../claims'
+import { recallFor, systemText, type MemoryDeps } from '../memory/chat'
 import { defaultOf } from '../models/default'
 import { addedModels, readStatus } from '../models/status'
+import { idTokenOf, subjectOf } from '../session'
+import { toCall, toolSpecs } from '../tools/chat-tools'
+import type { Server } from '../tools/config'
+import type { GatewayRequest } from '../tools/gateway'
+import { sign, verify } from './approval'
 import { findChoice, type Choice, type Refusal } from './catalog'
 import { readRequest } from './limits'
-import { startReply, toFailure, type Failure } from './model'
+import { startReply, toFailure, type Failure, type ModelEvent } from './model'
+import { allowedTools, runCalls, stepMessages } from './tool-loop'
+import { MAX_CALLS, type Step } from './tool-steps'
 import { reserveChat } from './usage'
 
 export interface Reply {
@@ -21,8 +29,12 @@ export interface Deps {
   open(statusCode: number, headers: Record<string, string>): Reply
   env: Record<string, string | undefined>
   now(): Date
-  /** Milliseconds allowed for the model. */
+  /** Milliseconds allowed for the model and any tools. */
   budgetMs: number
+  /** For reading the caller's memories with the caller's own session (#165). */
+  memory?: MemoryDeps
+  /** Present only while tools are on (#150). */
+  tools?: { request: GatewayRequest; servers: readonly Server[]; signingKey: string }
 }
 
 const STATUS: Record<Failure, number> = {
@@ -38,22 +50,35 @@ const STATUS: Record<Failure, number> = {
  * Only what the last check offers may be called (#171). Null if that cannot be
  * read: then nothing is called.
  */
-async function offeredChoice(model: string | undefined, effort: string | undefined, deps: Deps): Promise<Choice | Refusal | null> {
+async function offeredChoice(
+  model: string | undefined,
+  effort: string | undefined,
+  deps: Deps,
+): Promise<{ choice: Choice; usesTools: boolean } | Refusal | null> {
   try {
     const table = deps.env.STATUS_TABLE
     if (!table) return null
     const status = await readStatus(deps.dynamo, table)
     const offered = addedModels(status)
-    return findChoice(offered, model, effort, defaultOf(offered, status?.released))
+    const choice = findChoice(offered, model, effort, defaultOf(offered, status?.released))
+    if (typeof choice === 'string') return choice
+    return { choice, usesTools: offered.some((entry) => entry.id === choice.modelId && entry.tools) }
   } catch {
     return null
   }
 }
 
 /**
- * One chat turn. The response is either an error status with `{"code"}`, or 200
- * with one JSON event per line: any number of `delta`, then `done` (with the
- * token counts, when Bedrock reports them) or `error`.
+ * One model call of a chat turn. The response is either an error status with
+ * `{"code"}`, or 200 with one JSON event per line: any number of `delta`, then
+ * `done` (with the token counts, when Bedrock reports them) or `error`.
+ *
+ * With `memory`, the reply starts with `{"type":"memory","count":n}`: how many
+ * saved memories the model was given, with `unavailable` if any could not be.
+ *
+ * With tools (docs/mcp-tools-design.md): `tool_calls` comes before a `done`
+ * whose stopReason is `tool_use`, and a request that continues the reply starts
+ * with one `tool_result` for each of those calls.
  * Nothing from the request, the reply, or the caller is ever logged.
  */
 export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promise<void> {
@@ -71,10 +96,16 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
   }
 
   let reply: Reply | undefined
+  const send = (item: object) => {
+    reply ??= open(200, 'application/x-ndjson')
+    reply.write(`${JSON.stringify(item)}\n`)
+  }
+  const started = Date.now()
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), deps.budgetMs)
   try {
-    if (!readIdentity(event.requestContext.authorizer?.claims, deps.env.CLIENT_ID)) {
+    const identity = readIdentity(event.requestContext.authorizer?.claims, deps.env.CLIENT_ID)
+    if (!identity) {
       console.warn('deny: claims_rejected')
       return refuse(401, 'unauthorized')
     }
@@ -83,13 +114,29 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
     const request = readRequest(event.body, event.isBase64Encoded)
     if (!request) return refuse(400, 'invalid_request')
     // Refused before counting: nothing that is not offered costs anything.
-    const choice = await offeredChoice(request.model, request.effort, deps)
-    if (choice === null) {
+    const found = await offeredChoice(request.model, request.effort, deps)
+    if (found === null) {
       console.error('chat_failed: unavailable')
       return refuse(503, 'unavailable')
     }
-    if (choice === 'unknown_model') return refuse(400, 'model_unavailable')
-    if (choice === 'unknown_effort') return refuse(400, 'invalid_request')
+    if (found === 'unknown_model') return refuse(400, 'model_unavailable')
+    if (found === 'unknown_effort') return refuse(400, 'invalid_request')
+    const { choice, usesTools } = found
+
+    const { servers, turns, toolRun } = request
+    // The token only unlocks the records of the person it names: the caller's own.
+    const idToken = request.memory ? idTokenOf(event.headers) : undefined
+    if (request.memory && (!idToken || subjectOf(idToken) !== identity.sub)) return refuse(401, 'unauthorized')
+    const toolsDeps = servers.length ? deps.tools : undefined
+    if (servers.length && (!toolsDeps || !usesTools)) return refuse(400, 'tools_unavailable')
+    if (!servers.every((id) => toolsDeps!.servers.some((server) => server.id === id))) {
+      return refuse(400, 'invalid_request')
+    }
+    const signed = { sub: identity.sub, model: choice.modelId, effort: choice.effort, servers, turns }
+    // The signature is checked before the chat is counted or anything runs.
+    if (toolRun && !verify(toolsDeps!.signingKey, toolRun.state, { ...signed, steps: toolRun.steps }, deps.now())) {
+      return refuse(400, 'invalid_request')
+    }
 
     const maxTokens = Number(deps.env.MAX_OUTPUT_TOKENS)
     const table = deps.env.USAGE_TABLE
@@ -106,16 +153,77 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
       return refuse(429, reservation)
     }
 
-    const events = await startReply(deps.bedrock, request.turns, maxTokens, abort.signal, choice)
-    reply = open(200, 'application/x-ndjson')
-    for await (const item of events) reply.write(`${JSON.stringify(item)}\n`)
+    const tools = toolsDeps && allowedTools(toolsDeps.servers, servers)
+
+    let memory: { texts: string[]; unreadable: boolean } | undefined
+    if (idToken) {
+      try {
+        if (!deps.memory) throw new Error('not configured')
+        memory = await recallFor(deps.memory, deps.env, identity.sub, idToken, deps.now)
+      } catch {
+        // The chat goes on without it, and says so.
+        console.warn('chat_memory: unavailable')
+        memory = { texts: [], unreadable: true }
+      }
+    }
+    const told = memory && { type: 'memory', count: memory.texts.length, ...(memory.unreadable && { unavailable: true }) }
+    let steps: Step[] = []
+    if (toolRun) {
+      // The response starts here, so that each result is seen as it arrives.
+      const run = {
+        request: toolsDeps!.request,
+        tools: tools!,
+        leftMs: () => deps.budgetMs - (Date.now() - started),
+      }
+      reply = open(200, 'application/x-ndjson')
+      if (told) send(told)
+      steps = await runCalls(toolRun, run, (result) => send({ type: 'tool_result', ...result }))
+    }
+
+    const events = await startReply(
+      deps.bedrock,
+      turns,
+      maxTokens,
+      abort.signal,
+      choice,
+      tools && { tools: toolSpecs(tools), steps: stepMessages(steps) },
+      systemText(memory?.texts ?? [], tools !== undefined),
+      // Without memories it is only a note, and the reply matters more.
+      !memory?.texts.length,
+    )
+    reply ??= open(200, 'application/x-ndjson')
+    if (told && !toolRun) send(told)
+    let text = ''
+    for await (const item of events) {
+      if (item.type === 'delta') {
+        text += item.text
+        send(item)
+        continue
+      }
+      const { asked, ...done }: Extract<ModelEvent, { type: 'done' }> = item
+      if (!asked || !tools) {
+        send(done)
+        continue
+      }
+      const room = MAX_CALLS - steps.reduce((sum, step) => sum + step.calls.length, 0)
+      const calls = asked.map((one) => toCall(tools, one)).filter((call) => call !== null)
+      if (room < 1 || !calls.length) {
+        // The reply ends here, and says why.
+        send({ ...done, stopReason: room < 1 ? 'tool_limit' : 'tool_refused' })
+        continue
+      }
+      const waiting = { text, calls: calls.slice(0, room) }
+      const state = sign(toolsDeps!.signingKey, { ...signed, steps: [...steps, waiting] }, deps.now())
+      send({ type: 'tool_calls', calls: waiting.calls, state })
+      send(done)
+    }
     reply.end()
   } catch (error) {
     // An abort can surface under other names, so the signal decides.
     const code = abort.signal.aborted ? 'timeout' : toFailure(error)
     console.error(`chat_failed: ${code}`)
     if (!reply) return refuse(STATUS[code], code)
-    reply.write(`${JSON.stringify({ type: 'error', code })}\n`)
+    send({ type: 'error', code })
     reply.end()
   } finally {
     clearTimeout(timer)

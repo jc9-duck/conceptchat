@@ -3,10 +3,30 @@ import type { ReactNode } from 'react'
 import { Composer } from './Composer'
 import { CopyButton } from './CopyButton'
 import { Markdown } from './Markdown'
+import { ToolCards } from './Tools'
 import { ReplyUsage } from './Usage'
+import { Waiting } from './Waiting'
+import type { Approval } from '../chat/history'
+import type { Decision, ToolStep } from '../chat/tools'
 import type { Spend } from '../chat/usage'
 
-export function Thread({ controls, below }: { controls: ReactNode; below: ReactNode }) {
+export interface ToolActions {
+  serverName: (id: string) => string
+  onDecide: (replyId: string, callId: string, decision: Decision) => void
+}
+
+export function Thread({
+  controls,
+  below,
+  tools,
+  onRemember,
+}: {
+  controls: ReactNode
+  below: ReactNode
+  tools: ToolActions
+  /** Present where memory is available (#165). Offered on the user's own messages only. */
+  onRemember?: (text: string) => void
+}) {
   return (
     <ThreadPrimitive.Root className="thread">
       {/* Focusable so keyboard users can scroll the message history. */}
@@ -18,10 +38,16 @@ export function Thread({ controls, below }: { controls: ReactNode; below: ReactN
       >
         <ThreadPrimitive.Messages>
           {({ message }) => {
-            const { notice, waiting, usage } = message.metadata.custom as {
+            const { notice, waiting, usage, steps, tail = '', approval, memories, memoryMissed, unlinked } = message.metadata.custom as {
               notice?: string
               waiting?: boolean
               usage?: Spend
+              steps?: ToolStep[]
+              tail?: string
+              approval?: Approval
+              memories?: number
+              memoryMissed?: boolean
+              unlinked?: boolean
             }
             const text = message.content.map((part) => (part.type === 'text' ? part.text : '')).join('')
             const reply = message.role === 'assistant'
@@ -30,17 +56,45 @@ export function Thread({ controls, below }: { controls: ReactNode; below: ReactN
               <MessagePrimitive.Root className={`message message-${message.role}`}>
                 <h2 className="message-author">{message.role === 'user' ? 'You' : 'Assistant'}</h2>
                 {/* Never HTML: replies are markdown (see Markdown.tsx), the rest is text. */}
-                {reply ? <Markdown text={text} /> : <div className="message-text">{text}</div>}
-                {waiting && <p className="message-status">Waiting for the model…</p>}
+                {steps?.map((step, index) => (
+                  <div key={index}>
+                    {step.text !== '' && <Markdown text={step.text} unlinked />}
+                    <ToolCards
+                      step={step}
+                      approval={index === steps.length - 1 ? approval : undefined}
+                      memories={memories}
+                      serverName={tools.serverName}
+                      onDecide={(callId, decision) => tools.onDecide(message.id, callId, decision)}
+                    />
+                  </div>
+                ))}
+                {reply ? (
+                  // A tool's result can steer a reply, so its links are not followed.
+                  // Nor where one could carry a memory out (#165).
+                  <Markdown text={steps ? tail : text} unlinked={steps !== undefined || unlinked} />
+                ) : (
+                  <div className="message-text">{text}</div>
+                )}
+                {waiting && <Waiting />}
                 {notice && (
                   <p className="message-status" role="alert">
                     {notice}
                   </p>
                 )}
-                {reply && !arriving && <ReplyUsage usage={usage} />}
-                {!arriving && (
+                {memoryMissed && (
+                  <p className="message-status" role="alert">
+                    Some or all of your memories couldn't be read, so this reply didn't use them.
+                  </p>
+                )}
+                {reply && !arriving && <ReplyUsage usage={usage} memories={memories} />}
+                {!arriving && !approval && (
                   <div className="message-actions">
                     {text !== '' && <CopyButton label="Copy message" getText={() => text} />}
+                    {!reply && onRemember && (
+                      <button type="button" className="button button-small" onClick={() => onRemember(text)}>
+                        Add to memory
+                      </button>
+                    )}
                     {reply && (
                       <AuiIf condition={(state) => state.message.isLast && !state.thread.isRunning}>
                         <ActionBarPrimitive.Reload className="button button-small">Regenerate</ActionBarPrimitive.Reload>

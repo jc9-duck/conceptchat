@@ -4,7 +4,22 @@
  * (src/api/src/chat/limits.ts), which enforces them.
  */
 import type { SavedMessage } from '../conversations/api'
+import type { Choice } from './catalog'
+import type { Decision, ToolStep } from './tools'
 import type { Spend } from './usage'
+
+/** A reply that waits for the user to decide on tool calls (#150). */
+export interface Approval {
+  /** The server's signature over the reply so far. */
+  state: string
+  decisions: Record<string, Decision>
+  /** What the reply was asked with; a continuation must send the same. */
+  turns: Turn[]
+  choice: Choice
+  servers: string[]
+  /** Whether it was asked with memory (#165). */
+  memory: boolean
+}
 
 export const MAX_USER_CHARS = 4_000
 const MAX_ASSISTANT_CHARS = 20_000
@@ -27,6 +42,15 @@ export interface ChatMessage {
   usage?: Spend
   /** Lineage from a saved copy, kept so that saving again does not drop it. */
   lineage?: Pick<SavedMessage, 'parentMessageId' | 'attempt'>
+  /** Tool calls in this reply, in order. Not saved yet. */
+  steps?: ToolStep[]
+  approval?: Approval
+  /** How many memories the model was given for this reply (#165). */
+  memories?: number
+  /** Memory was asked for, and some or all of it could not be read. */
+  memoryMissed?: boolean
+  /** Its links could carry a memory out, so they are only written out. */
+  unlinked?: boolean
   /** While regenerating: the reply this one will replace if it completes. */
   replaces?: ChatMessage
 }

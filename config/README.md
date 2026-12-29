@@ -2,6 +2,23 @@
 
 `models.json` holds the rules for which models are offered (#162, #171). **No model is picked by hand:** the list is what the [daily check](#daily-check) passed. The chat function, its IAM policy (`infra/dev/chat.tf`), the check, and the web app all read this file. A browser can name only a model and effort level the last check offers; the server checks it.
 
+## Tools
+
+`tools.json` lists the MCP servers and the only tools that may be called on them (#150). For each tool: the description and input schema the model will see, and arguments added to every call, such as 3 search results. The Gateway (`infra/dev/tools.tf`) makes one target for each server, and `npm run tools:check` compares the file with what the Gateway offers. The chat function enforces the same list: only these tools reach the model or are run, with arguments that fit the schema. A user turns a server on for one conversation, with the **Tools** button, shown when the chosen model can use tools.
+
+### Your own servers
+
+`config/tools.local.json` holds servers for your deployment only; Git ignores it. From `src/api`, after `npm ci`:
+
+```bash
+npm run tools:add -- <id> <https address>                            # lists its tools, writes nothing
+npm run tools:add -- <id> <https address> --tools a,b --name "Name"  # adds those tools
+```
+
+Then run `bash infra/deploy.sh`. To remove a server, delete its entry and deploy again. **You are adding it at your own risk:** read its terms, and read every description the script prints, because the model sees it. Only servers that need no sign-in work, and only add tools that change nothing: there is no single-use approval yet. The file exists only on your computer, so deploying from another one removes those servers.
+
+The review rule below is for servers committed to `tools.json`. Adding a server or a tool needs the owner's approval: review its [threats and terms](../docs/mcp-tools-review.md). A tool that changes anything also needs [single-use approval](../docs/mcp-tools-design.md#approval-with-no-state), which is not designed.
+
 ## Which models are offered
 
 Each check lists the Bedrock models in the Region and asks those that meet every rule below. A model is offered **only after it answers**, under its publisher.
@@ -31,7 +48,7 @@ The first line with a model on offer wins, and within it the newest by Bedrock's
 
 The Zero Data Retention note and the welcome (#167) rely on AWS's [abuse detection](https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html) page, which names the models whose traffic it keeps: on 2026-12-28 it named none in any approved family. **Check it before approving a family.**
 
-These families are also the models a [saved reply](../src/api/README.md#saved-format-schema-2) may name. **Do not remove a family** that saved conversations may name, or they can no longer be saved. To stop offering one, add its prefix to `discovery.exclude`.
+These families are also the models a [saved reply](../src/api/README.md#saved-format-schema-2-and-3) may name. **Do not remove a family** that saved conversations may name, or they can no longer be saved. To stop offering one, add its prefix to `discovery.exclude`.
 
 ## Effort
 
@@ -66,7 +83,7 @@ It uses your permissions, not the function's, so it does not test the IAM policy
 
 ## Daily check
 
-A function runs the probe once a day (EventBridge Scheduler) and after each `deploy.sh`, with the deployed output limit, time limit, and one retry, under its own role, which may invoke only the approved families ([`infra/dev/model-check.tf`](../infra/dev/model-check.tf)). Every call starts with a 100-token budget and 30 seconds; a model that only reasoned is asked again with the full limit. Opening the picker never calls a model. The app reads the result from `GET /models` when it loads.
+A function runs the probe once a day (EventBridge Scheduler) and when you run `bash infra/deploy.sh --check-models` (also, without the flag, on the deploy that creates it), with the deployed output limit, time limit, and one retry, under its own role, which may invoke only the approved families ([`infra/dev/model-check.tf`](../infra/dev/model-check.tf)). Every call starts with a 100-token budget and 30 seconds; a model that only reasoned is asked again with the full limit. Opening the picker never calls a model. The app reads the result from `GET /models` when it loads.
 
 | Result for a level | Effect |
 | --- | --- |
@@ -75,13 +92,17 @@ A function runs the probe once a day (EventBridge Scheduler) and after each `dep
 | Access denied or model not found | Hidden at once |
 | Anything else (throttle, timeout, service error, broken reply, no text) | Hidden after 3 checks in a row |
 
+### Which models get tools
+
+With `tools_enabled`, the check also tests tool use (#150): the model asks for a made-up tool, answers from its result, and leaves it alone on a plain question, sent as chat will send it (reasoning left out, the result as text). Nothing is executed. A level is tested once, after it passes the check above; a model gets tools only if **every offered level** passes. A first failure is tried again on the next check before it is saved as "no". A throttle or timeout saves nothing. The tests run in the time the ordinary check leaves, so a slow run finishes them another day. To test everything again, raise `TOOL_TEST_VERSION` in [`status.ts`](../src/api/src/models/status.ts). `GET /models` reports `"tools": true`, and chat refuses tools for any other model.
+
 Only the failing level is hidden; a model goes when none of its levels is left. A model no longer listed goes at once. If Bedrock or the price list cannot be read, or they leave no candidate at all, the models already found are asked again and none is added. A check in which nothing passed counts against no level.
 
 **The last list is kept however old it is**, so that a stopped check does not end chat. **Before any check has passed, there is no model**, and the app says chat is not ready. If the app or the chat function cannot read the result, nothing can be sent.
 
 Limits:
 
-- A check after a deploy counts like a daily one, so three deploys during a long throttle can hide a level until it next passes.
+- A check run from a deploy counts like a daily one, so three of them during a long throttle can hide a level until it next passes.
 - A tab already open keeps the list it loaded.
 - No alarm watches the check, because the free alarm allowance is used up. The app shows when the models were last checked; an old date means the check has stopped.
 - With `chat_enabled = false` it calls no model, and the list is left as it was.

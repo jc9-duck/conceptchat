@@ -36,14 +36,18 @@ Replies are rendered as markdown ([`Markdown.tsx`](src/components/Markdown.tsx))
 
 - No HTML is created from it. Raw HTML shows as text.
 - Images are never loaded, so a reply cannot make the browser call another site by itself.
-- Only absolute `http`, `https` and `mailto` links work. They open in a new tab without a referrer, and hovering shows the real address.
-- The Content Security Policy is unchanged.
+- Only absolute `http`, `https` and `mailto` links work. They open in a new tab without a referrer, and hovering shows the real address. In a reply that used a tool they are only written out.
+- The Content Security Policy allows the [profile picture's](#profile-picture-202) host, so these rules in the app, not the policy, are what keep a reply or tool result from loading an image from it.
 
 It uses [`react-markdown`](https://github.com/remarkjs/react-markdown), which builds React elements rather than HTML strings, and [`remark-gfm`](https://github.com/remarkjs/remark-gfm) for tables, both MIT. Errors are shown as fixed messages ([`client.ts`](src/chat/client.ts)), never as server or model text. Without `VITE_API_URL`, sending a message says chat isn't set up.
 
+### Tools
+
+Where the deployer turned them on (#150), a **Tools** button under the message box lists the servers, for a model that passed the tool test. All are off for every new or opened conversation, and a notice says where content goes while one is on. Each call shows the server, the tool and the full arguments, with **Approve** and **Don't allow**; nothing runs without a click, and a new message leaves the call unrun. Results are closed, plain text. In a reply that used a tool, links are written out and cannot be clicked. Tool calls are held in this tab, and saved only with the conversation.
+
 ### Layout
 
-The header holds only **Saved conversations**, **New chat**, **Sign out**, and a small **?** beside the title. The model and effort menus, Zero Data Retention, and usage sit under the message box. On a narrow screen the header is one row, **Saved conversations** shows as **Saved**, and the keyboard hint is left to screen readers. The API access check is shown only if it fails.
+The header holds only **Saved conversations**, **New chat**, the [profile picture](#profile-picture-202) and name, **Sign out**, and a small **?** beside the title. The model and effort menus, Zero Data Retention, and usage sit under the message box. On a narrow screen the header is one row, **Saved conversations** shows as **Saved**, the name is hidden and the picture stays, and the keyboard hint is left to screen readers. The API access check is shown only if it fails.
 
 ### Welcome
 
@@ -67,11 +71,21 @@ The **Model** and **Effort** menus, inside the message box under the text, list 
 
 The Model button opens a list by publisher, A to Z, newest first by the date each model arrived on Bedrock. It is read once from `GET /models` when the app loads; until it arrives, the message box is disabled. A line under the box says when the list is loading, could not be loaded, or has no model yet, and another says when the models were last checked.
 
+## Memory
+
+**Memory**, under the message box, opens a panel ([`Memory.tsx`](src/components/Memory.tsx)) listing every saved record with its date, to edit, delete, or delete all. **Add to memory** on one of your own messages puts its text in the panel; nothing is saved until you press **Save memory**. Adding works with Zero Data Retention on, and the panel says it is still saved.
+
+A message that starts with "remember" (or "please remember") also opens the panel with your own words in the box ([`remember.ts`](src/chat/remember.ts)). It is plain matching in the browser: other phrasings are missed, questions are ignored, and nothing is saved until you press **Save memory**. The message is still sent as usual.
+
+The button says how many are in use, and each reply says how many it was given. Their tokens are part of the input tokens Bedrock reports, and so of the estimated cost; there is no separate count. A switch turns memory off for the conversation (not saved; on again for a new or reopened one). The browser sends only that flag and the ID token, never memory text. The list is read when the app loads and when the panel opens, so one added on another device is used after either.
+
+With a tool on, the approval request warns that what you approve can include memories, and links in a reply that was given memories are written out, not clickable. A saved conversation records only the number, so reopened, such a reply has its links written out whether or not a tool was on.
+
 ## Saving and Zero Data Retention
 
 The **Zero Data Retention** toggle is On for every new conversation ([ADR 0001](../../docs/adr/0001-zero-data-retention.md)). While it is On the browser sends no save or delete request, and it asks for the saved list only when you open it.
 
-- **Off** saves the conversation so far, then again after each reply, including a stopped or failed one. Empty replies are left out. With each reply it saves whether it completed, stopped, or failed (not why), its model, effort, and token counts ([format](../api/README.md#saved-format-schema-2)). A reopened reply does not repeat the length-limit notice.
+- **Off** saves the conversation so far, then again after each reply, including a stopped or failed one. Empty replies are left out. With each reply it saves whether it completed, stopped, or failed (not why), its model, effort, and token counts ([format](../api/README.md#saved-format-schema-2-and-3)). A reply's tool calls and results are saved with it, and reopen as they were, with links written out; a call still waiting for approval is not. A reopened reply does not repeat the length-limit notice.
 - **On again** asks for confirmation, then deletes the saved copy. The toggle turns On only when the API confirms. Until then nothing more is saved, and the delete can be tried again.
 - **Saved conversations** lists them, to open, continue, or delete (with confirmation), on any device signed in to the same account.
 
@@ -102,11 +116,20 @@ Authorization code flow with PKCE (S256), `state` and `nonce`, for a public clie
 
 | Value | Where | Lifetime |
 | --- | --- | --- |
-| Access and ID tokens | Memory only. The ID token gives the email shown in the header, and is sent only with saved-conversation requests, to the API | 15 minutes |
+| Access and ID tokens | Memory only. The ID token gives the email shown in the header, and is sent to the API only with saved-conversation and memory requests, including a chat that uses memory | 15 minutes |
 | Refresh token | `sessionStorage` (this tab) | Up to 7 days from sign-in |
 | `state`, `nonce`, PKCE verifier | `sessionStorage`, removed when the callback is read | One sign-in |
 
 Nothing goes into `localStorage` or into a cookie set by the app, and tokens are never logged. Cognito keeps its own login cookie on its domain for one hour.
+
+### Profile picture (#202)
+
+A small round Google picture sits beside the name, over the first letter of the name shown. The letter stays if there is no picture or it fails to load, so nothing moves.
+
+- The address comes from the validated ID token's `picture` claim, which Cognito copies from Google at each sign-in. A session that began before the mapping was deployed shows the letter until the next sign-in.
+- Only `https://lh3.googleusercontent.com` is used ([`session.ts`](src/auth/session.ts)), and the Content Security Policy allows the same host.
+- The browser fetches the image from Google with `referrerpolicy="no-referrer"`. Google still sees the request and the IP address.
+- The app holds the address in memory and does not save or log it. Cognito keeps it in the user's record, and it is part of the ID token the app already sends to the API.
 
 ### Session restore and refresh
 
@@ -123,7 +146,7 @@ Sign out removes the local tokens, revokes the refresh token, then visits Cognit
 
 Script that runs on this origin can read the refresh token from `sessionStorage`, or use the session while the page is open. There is no server to hold tokens in an `HttpOnly` cookie, so the app limits the risk instead of removing it:
 
-- A Content Security Policy (set by CloudFront, see [`security-headers.js`](../../infra/dev/functions/security-headers.js)) allows only this site's scripts and styles, and connections only to this site, the Cognito login domain, and the live API. It applies to the deployed site, not to `npm run dev` or `npm run preview`. Do not add `'unsafe-inline'`, `'unsafe-eval'`, or third-party sources without review.
+- A Content Security Policy (set by CloudFront, see [`security-headers.js`](../../infra/dev/functions/security-headers.js)) allows only this site's scripts and styles, connections only to this site, the Cognito login domain, and the live API, and images only from this site, `data:` URLs, and `https://lh3.googleusercontent.com`. It applies to the deployed site, not to `npm run dev` or `npm run preview`. Do not add `'unsafe-inline'`, `'unsafe-eval'`, or third-party sources without review.
 - `sessionStorage` ends with the tab, so a token is not left on disk for later visits the way `localStorage` would leave it.
 - Short access tokens, rotation, and revocation limit how long a stolen token is useful. A stolen refresh token can still be used until it is rotated, revoked, or expires.
 

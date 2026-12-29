@@ -20,14 +20,15 @@ locals {
       burst      = 10
       # One chat every 10 seconds. The spending cap is the count in chat.tf.
       chat_rate_limit = 0.1
-      chat_burst      = 3
+      # Approving tool calls sends one request after another (#150).
+      chat_burst = var.tools_enabled ? 8 : 3
     }
     local = {
       label           = local.local_dev_url
       rate_limit      = 1
       burst           = 5
       chat_rate_limit = 0.05
-      chat_burst      = 2
+      chat_burst      = var.tools_enabled ? 6 : 2
     }
   } : {}
 
@@ -59,6 +60,8 @@ locals {
       environment = {
         CLIENT_ID    = aws_cognito_user_pool_client.web[0].id
         STATUS_TABLE = aws_dynamodb_table.model_status[0].name
+        # Lists the servers a user may turn on (#150).
+        TOOLS_ENABLED = tostring(var.tools_enabled)
       }
     }
     chat = {
@@ -69,7 +72,9 @@ locals {
       # Long enough to write a whole 4,096-token reply (#158). The browser's
       # idle limit (src/web/src/chat/client.ts) is set just above it.
       timeout = 180
-      environment = {
+      environment = merge(local.user_data_environment, {
+        # The read-only memory session names the table by ARN (#165).
+        TABLE_ARN         = aws_dynamodb_table.conversations[0].arn
         CLIENT_ID         = aws_cognito_user_pool_client.web[0].id
         CHAT_ENABLED      = tostring(var.chat_enabled)
         DAILY_LIMIT       = tostring(var.chat_daily_limit)
@@ -77,7 +82,7 @@ locals {
         MAX_OUTPUT_TOKENS = tostring(var.chat_max_output_tokens)
         USAGE_TABLE       = aws_dynamodb_table.chat_usage[0].name
         STATUS_TABLE      = aws_dynamodb_table.model_status[0].name
-      }
+      })
     }
   } : {}
 
@@ -164,13 +169,20 @@ resource "aws_lambda_function" "api" {
     for_each = length(each.value.environment) > 0 ? [each.value.environment] : []
 
     content {
-      variables = environment.value
+      # Added here, not in api_routes, so that the key, which is sensitive,
+      # stays out of the map the resources are made from.
+      variables = merge(environment.value, each.key == "chat" ? merge(
+        local.tools_chat_environment,
+        local.tools_chat_secret,
+        { MEMORY_SIGNING_KEY = random_password.memory_signing_key[0].result },
+      ) : {})
     }
   }
 
   depends_on = [
     aws_iam_role_policy.api_function,
     aws_iam_role_policy.chat,
+    aws_iam_role_policy.chat_tools,
     aws_iam_role_policy.models,
     aws_cloudwatch_log_group.api_function,
   ]
@@ -316,7 +328,7 @@ resource "aws_api_gateway_integration_response" "options" {
   status_code = aws_api_gateway_method_response.options[each.key].status_code
 
   response_parameters = {
-    "method.response.header.Access-Control-Allow-Headers" = local.api_routes[each.value.route].method == "POST" ? "'Authorization,Content-Type'" : "'Authorization'"
+    "method.response.header.Access-Control-Allow-Headers" = local.api_routes[each.value.route].method == "POST" ? "'Authorization,Content-Type,X-Id-Token'" : "'Authorization'"
     "method.response.header.Access-Control-Allow-Methods" = "'${local.api_routes[each.value.route].method},OPTIONS'"
     "method.response.header.Access-Control-Allow-Origin"  = "'${local.api_origins[each.value.api]}'"
   }

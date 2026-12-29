@@ -13,6 +13,8 @@ export interface Added {
   provider: string
   price: Price
   efforts?: string[]
+  /** It passed the tool test (#150). */
+  tools?: boolean
 }
 
 /** What the picker needs of a model. */
@@ -23,6 +25,7 @@ export interface Model {
   price: Price
   /** When it arrived on Bedrock, if the check has said. */
   released?: string
+  tools?: boolean
   efforts: { level: string }[]
 }
 

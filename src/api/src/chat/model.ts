@@ -4,6 +4,8 @@ import {
   type ConverseStreamMetadataEvent,
   type ConverseStreamCommandInput,
   type ConverseStreamOutput,
+  type Message,
+  type Tool,
 } from '@aws-sdk/client-bedrock-runtime'
 import type { Choice } from './catalog'
 import type { Turn } from './limits'
@@ -59,13 +61,31 @@ const STREAM_ERRORS = [
   'validationException',
 ] as const
 
+const refusesSystem = (error: unknown) => {
+  const { name, message } = (error ?? {}) as { name?: unknown; message?: unknown }
+  return name === 'ValidationException' && typeof message === 'string' && /system (message|prompt)/i.test(message)
+}
+
 /** What Bedrock says the request used. Sent to the browser, never logged. */
 export interface Usage {
   inputTokens: number
   outputTokens: number
 }
 
-export type ModelEvent = { type: 'delta'; text: string } | { type: 'done'; stopReason: string; usage?: Usage }
+/** A tool the model asked for, with its arguments as the model wrote them. */
+export interface Asked {
+  id: string
+  name: string
+  input: string
+}
+
+export type ModelEvent =
+  | { type: 'delta'; text: string }
+  | { type: 'done'; stopReason: string; usage?: Usage; asked?: Asked[] }
+
+/** Enough to see that arguments are too long, without keeping all of them. */
+const MAX_ASKED_CHARS = 8 * 1024
+const MAX_ASKED = 16
 
 /**
  * Sends the turns to an offered model. Resolves once the model has
@@ -80,14 +100,40 @@ export async function startReply(
   maxTokens: number,
   abortSignal: AbortSignal,
   choice: Choice,
+  /** With tools: what the model may ask for, and the reply's earlier steps. */
+  withTools?: { tools: Tool[]; steps: Message[] },
+  /** What the model is told about memory, with the user's own (#165). */
+  system?: string,
+  /** True if the request may go without it, should the model refuse it. */
+  optional = false,
 ): Promise<AsyncGenerator<ModelEvent>> {
   const input: ConverseStreamCommandInput = {
     modelId: choice.modelId,
-    messages: turns.map((turn) => ({ role: turn.role, content: [{ text: turn.content }] })),
+    messages: [
+      ...turns.map((turn): Message => ({ role: turn.role, content: [{ text: turn.content }] })),
+      ...(withTools?.steps ?? []),
+    ],
+    ...(withTools && { toolConfig: { tools: withTools.tools } }),
     inferenceConfig: { maxTokens },
     additionalModelRequestFields: choice.requestFields,
   }
-  const response = await client.send(new ConverseStreamCommand(input), { abortSignal }).catch((error: unknown) => {
+  const send = (request: ConverseStreamCommandInput) =>
+    client.send(new ConverseStreamCommand(request), { abortSignal })
+  const sent = system ? send({ ...input, system: [{ text: system }] }) : send(input)
+  const response = await sent
+    .catch((error: unknown) => {
+      // Some models take no system message. A refused request is not billed, so
+      // the same text goes before the first message instead.
+      if (!system) throw error
+      if (!refusesSystem(error)) {
+        // However a model words its refusal, a note alone never stops a reply.
+        if (optional && (error as Error)?.name === 'ValidationException') return send(input)
+        throw error
+      }
+      const [first, ...rest] = input.messages!
+      return send({ ...input, messages: [{ ...first!, content: [{ text: system }, ...first!.content!] }, ...rest] })
+    })
+    .catch((error: unknown) => {
     // An abort can surface under other names; the caller reads the signal.
     throw abortSignal.aborted ? error : new ChatFailure(toModelFailure(error))
   })
@@ -111,6 +157,7 @@ function toUsage(usage: ConverseStreamMetadataEvent['usage']): Usage | undefined
 async function* read(stream: AsyncIterable<ConverseStreamOutput>): AsyncGenerator<ModelEvent> {
   let stopReason: string | undefined
   let usage: Usage | undefined
+  const asked = new Map<number, Asked>()
   try {
     for await (const event of stream) {
       for (const name of STREAM_ERRORS) {
@@ -121,6 +168,13 @@ async function* read(stream: AsyncIterable<ConverseStreamOutput>): AsyncGenerato
         usage = toUsage(event.metadata.usage)
         break
       }
+      const start = event?.contentBlockStart?.start?.toolUse
+      if (start?.toolUseId && start.name && asked.size < MAX_ASKED) {
+        asked.set(event.contentBlockStart!.contentBlockIndex!, { id: start.toolUseId, name: start.name, input: '' })
+      }
+      const piece = event?.contentBlockDelta?.delta?.toolUse?.input
+      const call = piece ? asked.get(event.contentBlockDelta!.contentBlockIndex!) : undefined
+      if (call && call.input.length <= MAX_ASKED_CHARS) call.input += piece
       const text = event?.contentBlockDelta?.delta?.text
       if (typeof text === 'string' && text !== '') yield { type: 'delta', text }
       stopReason = event?.messageStop?.stopReason
@@ -129,5 +183,6 @@ async function* read(stream: AsyncIterable<ConverseStreamOutput>): AsyncGenerato
     if (!stopReason) throw error
   }
   if (!stopReason) throw new ChatFailure('broken')
-  yield { type: 'done', stopReason, ...(usage && { usage }) }
+  const calls = stopReason === 'tool_use' ? [...asked.values()] : []
+  yield { type: 'done', stopReason, ...(usage && { usage }), ...(calls.length && { asked: calls }) }
 }

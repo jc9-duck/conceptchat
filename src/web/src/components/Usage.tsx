@@ -2,7 +2,7 @@ import type { Snapshot } from '../chat/store'
 import { costOf, formatCost, formatCount, modelOf, totalOf, type Spend } from '../chat/usage'
 
 /** The line under one reply. */
-export function ReplyUsage({ usage }: { usage?: Spend }) {
+export function ReplyUsage({ usage, memories }: { usage?: Spend; memories?: number }) {
   if (!usage) return <p className="message-usage">Usage wasn't recorded.</p>
   const { model, tokens } = usage
   const cost = tokens && costOf(model, tokens)
@@ -14,6 +14,7 @@ export function ReplyUsage({ usage }: { usage?: Spend }) {
             cost === null ? 'cost unknown' : `estimated ${formatCost(cost)}`
           }`
         : 'usage unknown'}
+      {memories ? `. Input includes ${memories === 1 ? '1 memory' : `${memories} memories`}.` : null}
     </p>
   )
 }

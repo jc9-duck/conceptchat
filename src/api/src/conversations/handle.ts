@@ -1,20 +1,16 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import { KMSClient } from '@aws-sdk/client-kms'
 import { S3Client } from '@aws-sdk/client-s3'
-import { AssumeRoleWithWebIdentityCommand, type STSClient } from '@aws-sdk/client-sts'
+import type { STSClient } from '@aws-sdk/client-sts'
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { readIdentity } from '../claims'
 import { respond } from '../http'
+import { handleMemories } from '../memory/handle'
+import { idTokenOf, keyFor, subjectOf, userCredentials, type Credentials } from '../session'
 import { isConversationId, readSave, type Limits } from './limits'
 import { list, read, Refused, remove, save, type Store } from './store'
 
 export type Clients = Pick<Store, 's3' | 'dynamo' | 'kms'>
-
-export interface Credentials {
-  accessKeyId: string
-  secretAccessKey: string
-  sessionToken: string
-}
 
 export interface Deps {
   sts: Pick<STSClient, 'send'>
@@ -28,56 +24,6 @@ export const awsClients = (credentials: Credentials): Clients => ({
   dynamo: new DynamoDBClient({ credentials, maxAttempts: 2 }),
   kms: new KMSClient({ credentials, maxAttempts: 2 }),
 })
-
-/** The sub claim of an ID token. Not verified here: STS verifies the signature. */
-function subjectOf(token: string): unknown {
-  try {
-    return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')).sub
-  } catch {
-    return undefined
-  }
-}
-
-/**
- * The caller's KMS key, from the server's own map. Null if there is none.
- * hasOwn, so that no sub can match something inherited from Object.
- */
-function keyFor(raw: string | undefined, sub: string): string | null {
-  try {
-    const keys = JSON.parse(raw ?? '') as Record<string, unknown>
-    const key = Object.hasOwn(keys, sub) ? keys[sub] : null
-    return typeof key === 'string' && key !== '' ? key : null
-  } catch {
-    return null
-  }
-}
-
-/**
- * Trades the caller's ID token for credentials limited to that caller. The
- * function's own role can reach no data, so without this token nothing works.
- */
-async function userCredentials(deps: Deps, idToken: string): Promise<Credentials> {
-  try {
-    const { Credentials: issued } = await deps.sts.send(
-      new AssumeRoleWithWebIdentityCommand({
-        RoleArn: deps.env.DATA_ROLE_ARN,
-        RoleSessionName: 'openchat-conversations',
-        WebIdentityToken: idToken,
-        DurationSeconds: 900,
-      }),
-    )
-    return {
-      accessKeyId: issued!.AccessKeyId!,
-      secretAccessKey: issued!.SecretAccessKey!,
-      sessionToken: issued!.SessionToken!,
-    }
-  } catch (error) {
-    const name = (error as Error)?.name
-    if (name === 'ExpiredTokenException' || name === 'InvalidIdentityTokenException') throw new Refused(401, 'unauthorized')
-    if (name === 'AccessDenied' || name === 'AccessDeniedException') throw new Refused(403, 'saving_unavailable')
-    throw new Refused(503, 'unavailable')
-  }
-}
 
 const number = (value: string | undefined) => {
   const parsed = Number(value)
@@ -94,7 +40,7 @@ export async function handleConversations(event: APIGatewayProxyEvent, deps: Dep
     const keyArn = keyFor(env.USER_KEYS, identity.sub)
     if (!keyArn) throw new Refused(403, 'saving_unavailable')
 
-    const idToken = Object.entries(event.headers ?? {}).find(([name]) => name.toLowerCase() === 'x-id-token')?.[1]
+    const idToken = idTokenOf(event.headers)
     if (!idToken || subjectOf(idToken) !== identity.sub) throw new Refused(401, 'unauthorized')
 
     const limits: Limits = {
@@ -102,6 +48,21 @@ export async function handleConversations(event: APIGatewayProxyEvent, deps: Dep
       maxMessages: number(env.MAX_MESSAGES),
       maxBytes: number(env.MAX_BYTES),
       maxVersions: number(env.MAX_VERSIONS),
+    }
+
+    const session = async () =>
+      deps.clients(
+        await userCredentials(deps.sts, { roleArn: env.DATA_ROLE_ARN, sessionName: 'openchat-conversations', idToken }),
+      )
+
+    if (event.resource?.startsWith('/memories')) {
+      return await handleMemories(event, env, async () => ({
+        ...(await session()),
+        table: env.TABLE!,
+        keyArn,
+        sub: identity.sub,
+        now: deps.now,
+      }))
     }
 
     // Check the request before asking AWS for anything.
@@ -121,7 +82,7 @@ export async function handleConversations(event: APIGatewayProxyEvent, deps: Dep
     }
 
     const store: Store = {
-      ...deps.clients(await userCredentials(deps, idToken)),
+      ...(await session()),
       bucket: env.BUCKET!,
       table: env.TABLE!,
       keyArn,

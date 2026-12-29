@@ -55,13 +55,19 @@ export function Welcome({ onClose }: { onClose: () => void }) {
 
         <h3>What happens to your data</h3>
         <p>
-          Zero Data Retention is on for every new conversation. While it is on, this app does not save your messages:
-          reloading, starting a new chat, or signing out discards them.
+          Zero Data Retention is on for every new conversation. While it is on, this app does not save your
+          conversation: reloading, starting a new chat, or signing out discards it.
         </p>
         <p>
-          Some things are still kept: your sign-in record (including your name and email address), request details such
-          as times and error codes, and a count of chats. The website’s firewall also keeps a short sample of web
-          requests, including IP addresses.
+          Memory is the exception, and only you add to it. What you save with <strong>Add to memory</strong> or under{' '}
+          <strong>Memory</strong> is kept, encrypted with a key for your account, until you delete it, even while Zero
+          Data Retention is on. Your memories are sent to the model with each message, so they add to its cost, and a
+          switch turns them off for a conversation.
+        </p>
+        <p>
+          Some things are still kept: your sign-in record (including your name, email address, and the address of your
+          Google picture), request details such as times and error codes, and a count of chats. The website’s firewall
+          also keeps a short sample of web requests, including IP addresses.
         </p>
         <p>
           Amazon Bedrock processes every message, and AWS may check it automatically for abuse. AWS does not list any
@@ -72,7 +78,13 @@ export function Welcome({ onClose }: { onClose: () => void }) {
           , but it may store and review content flagged as possible child sexual abuse material.
         </p>
         <p>
-          If you turn Zero Data Retention off, the conversation is saved, encrypted with a key for your account. This is
+          Some copies of OpenChat offer tools, which are off until you turn them on. A tool call waits for your
+          approval. Once you approve it, what the model asks for, which can include your words and your memories, is
+          sent to that tool’s server, outside this app. That server has its own retention rules, and Zero Data Retention does not cover it.
+        </p>
+        <p>
+          If you turn Zero Data Retention off, the conversation is saved, including any tool calls and their results,
+          encrypted with a key for your account. This is
           not end-to-end encryption: the server reads your messages, and whoever runs this copy of OpenChat could change
           who has access. Turning it back on deletes the saved copy, after asking you.
         </p>
@@ -80,7 +92,8 @@ export function Welcome({ onClose }: { onClose: () => void }) {
         <h3>Shared limits</h3>
         <p>
           Everyone shares one limit on chats: 100 a day and 2,000 a month (UTC), unless whoever runs this copy has
-          changed it. Regenerated, stopped, and failed replies can count too.
+          changed it. Regenerated, stopped, and failed replies can count too, and each time you answer a tool request the
+          reply uses one more chat.
         </p>
 
         <h3>Models can be wrong</h3>

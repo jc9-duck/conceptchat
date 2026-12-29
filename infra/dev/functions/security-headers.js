@@ -15,12 +15,14 @@ function handler(event) {
   // styles may run, and the page may connect only to itself and the Cognito
   // login domain, plus the
   // API (F-17). This limits injected script; it does not make XSS harmless.
+  // #202: the one image host outside this site is Google's avatar host, for the
+  // signed-in user's own picture.
   headers['content-security-policy'] = {
     value: [
       "default-src 'self'",
       "script-src 'self'",
       "style-src 'self'",
-      "img-src 'self' data:",
+      "img-src 'self' data: https://lh3.googleusercontent.com",
       "connect-src 'self' ${login_origin} ${api_origin}",
       "form-action 'self'",
       "frame-ancestors 'none'",
