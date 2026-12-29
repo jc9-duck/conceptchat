@@ -90,7 +90,7 @@ With tools on, a model that passed the tool test also has `"tools": true`, and t
 
 Things the user asks to have remembered (#165), sent to the model with each message. **Only a request from the signed-in user to `/memories` writes one.** The chat route only reads, and the model and tools have no way to these routes.
 
-`PUT /memories/{id}` takes `{"text":"..."}` to add one (`{id}` is a new lowercase UUID), or `{"text":"...","updatedAt":"..."}` to edit, with the `updatedAt` last seen. By default at most 20 memories of 500 characters ([settings](../../infra/README.md#memory-165)). Text with hidden characters, such as direction overrides, is refused. `GET` answers `{"memories":[{"id","createdAt","updatedAt","text","verified"}],"limits":{...}}`. Refusals use the codes below, and `not_verified`.
+`PUT /memories/{id}` takes `{"text":"..."}` to add one (`{id}` is a new lowercase UUID), or `{"text":"...","updatedAt":"..."}` to edit, with the `updatedAt` last seen. By default at most 20 memories of 500 characters ([settings](../../infra/README.md#memory-165)). Text with control, formatting or blank characters, such as direction overrides, is refused. A variation selector is accepted only as an emoji uses it (U+FE0E or U+FE0F), and the two joiners (U+200C, U+200D) are accepted. The check is made when a memory is saved. `GET` answers `{"memories":[{"id","createdAt","updatedAt","text","verified"}],"limits":{...}}`. Refusals use the codes below, and `not_verified`.
 
 **Storage.** One item per memory in the conversations table, under a `memory#` sort key, with the text encrypted with the user's key. No object versions and no point-in-time recovery, so a delete removes every stored copy. Encryption and delete do not depend on Zero Data Retention.
 

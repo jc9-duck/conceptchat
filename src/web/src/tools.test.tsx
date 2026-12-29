@@ -129,3 +129,16 @@ test('shows no tools without a model that can use them', () => {
 test('writes out characters that would hide or reorder text', () => {
   expect(visible('a\u202eb\nc')).toBe('a\\u{202e}b\nc')
 })
+
+test('writes out the same characters the API refuses, and leaves ordinary text alone', () => {
+  for (const code of [0xfe00, 0xfe0f, 0xe0100, 0xe01ef, 0x3164, 0x115f, 0x1160, 0xffa0, 0x2800, 0x34f, 0x180b, 0x17b4, 0x16fe4, 0x13441, 0x1d159]) {
+    expect(visible(`a${String.fromCodePoint(code)}`)).toBe(`a\\u{${code.toString(16)}}`)
+  }
+  expect(visible('1\ufe0f \u2764\ufe0f\ufe0f')).toBe('1\\u{fe0f} \u2764\ufe0f\\u{fe0f}')
+  for (const text of [
+    '\u2764\ufe0f \u263a\ufe0e \u00a9\ufe0f 1\ufe0f\u20e3 #\ufe0f\u20e3 👍🏽 🇯🇵',
+    'العربية हिन्दी 中文 日本語 한국어 ไทย ខ្មែរ עִבְרִית ᠮᠣᠩᠭᠣᠯ café non\u00a0breaking\u3000space',
+  ]) {
+    expect(visible(text)).toBe(text)
+  }
+})

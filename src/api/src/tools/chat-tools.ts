@@ -36,7 +36,9 @@ export const toolSpecs = (tools: Map<string, Allowed>): BedrockTool[] =>
   }))
 
 /** Characters that can make what a user reads differ from what is sent. */
-const HIDDEN = /(?![\n\r\t])[\p{Cc}\p{Cf}\u2028\u2029]/u
+// Includes blank characters. The selectors an emoji uses are allowed only there.
+const HIDDEN =
+  /(?![\n\r\t]|(?<=\p{Extended_Pictographic})[\ufe0e\ufe0f]|(?<=[0-9#*])\ufe0f(?=\u20e3))[\u{16fe4}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800\u{13441}\u{13442}\u{1d159}]/u
 
 function hidden(value: unknown): boolean {
   if (typeof value === 'string') return HIDDEN.test(value)

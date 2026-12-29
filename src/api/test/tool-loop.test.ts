@@ -245,6 +245,29 @@ test('keeps refused arguments only when they can safely be shown, and says what 
   })
 })
 
+// Code points outside the text rules, and ordinary text that must stay within them.
+const OUTSIDE = [0xfe00, 0xfe0f, 0xe0100, 0xe01ef, 0x3164, 0x115f, 0x1160, 0xffa0, 0x2800, 0x34f, 0x180b, 0x17b4, 0x16fe4, 0x13441, 0x1d159]
+const ORDINARY = [
+  'plain text, café, naïve',
+  '\u2764\ufe0f \u263a\ufe0e \u00a9\ufe0f 1\ufe0f\u20e3 #\ufe0f\u20e3',
+  '👍🏽 🇯🇵 😀',
+  'العربية हिन्दी 中文 日本語 한국어 ไทย ខ្មែរ עִבְרִית ᠮᠣᠩᠭᠣᠯ',
+  'non\u00a0breaking, ideographic\u3000space',
+]
+// A selector belongs to the one emoji before it.
+const MISPLACED = ['a\ufe0f', '1\ufe0f', '\u2764\ufe0f\ufe0f', ' \ufe0e']
+
+test('checks the text of arguments', () => {
+  const tools = allowedTools(SERVERS, ['aws-docs'])
+  const call = (phrase: string) => toCall(tools, { id: 'a', name: SEARCH, input: JSON.stringify({ search_phrase: phrase }) })
+  for (const text of [...OUTSIDE.map((code) => `a${String.fromCodePoint(code)}`), ...MISPLACED]) {
+    expect(call(text), JSON.stringify(text)).toMatchObject({ input: {}, refused: expect.any(String) })
+  }
+  for (const text of ORDINARY) {
+    expect(call(text), JSON.stringify(text)).toEqual(expect.not.objectContaining({ refused: expect.anything() }))
+  }
+})
+
 test('ends the reply when the model asks only for a tool that is not offered', async () => {
   const { lines } = await run({ body: on, events: asking(['aws-docs___aws___other', '{}']) })
   expect(lines).toEqual([{ type: 'done', stopReason: 'tool_refused' }])
