@@ -169,6 +169,23 @@ describe('the memory routes', () => {
     })
   })
 
+  test('checks the characters of a memory', async () => {
+    const outside = [0xfe00, 0xfe0f, 0xe0100, 0xe01ef, 0x3164, 0x115f, 0x1160, 0xffa0, 0x2800, 0x34f, 0x180b, 0x17b4, 0x16fe4, 0x13441, 0x1d159]
+    for (const text of [...outside.map((code) => `a${String.fromCodePoint(code)}`), 'a\ufe0f', '1\ufe0f', '❤\ufe0f\ufe0f']) {
+      expect((await add(A, text)).status, JSON.stringify(text)).toBe(400)
+    }
+    expect(aws.calls).toEqual([])
+    const ordinary = [
+      'I \u2764\ufe0f tea, press 1\ufe0f\u20e3 🏳\ufe0f\u200d🌈 👩🏽\u200d💻',
+      'می\u200cخواهم क्\u200dष 中文 한국어',
+      'non\u00a0breaking \u263a\ufe0e',
+    ]
+    for (const [index, text] of ordinary.entries()) {
+      expect((await add([A, B, C][index]!, text)).status, JSON.stringify(text)).toBe(200)
+    }
+    expect((await listed()).map((memory: { text: string }) => memory.text).sort()).toEqual([...ordinary].sort())
+  })
+
   test('delete all removes every record, however it was written', async () => {
     await add(A, 'one')
     aws.items.set('alice/memory#odd id!', { sub: { S: 'alice' }, id: { S: 'memory#odd id!' } })

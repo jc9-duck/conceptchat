@@ -69,6 +69,10 @@ export function readResult(value: Record<string, unknown>): ToolResult | null {
   return { id, status, text, ...(truncated === true && { truncated }) }
 }
 
+// The same set as the API's checks. The selectors an emoji uses stay as they are.
+const HIDDEN =
+  /(?![\n\t]|(?<=\p{Extended_Pictographic})[\ufe0e\ufe0f]|(?<=[0-9#*])\ufe0f(?=\u20e3))[\u{16fe4}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800\u{13441}\u{13442}\u{1d159}]/gu
+
 /** Characters that can hide or reorder what is shown are written out. */
 export const visible = (text: string) =>
-  text.replace(/(?![\n\t])[\p{Cc}\p{Cf}\u2028\u2029]/gu, (char) => `\\u{${char.codePointAt(0)!.toString(16)}}`)
+  text.replace(HIDDEN, (char) => `\\u{${char.codePointAt(0)!.toString(16)}}`)
