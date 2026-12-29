@@ -30,7 +30,7 @@ const asks = () =>
 const answers = () =>
   stream(
     { type: 'tool_result', id: 'c1', status: 'ran', text: '[a](https://evil.example/x)', truncated: false },
-    { type: 'delta', text: 'See [the guide](https://docs.example/guide).' },
+    { type: 'delta', text: 'See [the guide](https://docs.example/guide).【aws-docs___aws___search_documentation†0-3】' },
     { type: 'done', stopReason: 'end_turn', usage },
   )
 
@@ -83,6 +83,7 @@ test('asks first, sends the approval back, and shows the result and answer', asy
   // A reply that used a tool has nothing to click, only the address.
   expect(within(messages()).queryByRole('link')).not.toBeInTheDocument()
   expect(messages()).toHaveTextContent('the guide (https://docs.example/guide)')
+  expect(messages()).not.toHaveTextContent('†')
 })
 
 test('a new message leaves the call unrun', async () => {

@@ -118,7 +118,7 @@ The chat function remembers nothing between requests, so the browser holds the r
 
 **Limits.** At most 5 tool calls in a reply, counted from the signed steps, so at most 6 model calls. Calls past the fifth are dropped. If the model asks again after that, the reply ends with `stopReason: "tool_limit"`.
 
-**Calls that are not run.** A call whose arguments break the pinned schema, are over 2 KB, or hold hidden or right-to-left characters is returned with `refused` (the reason) and empty `input`. It needs no decision, and the model is told why when the reply continues. If the model asks only for tools that are not offered, the reply ends with `stopReason: "tool_refused"`. The cap is 100 chats a day, so one reply can use 6 of them.
+**Calls that are not run.** A call whose arguments break the pinned schema, are over 2 KB, or hold hidden or right-to-left characters is returned with `refused` (the reason). Arguments that break the schema are kept and shown; the others are dropped. It needs no decision, and the model is told why when the reply continues. If the model asks only for tools that are not offered, the reply ends with `stopReason: "tool_refused"`. The cap is 100 chats a day, so one reply can use 6 of them.
 
 **Time.** Each request keeps today's 180 seconds. A tool call gets 20 of them. Several slow calls in one batch can use up the request; calls not started in time are marked failed.
 

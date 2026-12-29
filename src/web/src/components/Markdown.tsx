@@ -82,6 +82,12 @@ const unlinkedComponents: Components = {
   ),
 }
 
+/**
+ * Some models mark sources as 【server___tool†lines】, which means nothing to a
+ * reader. Only marks that name one of our tools are removed.
+ */
+const TOOL_CITATION = /【[\w-]+___[\w-]+†[^】\n]*】/g
+
 export const Markdown = memo(function Markdown({ text, unlinked }: { text: string; unlinked?: boolean }) {
   // Keeps footnote IDs from repeating between replies.
   const prefix = useId()
@@ -94,7 +100,7 @@ export const Markdown = memo(function Markdown({ text, unlinked }: { text: strin
           urlTransform={safeUrl}
           components={unlinked ? unlinkedComponents : components}
         >
-          {text}
+          {text.replace(TOOL_CITATION, '')}
         </ReactMarkdown>
       </div>
     </PlainOnFailure>
