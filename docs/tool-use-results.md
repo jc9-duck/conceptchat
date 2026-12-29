@@ -59,9 +59,9 @@ Each step is asked once, so one odd answer can fail a model. Rerun anything that
 | --- | --- | --- |
 | The four models first listed here (11 model and effort pairs), expected | 33 | about USD 0.01 |
 | The same four, at most | 44 | about USD 0.12 |
-| Each discovered model, expected and at most | 3 and 4 | under USD 0.01 and at most USD 0.04 |
+| Each discovered model, expected and at most | 3 and 4 | under USD 0.01 and at most USD 0.12 |
 
-With 30 discovered models that is 123 calls expected, 164 at most, and at most about USD 1.35. The real number is not known until the dry run. "Expected" assumes 400 input and 300 output tokens a call; "at most" assumes 1,500 input tokens and the full 4,096 output limit. Both are estimates from list prices, not measurements. Only throttled or failed requests are retried, once, by the SDK. These calls are outside the app's chat cap.
+With 30 discovered models that is 123 calls expected, 164 at most, and at most about USD 3.75 (every model priced at the [limit](../config/README.md#the-price-limit)). The real number is not known until the dry run. "Expected" assumes 400 input and 300 output tokens a call; "at most" assumes 1,500 input tokens and the full 4,096 output limit. Both are estimates from list prices, not measurements. Only throttled or failed requests are retried, once, by the SDK. These calls are outside the app's chat cap.
 
 It runs with your permissions, not the chat function's, so it does not test the IAM policy.
 

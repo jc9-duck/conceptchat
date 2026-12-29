@@ -6,7 +6,7 @@
     { "prefix": "openai.gpt-oss" }
   ],
   "discovery": {
-    "maxModelUsdPerChat": 0.01,
+    "maxModelUsdPerChat": 0.03,
     "testTokens": 100,
     "families": [
       { "prefix": "nvidia.nemotron", "publisher": "NVIDIA" },

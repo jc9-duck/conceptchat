@@ -54,10 +54,10 @@ The cap is 100 chats a day and 2,000 a month, for all users and both APIs togeth
 
 | What the largest chat holds | Most expensive of today's models | Default model (Nemotron 3 Super) | Any model the [price limit](../config/README.md#which-models-are-offered) admits |
 | --- | --- | --- | --- |
-| Conversation only | **USD 21** (Qwen3 Next 80B) | USD 16 | USD 21 |
-| With memory | **USD 33** (Gemma 3 27B) | USD 26 | USD 40 |
-| With tools | **USD 43** (Nemotron Nano 12B v2) | USD 34 | USD 57 |
-| With tools and memory | **USD 55** (Nemotron Nano 12B v2) | USD 43 | USD 75 |
+| Conversation only | **USD 21** (Qwen3 Next 80B) | USD 16 | USD 61 |
+| With memory | **USD 33** (Gemma 3 27B) | USD 26 | USD 61 |
+| With tools | **USD 43** (Nemotron Nano 12B v2) | USD 34 | USD 61 |
+| With tools and memory | **USD 55** (Nemotron Nano 12B v2) | USD 43 | USD 61 |
 
 One day at the cap is a twentieth of each figure: up to about USD 2.75 today. The account's budget is USD 20 a month, shared with everything else in the account, and it only warns.
 
@@ -92,7 +92,7 @@ The tool cases are upper bounds: the 64 KB and the 24 KB share the results betwe
 
 Example, Nemotron 3 Super with tools and memory: 121,600 x 0.15 / 1,000,000 = USD 0.01824, plus 4,096 x 0.65 / 1,000,000 = USD 0.00266, plus USD 0.0006, is USD 0.0215 a chat and **USD 43.00** for 2,000.
 
-"Any model the price limit admits" takes the dearest input price that still passes the limit (USD 0.01 / 32,768 = USD 0.305 per million) with an output price near zero. The check finds models by itself, so a new one can be dearer than today's, up to that column.
+"Any model the price limit admits" is 2,000 x (USD 0.03 + 0.0006), about **USD 61**. The check finds models by itself, so a new one can cost more than today's, up to that. It is the same in every row because the limit caps the price of the largest request, not each price: a model priced mostly on input would reach USD 61 only with tools and memory (up to USD 0.247 per million), and one priced mostly on output could reach it with a plain conversation and a full reply (up to USD 7.32 per million).
 
 **For each of the 16 models** the owner's probe found on 2026-12-28, USD for 2,000 of the largest chats. Prices are per million tokens, from [AWS's price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json) (read 2026-12-29, published that day). For Qwen3 Next the table uses the [pricing page](https://aws.amazon.com/bedrock/pricing/)'s USD 0.15 input (read 2026-12-27, not re-read); the price list, which the price limit reads, says USD 0.14.
 
@@ -126,9 +126,9 @@ Example, Nemotron 3 Super with tools and memory: 121,600 x 0.15 / 1,000,000 = US
 
 #### The limits
 
-**The [price limit](../config/README.md#which-models-are-offered) does not count memory or tool results.** It admits a model if 32,768 input tokens and 4,096 output tokens cost at most USD 0.01. A chat that holds more costs more than USD 0.01 ([#217](https://github.com/jc9-duck/openchat/issues/217)).
+**The [price limit](../config/README.md#which-models-are-offered) counts the largest request** ([#217](https://github.com/jc9-duck/openchat/issues/217)). It admits a model if 121,582 input tokens (the tools and memory case above) and 4,096 output tokens cost at most USD 0.03. The size comes from the code's constants, the memory defaults and `config/tools.json`, and is counted with tools on or off. It does **not** count higher memory settings, your own tool servers, or tokens a model adds itself, so with any of those one chat can cost more than USD 0.03. It was USD 0.01 for 32,768 input tokens until 2026-12-29; against that day's price list, the same models pass both. Gemma 3 27B is closest to the new limit, at USD 0.0295, so a small price rise would remove it.
 
-**The worst case does not fit the budget.** To keep it under USD 20 with today's models, the monthly cap would have to be about 930 chats on the default model with tools and memory, 730 with the dearest tool model, and 530 for any model the price limit admits. The cap has not been changed. To change a limit, see the [runbook](../infra/README.md#chat-f-29-f-30).
+**The worst case does not fit the budget.** To keep it under USD 20 with today's models, the monthly cap would have to be about 930 chats on the default model with tools and memory, 730 with the dearest tool model, and 650 for any model the price limit admits. The cap has not been changed. To change a limit, see the [runbook](../infra/README.md#chat-f-29-f-30).
 
 **A typical chat** of 1,500 input and 1,500 output tokens (answer and reasoning at Medium, a guess) on the default model is about USD 0.0012. A full set of memories in English adds roughly 2,500 input tokens (an estimate), about USD 0.0004. API Gateway and DynamoDB add a few millionths of a dollar each.
 
@@ -152,11 +152,11 @@ Each run asks each [discovered model](../config/README.md#which-models-are-offer
 
 **Chat with tools (#150).** Every model call, including each continuation after an approval, counts against the cap, so a reply with one approved call uses 2 chats and one with five separate calls uses 6. The chat function is billed while it waits for a tool. A request that continues a reply can hold up to 64 KB from the browser and 24 KB of new results, so the largest one costs two to three times a plain chat, and the [worst month](#worst-month-at-the-cap) goes from about USD 21 to **about USD 43** without memory and **USD 55** with it. The owner kept the caps when the estimate was about USD 42 (#150). The signing key is a random value in the function's settings: no secret service, no charge.
 
-**Tool tests (#150), only with `tools_enabled`.** Each model and level is tested once, with 3 calls, when it first passes; a failure is tested once more. The owner's probe of 16 models made 71 calls for about USD 0.0034. Worst case for 40 pairs, every call using its whole output: about USD 1.20, once. A new test version tests them all again.
+**Tool tests (#150), only with `tools_enabled`.** Each model and level is tested once, with 3 calls, when it first passes; a failure is tested once more. The owner's probe of 16 models made 71 calls for about USD 0.0034. Worst case for 40 pairs, every call using its whole output: about USD 1.20 with today's prices or less, and about USD 3.60 at the price limit, once. A new test version tests them all again.
 
-A deploy adds a run only with `--check-models`, or when it creates the check. These are estimates from AWS's prices; nothing has been measured. The bounds are the price limit, the schedule (once a day), no rerun of a failed run, at most one retry of a request, `chat_max_output_tokens`, and the time limit of each call. The chat cap does not count these calls, so add them to the [capped figures](#chat-f-29-f-30). `chat_enabled = false` stops them.
+A deploy adds a run only with `--check-models`, or when it creates the check. These are estimates from AWS's prices; nothing has been measured. The bounds are the price limit, the schedule (once a day), no rerun of a failed run, at most one retry of a request, `chat_max_output_tokens`, and the time limit of each call. The worst-case row uses prices like today's. At the price limit, a model priced mostly on output can cost up to USD 0.03 a call, so 40 such pairs would be about USD 1.20 a run and USD 37 a month. The chat cap does not count these calls, so add them to the [capped figures](#chat-f-29-f-30). `chat_enabled = false` stops them.
 
-**Models and the chat cap.** Every offered model is within the price limit, but the limit counts only the conversation. The [capped figures](#worst-month-at-the-cap) show what memory and tool results add.
+**Models and the chat cap.** Every offered model is within the price limit, which counts memory at its defaults and tool results. The [capped figures](#worst-month-at-the-cap) show what it leaves out.
 
 [EventBridge Scheduler](https://aws.amazon.com/eventbridge/pricing/) includes 14 million invocations a month free (read 2026-12-28); this uses about 31. Lambda and DynamoDB use is a few requests a day. Each app load adds one `GET /models` request and one read, and each chat one more read.
 
@@ -174,7 +174,7 @@ The IAM roles, OIDC provider, and STS calls have no charge. There is no point-in
 
 - Each chat with memory reads the records once and makes one KMS request per memory, at most 20 by default. Loading the app or opening the panel does the same. At the 100-a-day chat limit that is about 2,000 KMS requests a day; the monthly cap of 2,000 chats holds it to about 40,000 a month against 20,000 free, about USD 0.06 a month, plus the requests from loading the app.
 - A short note that the model cannot save memories is input on every message, with memory or without: about 60 tokens (an estimate) (#206).
-- **The text is input to the model on every message.** At the defaults it is at most 10,000 characters, roughly 2,500 tokens of English (an estimate) and at most about 30,600 by the byte rule, on each request, including each continuation after a tool approval. `memory_max_count` and `memory_max_chars` set it. The [worst month](#worst-month-at-the-cap) counts it; the model price limit (`maxModelUsdPerChat`) does not.
+- **The text is input to the model on every message.** At the defaults it is at most 10,000 characters, roughly 2,500 tokens of English (an estimate) and at most about 30,600 by the byte rule, on each request, including each continuation after a tool approval. `memory_max_count` and `memory_max_chars` set it. The [worst month](#worst-month-at-the-cap) and the model price limit (`maxModelUsdPerChat`) count it at the defaults, not at higher settings.
 
 ## Budgets are not a spending cap
 

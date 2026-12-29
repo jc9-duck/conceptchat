@@ -1,8 +1,11 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { handleChat } from '../src/chat/handle'
+import { MAX_TOOL_BODY_BYTES } from '../src/chat/limits'
 import { testChoice } from '../src/chat/probe'
+import { MAX_RESULTS_BYTES } from '../src/chat/tool-steps'
 import { checkModels } from '../src/models/check'
-import { candidates, largestChatUsd, readPrices } from '../src/models/discovery'
+import { candidates, DEFAULT_MEMORY, LARGEST_INPUT_BYTES, readPrices } from '../src/models/discovery'
 import { addedModels, type Status } from '../src/models/status'
 
 const NOW = new Date('2026-12-28T12:00:00Z')
@@ -72,9 +75,66 @@ describe('which listed models are asked', () => {
   ])('never %s', (_, model) => {
     expect(candidates([model], prices, 4096)).toEqual({ found: [], skipped: [] })
   })
+})
 
-  test('the four former catalog models are within the price limit', () => {
-    expect(largestChatUsd({ inputUsdPerMillion: 0.15, outputUsdPerMillion: 1.2 }, 4096)).toBeLessThanOrEqual(0.01)
+describe('the price limit counts the largest request (#217)', () => {
+  const variables = readFileSync(new URL('../../../infra/dev/variables.tf', import.meta.url), 'utf8')
+  const defaultOfVariable = (name: string) =>
+    Number(new RegExp(`variable "${name}" \\{[^}]*?default\\s*=\\s*(\\d+)`).exec(variables)?.[1])
+
+  const offered = (input: number, output: number) =>
+    candidates([listed(GEMMA, 'Gemma')], readPrices(rows([[GEMMA, 'Gemma', input, output]])), 4096).found.length === 1
+
+  test('the memory it counts is what OpenTofu sets by default', () => {
+    expect(DEFAULT_MEMORY).toEqual({
+      maxMemories: defaultOfVariable('memory_max_count'),
+      maxChars: defaultOfVariable('memory_max_chars'),
+    })
+  })
+
+  test('the request holds the tool continuation, its results, full memory and the tools', () => {
+    const memoryBytes = 3 * DEFAULT_MEMORY.maxMemories * DEFAULT_MEMORY.maxChars
+    const rest = LARGEST_INPUT_BYTES - MAX_TOOL_BODY_BYTES - MAX_RESULTS_BYTES - memoryBytes
+    // The instruction around the memories, and the tool definitions.
+    expect(rest).toBeGreaterThan(0)
+    // The figure docs/cost.md uses. Update it and the docs together.
+    expect(LARGEST_INPUT_BYTES).toBe(121_582)
+  })
+
+  // Prices per million tokens of the models found on 2026-12-28, read 2026-12-29.
+  test.each([
+    ['Gemma 3 27B', 0.23, 0.38],
+    ['Nemotron Nano 12B v2', 0.2, 0.6],
+    ['Ministral 3 14B', 0.2, 0.2],
+    ['Qwen3 Next 80B', 0.15, 1.2],
+    ['Nemotron 3 Super', 0.15, 0.65],
+    ['gpt-oss-120b', 0.15, 0.6],
+    ['Qwen3 32B', 0.15, 0.6],
+    ['Qwen3 Coder 30B', 0.15, 0.6],
+    ['Ministral 3 8B', 0.15, 0.15],
+    ['Ministral 3 3B', 0.1, 0.1],
+    ['Gemma 3 12B', 0.09, 0.29],
+    ['GLM 4.7 Flash', 0.07, 0.4],
+    ['gpt-oss-20b', 0.07, 0.3],
+    ['Nemotron Nano 3 30B', 0.06, 0.24],
+    ['Nemotron Nano 9B v2', 0.06, 0.23],
+    ['Gemma 3 4B', 0.04, 0.08],
+  ])('%s stays offered', (_, input, output) => {
+    expect(offered(input, output)).toBe(true)
+  })
+
+  // The closest of the models left out on 2026-12-29.
+  test.each([
+    ['Qwen3 235B', 0.22, 0.88],
+    ['MiniMax M2', 0.3, 1.2],
+    ['DeepSeek V3.1', 0.58, 1.68],
+  ])('%s stays left out', (_, input, output) => {
+    expect(offered(input, output)).toBe(false)
+  })
+
+  test('a model that only a plain chat would fit is left out', () => {
+    // 32 KB and a reply cost under USD 0.01; the largest request costs over 0.03.
+    expect(offered(0.29, 0.12)).toBe(false)
   })
 })
 

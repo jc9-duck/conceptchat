@@ -6,7 +6,11 @@
  */
 import { ListFoundationModelsCommand, type BedrockClient, type FoundationModelSummary } from '@aws-sdk/client-bedrock'
 import catalog from '../../../../config/models.json'
-import { MAX_BODY_BYTES } from '../chat/limits'
+import { MAX_TOOL_BODY_BYTES } from '../chat/limits'
+import { MAX_RESULTS_BYTES } from '../chat/tool-steps'
+import { systemText } from '../memory/chat'
+import { allowedTools, toolSpecs } from '../tools/chat-tools'
+import { SERVERS } from '../tools/config'
 
 export interface Price {
   inputUsdPerMillion: number
@@ -77,13 +81,28 @@ export function readPrices(list: PriceList): Map<string, Price> {
   return prices
 }
 
+/** The memory defaults in infra/dev/variables.tf; a test keeps them the same. Higher settings are not counted. */
+export const DEFAULT_MEMORY = { maxMemories: 20, maxChars: 500 }
+
+// The most bytes one memory character can be once quoted and sent is 3.
+const fullMemory = Array<string>(DEFAULT_MEMORY.maxMemories).fill('\u20ac'.repeat(DEFAULT_MEMORY.maxChars))
+const committedTools = toolSpecs(allowedTools(SERVERS, SERVERS.map(({ id }) => id)))
+
 /**
- * The model cost of a full conversation and a full reply: a byte is at most a
- * token. Not the most a chat can cost: memory and tool results are left out
- * (#217, docs/cost.md).
+ * The input of the largest request (#217): one that continues a tool reply,
+ * with new results, full memory, and the tools in config/tools.json. Counted
+ * whether or not tools are on, so that the setting does not change which models
+ * are offered. Your own tool servers are not counted.
  */
+export const LARGEST_INPUT_BYTES =
+  MAX_TOOL_BODY_BYTES +
+  MAX_RESULTS_BYTES +
+  Buffer.byteLength(systemText(fullMemory, true)) +
+  Buffer.byteLength(JSON.stringify(committedTools))
+
+/** The model cost of that request and a full reply: a byte is at most a token. */
 export const largestChatUsd = (price: Price, maxTokens: number) =>
-  (MAX_BODY_BYTES * price.inputUsdPerMillion + maxTokens * price.outputUsdPerMillion) / 1_000_000
+  (LARGEST_INPUT_BYTES * price.inputUsdPerMillion + maxTokens * price.outputUsdPerMillion) / 1_000_000
 
 /** A model chat could call: text in, text streamed out, on demand, and not being retired. */
 const usable = (model: FoundationModelSummary) =>
