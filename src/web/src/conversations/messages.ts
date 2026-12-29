@@ -14,4 +14,14 @@ export const REASONS: Record<Code, string> = {
   throttled: 'Too many requests at once. Wait a few seconds and try again.',
   network: "Couldn't reach the server.",
   failed: 'The server reported an error.',
+  not_verified: 'This app did not save that record as it is, so it can only be deleted.',
+}
+
+export const MEMORY_REASONS: Record<Code, string> = {
+  ...REASONS,
+  saving_unavailable: "Memory isn't available for this account.",
+  not_found: 'That memory no longer exists.',
+  limit_reached: 'The limit on memories is reached. Delete one first.',
+  invalid_request: 'It may be too long, or hold hidden characters.',
+  unavailable: 'Memory is temporarily unavailable. Try again shortly.',
 }

@@ -15,7 +15,18 @@ export interface ToolActions {
   onDecide: (replyId: string, callId: string, decision: Decision) => void
 }
 
-export function Thread({ controls, below, tools }: { controls: ReactNode; below: ReactNode; tools: ToolActions }) {
+export function Thread({
+  controls,
+  below,
+  tools,
+  onRemember,
+}: {
+  controls: ReactNode
+  below: ReactNode
+  tools: ToolActions
+  /** Present where memory is available (#165). Offered on the user's own messages only. */
+  onRemember?: (text: string) => void
+}) {
   return (
     <ThreadPrimitive.Root className="thread">
       {/* Focusable so keyboard users can scroll the message history. */}
@@ -27,13 +38,16 @@ export function Thread({ controls, below, tools }: { controls: ReactNode; below:
       >
         <ThreadPrimitive.Messages>
           {({ message }) => {
-            const { notice, waiting, usage, steps, tail = '', approval } = message.metadata.custom as {
+            const { notice, waiting, usage, steps, tail = '', approval, memories, memoryMissed, unlinked } = message.metadata.custom as {
               notice?: string
               waiting?: boolean
               usage?: Spend
               steps?: ToolStep[]
               tail?: string
               approval?: Approval
+              memories?: number
+              memoryMissed?: boolean
+              unlinked?: boolean
             }
             const text = message.content.map((part) => (part.type === 'text' ? part.text : '')).join('')
             const reply = message.role === 'assistant'
@@ -48,6 +62,7 @@ export function Thread({ controls, below, tools }: { controls: ReactNode; below:
                     <ToolCards
                       step={step}
                       approval={index === steps.length - 1 ? approval : undefined}
+                      memories={memories}
                       serverName={tools.serverName}
                       onDecide={(callId, decision) => tools.onDecide(message.id, callId, decision)}
                     />
@@ -55,7 +70,8 @@ export function Thread({ controls, below, tools }: { controls: ReactNode; below:
                 ))}
                 {reply ? (
                   // A tool's result can steer a reply, so its links are not followed.
-                  <Markdown text={steps ? tail : text} unlinked={steps !== undefined} />
+                  // Nor where one could carry a memory out (#165).
+                  <Markdown text={steps ? tail : text} unlinked={steps !== undefined || unlinked} />
                 ) : (
                   <div className="message-text">{text}</div>
                 )}
@@ -65,10 +81,20 @@ export function Thread({ controls, below, tools }: { controls: ReactNode; below:
                     {notice}
                   </p>
                 )}
-                {reply && !arriving && <ReplyUsage usage={usage} />}
+                {memoryMissed && (
+                  <p className="message-status" role="alert">
+                    Some or all of your memories couldn't be read, so this reply didn't use them.
+                  </p>
+                )}
+                {reply && !arriving && <ReplyUsage usage={usage} memories={memories} />}
                 {!arriving && !approval && (
                   <div className="message-actions">
                     {text !== '' && <CopyButton label="Copy message" getText={() => text} />}
+                    {!reply && onRemember && (
+                      <button type="button" className="button button-small" onClick={() => onRemember(text)}>
+                        Add to memory
+                      </button>
+                    )}
                     {reply && (
                       <AuiIf condition={(state) => state.message.isLast && !state.thread.isRunning}>
                         <ActionBarPrimitive.Reload className="button button-small">Regenerate</ActionBarPrimitive.Reload>

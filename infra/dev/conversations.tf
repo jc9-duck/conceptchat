@@ -25,11 +25,31 @@ locals {
 
   conversation_external_keys = [for user in values(local.conversation_slots) : user.kms_key_arn if user.kms_key_arn != null]
 
-  # The browser adds the ID token in X-Id-Token.
+  # The browser adds the ID token in X-Id-Token. Memories (#165) are served by
+  # the same function.
   conversation_paths = {
     conversations = ["GET"]
     conversation  = ["GET", "PUT", "DELETE"]
+    memories      = ["GET", "DELETE"]
+    memory        = ["PUT", "DELETE"]
   }
+
+  # What each is called under the API root.
+  conversation_urls = {
+    conversations = "conversations"
+    conversation  = "conversations/*"
+    memories      = "memories"
+    memory        = "memories/*"
+  }
+
+  # For the chat function too, which reads memories with the user's session.
+  user_data_environment = var.enable_cognito ? {
+    TABLE            = aws_dynamodb_table.conversations[0].name
+    DATA_ROLE_ARN    = aws_iam_role.conversation_data[0].arn
+    USER_KEYS        = jsonencode({ for slot, sub in local.conversation_subs : sub => local.conversation_key_arns[slot] })
+    MAX_MEMORIES     = tostring(var.memory_max_count)
+    MAX_MEMORY_CHARS = tostring(var.memory_max_chars)
+  } : {}
 
   conversation_resources = {
     for pair in setproduct(keys(local.apis), keys(local.conversation_paths)) :
@@ -399,6 +419,19 @@ resource "aws_dynamodb_resource_policy" "conversations" {
 }
 
 # ---------------------------------------------------------------------------
+# Memory (#165): items in the table above. Their signing key, which a user's
+# session cannot read, is in the state and in two functions' settings, like the
+# tools key. Replacing it leaves every saved memory unverified.
+# ---------------------------------------------------------------------------
+
+resource "random_password" "memory_signing_key" {
+  count = local.cognito_count
+
+  length  = 64
+  special = false
+}
+
+# ---------------------------------------------------------------------------
 # Function: its own role may only write its logs
 # ---------------------------------------------------------------------------
 
@@ -464,17 +497,15 @@ resource "aws_lambda_function" "conversations" {
   source_code_hash = data.archive_file.conversations[0].output_base64sha256
 
   environment {
-    variables = {
-      CLIENT_ID         = aws_cognito_user_pool_client.web[0].id
-      BUCKET            = aws_s3_bucket.conversations[0].bucket
-      TABLE             = aws_dynamodb_table.conversations[0].name
-      DATA_ROLE_ARN     = aws_iam_role.conversation_data[0].arn
-      USER_KEYS         = jsonencode({ for slot, sub in local.conversation_subs : sub => local.conversation_key_arns[slot] })
-      MAX_CONVERSATIONS = tostring(var.conversation_max_count)
-      MAX_MESSAGES      = tostring(var.conversation_max_messages)
-      MAX_BYTES         = tostring(var.conversation_max_bytes)
-      MAX_VERSIONS      = tostring(var.conversation_max_versions)
-    }
+    variables = merge(local.user_data_environment, {
+      CLIENT_ID          = aws_cognito_user_pool_client.web[0].id
+      BUCKET             = aws_s3_bucket.conversations[0].bucket
+      MAX_CONVERSATIONS  = tostring(var.conversation_max_count)
+      MAX_MESSAGES       = tostring(var.conversation_max_messages)
+      MAX_BYTES          = tostring(var.conversation_max_bytes)
+      MAX_VERSIONS       = tostring(var.conversation_max_versions)
+      MEMORY_SIGNING_KEY = random_password.memory_signing_key[0].result
+    })
   }
 
   depends_on = [aws_iam_role_policy.conversations_function, aws_cloudwatch_log_group.conversations]
@@ -483,19 +514,16 @@ resource "aws_lambda_function" "conversations" {
 resource "aws_lambda_permission" "conversations" {
   for_each = local.conversation_methods
 
-  statement_id  = "apigateway-${each.value.api}-${each.value.path}-${each.value.method}"
-  action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.conversations[0].function_name
-  principal     = "apigateway.amazonaws.com"
-  source_arn = join("", [
-    "${aws_api_gateway_rest_api.main[each.value.api].execution_arn}/${local.api_stage}/${each.value.method}/conversations",
-    each.value.path == "conversation" ? "/*" : "",
-  ])
+  statement_id   = "apigateway-${each.value.api}-${each.value.path}-${each.value.method}"
+  action         = "lambda:InvokeFunction"
+  function_name  = aws_lambda_function.conversations[0].function_name
+  principal      = "apigateway.amazonaws.com"
+  source_arn     = "${aws_api_gateway_rest_api.main[each.value.api].execution_arn}/${local.api_stage}/${each.value.method}/${local.conversation_urls[each.value.path]}"
   source_account = data.aws_caller_identity.current.account_id
 }
 
 # ---------------------------------------------------------------------------
-# Routes, on both APIs: /conversations and /conversations/{id}
+# Routes, on both APIs: /conversations, /memories, and /{id} under each
 # ---------------------------------------------------------------------------
 
 resource "aws_api_gateway_resource" "conversations" {
@@ -514,10 +542,28 @@ resource "aws_api_gateway_resource" "conversation" {
   path_part   = "{id}"
 }
 
+resource "aws_api_gateway_resource" "memories" {
+  for_each = local.apis
+
+  rest_api_id = aws_api_gateway_rest_api.main[each.key].id
+  parent_id   = aws_api_gateway_rest_api.main[each.key].root_resource_id
+  path_part   = "memories"
+}
+
+resource "aws_api_gateway_resource" "memory" {
+  for_each = local.apis
+
+  rest_api_id = aws_api_gateway_rest_api.main[each.key].id
+  parent_id   = aws_api_gateway_resource.memories[each.key].id
+  path_part   = "{id}"
+}
+
 locals {
   conversation_resource_ids = merge(
     { for api, resource in aws_api_gateway_resource.conversations : "${api}/conversations" => resource.id },
     { for api, resource in aws_api_gateway_resource.conversation : "${api}/conversation" => resource.id },
+    { for api, resource in aws_api_gateway_resource.memories : "${api}/memories" => resource.id },
+    { for api, resource in aws_api_gateway_resource.memory : "${api}/memory" => resource.id },
   )
 }
 

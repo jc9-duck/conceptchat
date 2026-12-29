@@ -147,6 +147,7 @@ A call's input must match the pinned schema. Only text content from a result is 
 - Turning one on shows: "Tool calls send what the model asks for, which can include your words, to [the server's name]. Its own retention rules apply, not this app's Zero Data Retention."
 - Each waiting call shows the server, the tool and **the full arguments**, with Approve and Don't allow. There is no "always allow".
 - Results are shown closed, as plain text, never as Markdown or links.
+- With saved memories in use (#165), a call's arguments can include them: the approval request says so, and links in a reply that was given memories while a tool was on are written out.
 - Sending a new message instead of answering abandons the call.
 - "What is still kept when this is On" gains a line about tools.
 

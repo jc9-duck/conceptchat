@@ -4,6 +4,7 @@ import { ApiStatus } from './api/ApiStatus'
 import type { Account } from './auth/AuthGate'
 import type { Availability } from './chat/availability'
 import { useChatRuntime } from './chat/useChatRuntime'
+import { MemoryButton, MemoryPanel } from './components/Memory'
 import { ModelPicker } from './components/ModelPicker'
 import { ModelStatus } from './components/ModelStatus'
 import { Retention } from './components/Retention'
@@ -28,6 +29,10 @@ export function App({
   const { runtime, store, state, api } = useChatRuntime(apiUrl, account.getAccessToken, account.getIdToken, models)
   const [listOpen, setListOpen] = useState(false)
   const listButton = useRef<HTMLButtonElement>(null)
+  // The memory panel, in the same place as the list, so one is open at a time.
+  // `opened` starts a fresh panel for each new draft.
+  const [memory, setMemory] = useState<{ draft: string; opened: number } | null>(null)
+  const memoryButton = useRef<HTMLButtonElement>(null)
   // The list stays open during a delete from it, so its outcome is always seen.
   const [deleting, setDeleting] = useState<string | null>(null)
   // Shown after sign-in until the user asks not to see it (#167).
@@ -41,6 +46,15 @@ export function App({
     if (deleting) return
     setListOpen(false)
     listButton.current?.focus()
+  }
+  const openMemory = (draft = '') => {
+    if (deleting) return
+    setListOpen(false)
+    setMemory((was) => ({ draft, opened: (was?.opened ?? 0) + 1 }))
+  }
+  const closeMemory = () => {
+    setMemory(null)
+    memoryButton.current?.focus()
   }
 
   return (
@@ -75,7 +89,10 @@ export function App({
             aria-expanded={listOpen}
             aria-label="Saved conversations"
             disabled={deleting !== null}
-            onClick={() => setListOpen((open) => !open)}
+            onClick={() => {
+              setMemory(null)
+              setListOpen((open) => !open)
+            }}
           >
             Saved<span className="wide-only"> conversations</span>
           </button>
@@ -89,7 +106,10 @@ export function App({
             </button>
           </div>
         </header>
-        <div className={listOpen ? 'body body-with-list' : 'body'}>
+        <div className={listOpen || memory ? 'body body-with-list' : 'body'}>
+          {memory && (
+            <MemoryPanel key={memory.opened} store={store} state={state} draft={memory.draft} onClose={closeMemory} />
+          )}
           {listOpen && (
             <SavedList
               api={api}
@@ -102,6 +122,7 @@ export function App({
           )}
           <main className="main">
             <Thread
+              onRemember={apiUrl && state.memories.error !== 'saving_unavailable' ? openMemory : undefined}
               controls={
                 <>
                   <ModelPicker store={store} state={state} />
@@ -115,6 +136,14 @@ export function App({
               below={
                 <>
                   <ToolNotice state={state} />
+                  {apiUrl && (
+                    <MemoryButton
+                      ref={memoryButton}
+                      state={state}
+                      expanded={memory !== null}
+                      onClick={() => (memory ? closeMemory() : openMemory())}
+                    />
+                  )}
                   <ModelStatus offer={state.offer} />
                   <Retention store={store} state={state} />
                   <ConversationUsage state={state} />

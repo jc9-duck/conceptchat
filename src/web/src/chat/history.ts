@@ -17,6 +17,8 @@ export interface Approval {
   turns: Turn[]
   choice: Choice
   servers: string[]
+  /** Whether it was asked with memory (#165). */
+  memory: boolean
 }
 
 export const MAX_USER_CHARS = 4_000
@@ -43,6 +45,12 @@ export interface ChatMessage {
   /** Tool calls in this reply, in order. Not saved yet. */
   steps?: ToolStep[]
   approval?: Approval
+  /** How many memories the model was given for this reply (#165). */
+  memories?: number
+  /** Memory was asked for, and some or all of it could not be read. */
+  memoryMissed?: boolean
+  /** Its links could carry a memory out, so they are only written out. */
+  unlinked?: boolean
   /** While regenerating: the reply this one will replace if it completes. */
   replaces?: ChatMessage
 }

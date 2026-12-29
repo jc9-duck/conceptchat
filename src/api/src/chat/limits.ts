@@ -24,6 +24,8 @@ export interface ChatRequest {
   /** MCP servers turned on for this conversation. Empty means no tools. */
   servers: string[]
   toolRun?: ToolRun
+  /** Use the caller's saved memories (#165). Their text is never sent by the browser. */
+  memory: boolean
 }
 
 const hasOnly = (value: Record<string, unknown>, keys: string[]) => Object.keys(value).every((key) => keys.includes(key))
@@ -46,7 +48,7 @@ export function readRequest(body: string | null, isBase64Encoded = false): ChatR
   } catch {
     return null
   }
-  if (!isRecord(parsed) || !hasOnly(parsed, ['messages', 'model', 'effort', 'tools', 'toolRun'])) return null
+  if (!isRecord(parsed) || !hasOnly(parsed, ['messages', 'model', 'effort', 'tools', 'toolRun', 'memory'])) return null
 
   const { messages, model, effort, tools: servers = [] } = parsed
   if (parsed.toolRun === undefined && size > MAX_BODY_BYTES) return null
@@ -56,6 +58,7 @@ export function readRequest(body: string | null, isBase64Encoded = false): ChatR
   if (toolRun === null || (toolRun && !servers.length)) return null
   if (model !== undefined && typeof model !== 'string') return null
   if (effort !== undefined && typeof effort !== 'string') return null
+  if (parsed.memory !== undefined && typeof parsed.memory !== 'boolean') return null
   if (!Array.isArray(messages) || messages.length > MAX_MESSAGES || messages.length % 2 !== 1) return null
 
   const turns: Turn[] = []
@@ -68,5 +71,5 @@ export function readRequest(body: string | null, isBase64Encoded = false): ChatR
     if (content.trim() === '' || content.length > max) return null
     turns.push({ role, content })
   }
-  return { turns, model, effort, servers, ...(toolRun && { toolRun }) }
+  return { turns, model, effort, servers, memory: parsed.memory === true, ...(toolRun && { toolRun }) }
 }

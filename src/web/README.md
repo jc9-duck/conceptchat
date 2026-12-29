@@ -71,6 +71,14 @@ The **Model** and **Effort** menus, inside the message box under the text, list 
 
 The Model button opens a list by publisher, A to Z, newest first by the date each model arrived on Bedrock. It is read once from `GET /models` when the app loads; until it arrives, the message box is disabled. A line under the box says when the list is loading, could not be loaded, or has no model yet, and another says when the models were last checked.
 
+## Memory
+
+**Memory**, under the message box, opens a panel ([`Memory.tsx`](src/components/Memory.tsx)) listing every saved record with its date, to edit, delete, or delete all. **Add to memory** on one of your own messages puts its text in the panel; nothing is saved until you press **Save memory**. Adding works with Zero Data Retention on, and the panel says it is still saved.
+
+The button says how many are in use, and each reply says how many it was given. Their tokens are part of the input tokens Bedrock reports, and so of the estimated cost; there is no separate count. A switch turns memory off for the conversation (not saved; on again for a new or reopened one). The browser sends only that flag and the ID token, never memory text. The list is read when the app loads and when the panel opens, so one added on another device is used after either.
+
+With a tool on, the approval request warns that what you approve can include memories, and links in a reply that was given memories are written out, not clickable. A saved conversation records only the number, so reopened, such a reply has its links written out whether or not a tool was on.
+
 ## Saving and Zero Data Retention
 
 The **Zero Data Retention** toggle is On for every new conversation ([ADR 0001](../../docs/adr/0001-zero-data-retention.md)). While it is On the browser sends no save or delete request, and it asks for the saved list only when you open it.

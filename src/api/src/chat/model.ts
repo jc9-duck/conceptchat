@@ -61,6 +61,11 @@ const STREAM_ERRORS = [
   'validationException',
 ] as const
 
+const refusesSystem = (error: unknown) => {
+  const { name, message } = (error ?? {}) as { name?: unknown; message?: unknown }
+  return name === 'ValidationException' && typeof message === 'string' && /system (message|prompt)/i.test(message)
+}
+
 /** What Bedrock says the request used. Sent to the browser, never logged. */
 export interface Usage {
   inputTokens: number
@@ -97,6 +102,8 @@ export async function startReply(
   choice: Choice,
   /** With tools: what the model may ask for, and the reply's earlier steps. */
   withTools?: { tools: Tool[]; steps: Message[] },
+  /** The user's memories, as written for the model (#165). */
+  system?: string,
 ): Promise<AsyncGenerator<ModelEvent>> {
   const input: ConverseStreamCommandInput = {
     modelId: choice.modelId,
@@ -108,7 +115,18 @@ export async function startReply(
     inferenceConfig: { maxTokens },
     additionalModelRequestFields: choice.requestFields,
   }
-  const response = await client.send(new ConverseStreamCommand(input), { abortSignal }).catch((error: unknown) => {
+  const send = (request: ConverseStreamCommandInput) =>
+    client.send(new ConverseStreamCommand(request), { abortSignal })
+  const sent = system ? send({ ...input, system: [{ text: system }] }) : send(input)
+  const response = await sent
+    .catch((error: unknown) => {
+      // Some models take no system message. A refused request is not billed, so
+      // the same text goes before the first message instead.
+      if (!system || !refusesSystem(error)) throw error
+      const [first, ...rest] = input.messages!
+      return send({ ...input, messages: [{ ...first!, content: [{ text: system }, ...first!.content!] }, ...rest] })
+    })
+    .catch((error: unknown) => {
     // An abort can surface under other names; the caller reads the signal.
     throw abortSignal.aborted ? error : new ChatFailure(toModelFailure(error))
   })
