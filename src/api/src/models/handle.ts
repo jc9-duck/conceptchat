@@ -2,6 +2,7 @@ import type { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { readIdentity } from '../claims'
 import { respond } from '../http'
+import { LAMBDA_SERVERS } from '../tools/servers'
 import { defaultOf } from './default'
 import { addedModels, readStatus } from './status'
 
@@ -27,6 +28,8 @@ export async function handleModels(event: APIGatewayProxyEvent, deps: Deps) {
       default: defaultOf(added, status?.released) ?? null,
       added,
       released: status?.released ?? {},
+      // Which servers a user may turn on. Names only, never addresses.
+      ...(deps.env.TOOLS_ENABLED === 'true' && { toolServers: LAMBDA_SERVERS.map(({ id, name }) => ({ id, name })) }),
     })
   } catch {
     // The app then says the list could not be loaded.

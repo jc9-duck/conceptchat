@@ -60,6 +60,8 @@ locals {
       environment = {
         CLIENT_ID    = aws_cognito_user_pool_client.web[0].id
         STATUS_TABLE = aws_dynamodb_table.model_status[0].name
+        # Lists the servers a user may turn on (#150).
+        TOOLS_ENABLED = tostring(var.tools_enabled)
       }
     }
     chat = {

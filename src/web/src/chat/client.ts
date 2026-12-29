@@ -3,6 +3,7 @@
 // never shown, and nothing is logged.
 import type { Choice } from './catalog'
 import type { Turn } from './history'
+import { readCalls, readResult, type ToolCall, type ToolResult, type ToolRun } from './tools'
 import type { Tokens } from './usage'
 
 /**
@@ -28,6 +29,10 @@ export const NOTICES = {
   not_configured: "Chat isn't set up in this build.",
   stopped: 'Stopped.',
   max_tokens: 'The reply reached its length limit.',
+  tools_unavailable: 'This model cannot use tools right now. Turn them off, or pick another.',
+  tool_limit: 'The reply reached its limit of 5 tool calls.',
+  tool_refused: 'The model asked for a tool that is not available.',
+  approval_lost: 'The approval expired or no longer matches. Ask again.',
   no_room: 'The model used up its reply limit before answering. Try a lower effort or another model.',
   empty: 'The model finished without writing an answer. Try again, or try a lower effort or another model.',
 }
@@ -45,6 +50,7 @@ const SERVER_CODES: readonly Notice[] = [
   'broken',
   'invalid_request',
   'failed',
+  'tools_unavailable',
 ]
 
 const serverCode = (code: unknown, fallback: Notice): Notice =>
@@ -78,8 +84,14 @@ export async function streamReply(options: {
   signal: AbortSignal
   onText: (text: string) => void
   onUsage: (tokens: Tokens) => void
+  /** MCP servers the user turned on. */
+  tools?: string[]
+  /** Present to continue a reply after the user decided. */
+  toolRun?: ToolRun
+  onToolCalls?: (calls: ToolCall[], state: string) => void
+  onToolResult?: (result: ToolResult) => void
 }): Promise<Notice | null> {
-  const { apiUrl, token, turns, choice, signal, onText, onUsage } = options
+  const { apiUrl, token, turns, choice, signal, onText, onUsage, tools, toolRun, onToolCalls, onToolResult } = options
   if (!token) return 'expired'
 
   const idle = new AbortController()
@@ -99,7 +111,7 @@ export async function streamReply(options: {
       response = await fetch(`${apiUrl}/chat`, {
         method: 'POST',
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ messages: turns, ...choice }),
+        body: JSON.stringify({ messages: turns, ...choice, ...(tools?.length && { tools }), ...(toolRun && { toolRun }) }),
         cache: 'no-store',
         credentials: 'omit',
         signal: either,
@@ -132,14 +144,23 @@ export async function streamReply(options: {
         const lines = buffered.split('\n')
         buffered = lines.pop() ?? ''
         for (const line of lines) {
-          const event = JSON.parse(line) as { type?: unknown; text?: unknown; stopReason?: unknown; code?: unknown; usage?: unknown }
+          const event = JSON.parse(line) as Record<string, unknown>
           if (event.type === 'delta' && typeof event.text === 'string') {
             // Blank lines alone are not an answer.
             received ||= event.text.trim() !== ''
             onText(event.text)
+          } else if (event.type === 'tool_calls') {
+            const calls = readCalls(event.calls)
+            if (calls && typeof event.state === 'string') onToolCalls?.(calls, event.state)
+          } else if (event.type === 'tool_result') {
+            const result = readResult(event)
+            if (result) onToolResult?.(result)
           } else if (event.type === 'done') {
             const tokens = tokensIn(event.usage)
             if (tokens) onUsage(tokens)
+            // Waiting for the user: not an empty reply.
+            if (event.stopReason === 'tool_use') return null
+            if (event.stopReason === 'tool_limit' || event.stopReason === 'tool_refused') return event.stopReason
             if (event.stopReason === 'max_tokens') return received ? 'max_tokens' : 'no_room'
             return received ? null : 'empty'
           } else if (event.type === 'error') {

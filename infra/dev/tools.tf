@@ -1,7 +1,6 @@
 # #150: an Amazon Bedrock AgentCore Gateway in front of the MCP servers in
 # config/tools.json. Off by default (tools_enabled). The chat function calls it
-# for a request that turns a server on, which the screen cannot do yet; so can
-# the owner's check, npm run tools:check in src/api. Design and threat
+# for a request that turns a server on; so can the owner's check, npm run tools:check in src/api. Design and threat
 # review: docs/mcp-tools-design.md. Costs: docs/cost.md.
 #
 # Do not add log delivery or exception_level: both can expose what was asked.

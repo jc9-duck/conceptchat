@@ -4,7 +4,7 @@
 
 ## Tools
 
-`tools.json` lists the MCP servers and the only tools that may be called on them (#150). For each tool: the description and input schema the model will see, and arguments added to every call, such as 3 search results. The Gateway (`infra/dev/tools.tf`) makes one target for each server, and `npm run tools:check` compares the file with what the Gateway offers. The chat function enforces the same list: only these tools reach the model or are run, with arguments that fit the schema. The screen cannot turn them on yet.
+`tools.json` lists the MCP servers and the only tools that may be called on them (#150). For each tool: the description and input schema the model will see, and arguments added to every call, such as 3 search results. The Gateway (`infra/dev/tools.tf`) makes one target for each server, and `npm run tools:check` compares the file with what the Gateway offers. The chat function enforces the same list: only these tools reach the model or are run, with arguments that fit the schema. A user turns a server on for one conversation, with the **Tools** button, shown when the chosen model can use tools.
 
 ### Your own servers
 

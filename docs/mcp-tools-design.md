@@ -1,6 +1,6 @@
 # Tools from MCP servers (#150): design
 
-**Status: proposed. Build steps 1 (the Gateway and the owner's check, applied by the owner on 2026-12-28) 2 (the tool test in the model check) and 3 (the loop in the chat function) are written.** The screen has no tools yet. The [threat review](mcp-tools-review.md) is recorded separately. This design follows the [decisions on #150](https://github.com/jc9-duck/openchat/issues/150) and the [probe results](tool-use-results.md). AWS facts were read from AWS's documentation on 2026-12-28; nothing was deployed or called in an AWS account. What could not be confirmed is listed under [Unverified](#unverified).
+**Status: proposed. Build steps 1 (the Gateway and the owner's check, applied by the owner on 2026-12-28) 2 (the tool test in the model check), 3 (the loop in the chat function) and 4 (the screen) are written.** Saving tool calls (step 5) is not: a saved conversation keeps only a reply's text, and **when reopened, its links can be clicked again**. With `tools_enabled`, `GET /models` lists the servers to the screen as `toolServers`. The [threat review](mcp-tools-review.md) is recorded separately. This design follows the [decisions on #150](https://github.com/jc9-duck/openchat/issues/150) and the [probe results](tool-use-results.md). AWS facts were read from AWS's documentation on 2026-12-28; nothing was deployed or called in an AWS account. What could not be confirmed is listed under [Unverified](#unverified).
 
 ## In short
 
