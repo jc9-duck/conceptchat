@@ -3,7 +3,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { App } from './App'
 import type { Memory } from './conversations/api'
 import { LIST } from './test/models'
@@ -236,4 +236,40 @@ test.each([
   ['remembering is hard', null],
 ])('%s', (message, words) => {
   expect(toRemember(message)).toBe(words)
+})
+
+// #220: said at the switch, with nothing to open.
+const NOTE = 'Memories you add are saved, even when this is On.'
+
+test('the switch says memories are saved, On or Off, with no memories', async () => {
+  const user = start()
+  await waitFor(() => expect(memoryCalls()).toHaveLength(1))
+  const toggle = screen.getByRole('switch', { name: 'Zero Data Retention' })
+  expect(toggle).toBeChecked()
+  expect(screen.getByText(NOTE)).toBeVisible()
+  expect(screen.getByText(NOTE).closest('details')).toBeNull()
+
+  await ask(user, 'hi')
+  await user.click(toggle)
+  await waitFor(() => expect(saved).toBeDefined())
+  expect(toggle).not.toBeChecked()
+  expect(screen.getByText(NOTE)).toBeVisible()
+})
+
+test('the note is left out when memory is not available for the account', async () => {
+  const usual = fetchMock.getMockImplementation()!
+  fetchMock.mockImplementation(async (url, init) =>
+    url.includes('/memories') ? json(403, { code: 'saving_unavailable' }) : usual(url, init),
+  )
+  onTestFinished(() => void fetchMock.mockImplementation(usual))
+  start()
+  await waitFor(() => expect(screen.queryByText(NOTE)).not.toBeInTheDocument())
+  expect(screen.queryByRole('button', { name: /^Memory/ })).not.toBeInTheDocument()
+})
+
+test('what is still kept names the Google picture address and the firewall samples', () => {
+  start()
+  const kept = screen.getByText('What is still kept when this is On').closest('details')!
+  expect(kept).toHaveTextContent('name, email address, and the address of your Google picture')
+  expect(kept).toHaveTextContent('firewall also keeps a short sample of web requests, including IP addresses')
 })

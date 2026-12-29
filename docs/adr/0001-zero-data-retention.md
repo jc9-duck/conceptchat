@@ -53,4 +53,4 @@ OpenChat exists to show the difference between a consumer chat that keeps histor
 - A compromised function, including one an administrator changed, can misuse the tokens of users while they are using it, until those tokens expire.
 - **A technical user can trade their own ID token for AWS credentials directly**, skipping the app's limits. They reach only their own data. This is an accepted exception to "the browser gets no direct access".
 - The server sees plaintext: this is not end-to-end encryption.
-- Still kept with Zero Data Retention on: the sign-in record, request metadata, chat counts, and whatever AWS keeps under its abuse-detection policy. CloudTrail records KMS use with the `sub` and conversation ID, never content.
+- Still kept with Zero Data Retention on: the sign-in record (including the Google picture address), request metadata, the firewall's short sample of web requests (with IP addresses), chat counts, and whatever AWS keeps under its abuse-detection policy. CloudTrail records KMS use with the `sub` and conversation ID, never content.
