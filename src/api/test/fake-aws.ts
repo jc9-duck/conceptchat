@@ -19,7 +19,7 @@ export function fakeAws() {
   const items = new Map<string, Item>()
   const objects = new Map<string, { id: string; body: string; keyId: string }[]>()
   const calls: string[] = []
-  const state = { fail: undefined as string | undefined, next: 0, beforeUpdate: undefined as (() => void) | undefined, retryUpdate: false, stsError: undefined as Error | undefined }
+  const state = { policies: [] as (string | undefined)[], fail: undefined as string | undefined, next: 0, beforeUpdate: undefined as (() => void) | undefined, retryUpdate: false, stsError: undefined as Error | undefined }
 
   const hit = (name: string) => {
     calls.push(name)
@@ -27,8 +27,9 @@ export function fakeAws() {
   }
 
   const sts = {
-    send: async (command: { input: { WebIdentityToken: string; RoleArn: string } }) => {
+    send: async (command: { input: { WebIdentityToken: string; RoleArn: string; Policy?: string } }) => {
       hit('AssumeRoleWithWebIdentity')
+      state.policies.push(command.input.Policy)
       if (state.stsError) throw state.stsError
       const sub = JSON.parse(Buffer.from(command.input.WebIdentityToken.split('.')[1], 'base64url').toString()).sub
       if (command.input.RoleArn !== ROLE || !Object.hasOwn(KEYS, sub)) throw named('AccessDenied')
@@ -58,7 +59,8 @@ export function fakeAws() {
         }
         if (op === 'Query') {
           ownItem(input.ExpressionAttributeValues[':sub'])
-          return { Items: [...items.values()].filter((item) => item.sub.S === sub) }
+          const prefix = input.ExpressionAttributeValues[':memory']?.S ?? ''
+          return { Items: [...items.values()].filter((item) => item.sub.S === sub && item.id.S!.startsWith(prefix)) }
         }
         if (op === 'UpdateItem') state.beforeUpdate?.()
         const key = op === 'PutItem' ? input.Item : input.Key
@@ -68,7 +70,8 @@ export function fakeAws() {
         if (op === 'GetItem') return { Item: existing && { ...existing } }
         if (op === 'DeleteItem') items.delete(at)
         if (op === 'PutItem') {
-          if (existing) throw named('ConditionalCheckFailedException')
+          const seen = input.ExpressionAttributeValues?.[':seen']
+          if (seen ? existing?.updatedAt.S !== seen.S : existing) throw named('ConditionalCheckFailedException')
           items.set(at, { ...input.Item })
         }
         if (op === 'UpdateItem') {

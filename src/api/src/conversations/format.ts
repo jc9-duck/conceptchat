@@ -24,6 +24,9 @@ export const MAX_ATTEMPT = 1_000
 /** Far above what chat can report today. Refuses nonsense, not large replies. */
 export const MAX_TOKENS = 1_000_000
 
+/** The most the deployment's memory limit may be set to (infra/dev/variables.tf). */
+export const MAX_SAVED_MEMORIES = 50
+
 export const STATUSES = ['complete', 'stopped', 'failed'] as const
 /** Every effort level a model has had. A test keeps the configured ones within these. */
 export const EFFORTS = ['none', 'low', 'medium', 'high']
@@ -57,6 +60,8 @@ export interface ReplyRecord {
   effort?: string
   /** Absent when the counts never arrived. */
   usage?: { inputTokens: number; outputTokens: number }
+  /** How many memories the model was given (#165). */
+  memories?: number
 }
 
 export interface Message {
@@ -143,13 +148,21 @@ function readParts(value: unknown, max: number, tools: boolean): Part[] | null {
 }
 
 function readReply(value: unknown): ReplyRecord | null {
-  if (!isRecord(value) || !hasOnly(value, ['status', 'model', 'effort', 'usage'])) return null
+  if (!isRecord(value) || !hasOnly(value, ['status', 'model', 'effort', 'usage', 'memories'])) return null
   const { model, effort, usage } = value
   const status = STATUSES.find((known) => known === value.status)
   if (!status || !isKnownModel(model)) return null
   if (effort !== undefined && (typeof effort !== 'string' || !EFFORTS.includes(effort))) return null
 
-  const reply: ReplyRecord = { status, model, ...(effort !== undefined && { effort }) }
+  const { memories } = value
+  if (memories !== undefined && !isWhole(memories, 1, MAX_SAVED_MEMORIES)) return null
+
+  const reply: ReplyRecord = {
+    status,
+    model,
+    ...(effort !== undefined && { effort }),
+    ...(memories !== undefined && { memories }),
+  }
   if (usage === undefined) return reply
   if (!isRecord(usage) || !hasOnly(usage, ['inputTokens', 'outputTokens'])) return null
   const { inputTokens, outputTokens } = usage

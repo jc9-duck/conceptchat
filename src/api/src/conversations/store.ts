@@ -17,6 +17,8 @@ import {
   PutObjectCommand,
   type S3Client,
 } from '@aws-sdk/client-s3'
+import { PREFIX as MEMORY_PREFIX } from '../memory/store'
+import { Refused } from '../session'
 import { messagesOf, schemaFor, type Message } from './format'
 import { titleOf, type Limits, type SaveRequest } from './limits'
 
@@ -40,15 +42,7 @@ export interface Store {
   now: () => Date
 }
 
-/** A refusal with a fixed code. It never carries content. */
-export class Refused extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-  ) {
-    super(code)
-  }
-}
+export { Refused }
 
 interface Sealed {
   version: number
@@ -124,7 +118,8 @@ async function allEntries(store: Store): Promise<Entry[]> {
         ExclusiveStartKey: start,
       }),
     )
-    entries.push(...(page.Items ?? []).map(toEntry))
+    // Memories share the table and are not conversations.
+    entries.push(...(page.Items ?? []).filter((item) => !item.id.S!.startsWith(MEMORY_PREFIX)).map(toEntry))
     start = page.LastEvaluatedKey
   } while (start)
   return entries

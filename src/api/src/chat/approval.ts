@@ -19,7 +19,7 @@ export interface Signed {
 }
 
 /** One unambiguous encoding: fixed field order, and object keys sorted. */
-function canonical(value: unknown): string {
+export function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
   if (value && typeof value === 'object') {
     const entries = Object.entries(value).filter(([, item]) => item !== undefined)

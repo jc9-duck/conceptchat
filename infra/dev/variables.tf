@@ -304,3 +304,25 @@ variable "tools_enabled" {
   default     = false
   nullable    = false
 }
+
+variable "memory_max_count" {
+  description = "Most memories per user. All of them are sent with each message."
+  type        = number
+  default     = 20
+
+  validation {
+    condition     = var.memory_max_count >= 1 && var.memory_max_count <= 50 && floor(var.memory_max_count) == var.memory_max_count
+    error_message = "memory_max_count must be a whole number from 1 to 50."
+  }
+}
+
+variable "memory_max_chars" {
+  description = "Most characters in one memory."
+  type        = number
+  default     = 500
+
+  validation {
+    condition     = var.memory_max_chars >= 1 && var.memory_max_chars <= 1000 && floor(var.memory_max_chars) == var.memory_max_chars
+    error_message = "memory_max_chars must be a whole number from 1 to 1000."
+  }
+}
