@@ -1,6 +1,6 @@
 # Cost inventory
 
-What OpenChat is expected to be charged for. **In the owner's deployment, the OpenTofu state bucket, static frontend, Cognito sign-in, the base API, chat (F-29, F-30), and saved conversations (#139) have been applied.** No costs have been measured per service: every figure here is an expectation. It lists cost drivers from the approved plan; check the linked AWS pricing pages for current rates and free-tier terms. Update it in the same PR as any change that adds a cost driver.
+What OpenChat is expected to be charged for. **In the owner's deployment, the OpenTofu state bucket, static frontend, Cognito sign-in, the base API, chat (F-29, F-30), and saved conversations (#139), the model check, and the tools Gateway (#150) have been applied.** No costs have been measured per service: every figure here is an expectation. It lists cost drivers from the approved plan; check the linked AWS pricing pages for current rates and free-tier terms. Update it in the same PR as any change that adds a cost driver.
 
 ## Inventory
 
@@ -88,7 +88,7 @@ Each run asks each [discovered model](../config/README.md#which-models-are-offer
 | Worst: every model only reasons and each retry uses 4,096 tokens | About USD 0.30 | About **USD 9** |
 | Function time, worst: 900 seconds at 256 MB | Under USD 0.01 | About USD 0.10 |
 
-**Chat with tools (#150).** Every model call, including each continuation after an approval, counts against the cap. A request can carry up to 24 KB of tool results on top of the conversation, so the largest reply step is about twice as large and the [worst month](#chat-f-29-f-30) goes from about USD 21 to **about USD 42** (the owner kept the caps). The signing key is a random value in the function's settings: no secret service, no charge.
+**Chat with tools (#150).** Every model call, including each continuation after an approval, counts against the cap, so a reply with one approved call uses 2 chats and one with five separate calls uses 6. The chat function is billed while it waits for a tool. A request can carry up to 24 KB of tool results on top of the conversation, so the largest reply step is about twice as large and the [worst month](#chat-f-29-f-30) goes from about USD 21 to **about USD 42** (the owner kept the caps). The signing key is a random value in the function's settings: no secret service, no charge.
 
 **Tool tests (#150), only with `tools_enabled`.** Each model and level is tested once, with 3 calls, when it first passes; a failure is tested once more. The owner's probe of 16 models made 71 calls for about USD 0.0034. Worst case for 40 pairs, every call using its whole output: about USD 1.20, once. A new test version tests them all again.
 

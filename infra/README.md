@@ -654,9 +654,11 @@ It lists what the Gateway offers, compares that with the file, and calls the all
 
 **Trying it in the app:** run `bash infra/deploy.sh`, pick a model that passed the tool test (the default has), open **Tools**, turn on a server, and ask something it can look up, such as "Search the AWS docs: what is an AgentCore Gateway?". Approve the call and check that a result and an answer appear.
 
+**Adding it to the app's cost and limits:** approvals send one request after another, so the chat burst is 8 (live) and 6 (local) while tools are on. Tool tests add to the daily model check ([cost](../docs/cost.md#chat-f-29-f-30)). Live checks: [#196](https://github.com/jc9-duck/openchat/issues/196).
+
 **Turning it off:** set `tools_enabled = false` and apply; the Gateway, targets, role, permission and key are removed. Nothing is stored in them.
 
-**Proven on 2026-12-28:** the owner applied it and ran the check. The AWS Knowledge server works as a target without authorization, the Gateway offered its 5 tools, and both allowed tools answered. If a target of your own fails to create, read its status reason in the AgentCore console.
+**Proven on 2026-12-28:** the owner applied it, ran the check, and made approved tool calls from the app. The AWS Knowledge server works as a target without authorization, the Gateway offered its 5 tools, and both allowed tools answered. If a target of your own fails to create, read its status reason in the AgentCore console.
 
 ## Saved conversations (#139)
 

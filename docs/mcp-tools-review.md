@@ -43,3 +43,34 @@ Read on 2026-12-28: the [Platform Terms of Service](https://cognition.com/terms-
 | Limits and ending | No rate limit stated; access can be suspended without notice | A failed call is shown as failed |
 
 **Decided: DeepWiki is not used.** Before it could be added again, Cognition would need to say in writing that another app may call the server for its own users, and what it keeps.
+
+## After the build (2026-12-28)
+
+Steps 1 to 5 are merged. **A coding agent wrote the code and this check of it**, so it is not an independent review. "Met" means the code does it and a test covers it; "live" means the owner also saw it in the deployed app. Test files are in `src/api/test` and `src/web/src`.
+
+### #150's acceptance criteria
+
+| Criterion | State | Evidence | Left |
+| --- | --- | --- | --- |
+| Only approved servers and tools can be called, enforced by the backend | **Met** | `toCall`, `allowedTools` ([`chat-tools.ts`](../src/api/src/tools/chat-tools.ts)), checked again in `runCalls` ([`tool-loop.ts`](../src/api/src/chat/tool-loop.ts)); `tool-loop.test.ts`: another tool, unknown server, tool not offered | The Gateway itself offers every tool (finding 3) |
+| The user approves a call before it changes anything or sends data out | **Met, live** | Signed state, then `decisions` ([`approval.ts`](../src/api/src/chat/approval.ts)); `tool-loop.test.ts`: approve, deny, altered, expired, another user | Within 10 minutes an approval can be replayed; allowed only because every tool is read-only |
+| Results are untrusted and cannot grant permissions | **Met** | A result is only a tool result to the model; every later call needs its own approval; plain text on screen; `tools.test.tsx`, `tool-saving.test.tsx` | Links in a **later** reply can be clicked, though earlier text may carry what a result said |
+| Least access; no one reaches another's credentials or data | **Met in code, untested live** | Gateway role has no permissions, chat role only `InvokeGateway` on one Gateway ([`tools.tf`](../infra/dev/tools.tf)); no user credential reaches a tool; the signature includes `sub` | A second real user (#145, #196) |
+| Timeouts, call limits and caps cover tool loops | **Met, timeouts partly untested** | `MAX_CALLS`, one `reserveChat` for each request, per-call timeout in `runTool`; `tool-loop.test.ts`: five calls, counting | No test of the "no time left" path or of a call timing out |
+| With no servers configured, nothing changes and nothing extra is billed | **Met with `tools_enabled = false`** | `count = 0` in `tools.tf`; `tools_unavailable`; no tool tests (`models.test.ts`) | With tools on and no server listed, tool tests still run. Turning off has not been applied live |
+| A threat review is recorded before the first deployment | **Met** | This document | Not independent (#168) |
+
+### The findings
+
+| # | State | Evidence | Left |
+| --- | --- | --- | --- |
+| 1 Links | **Met** for replies that used a tool | [`Markdown.tsx`](../src/web/src/components/Markdown.tsx) `unlinked`; `tools.test.tsx`, `tool-saving.test.tsx` (also reopened) | Later replies; tool replies saved before step 5 |
+| 2 Reader's sites | **Met, live** | Pattern in [`config/tools.json`](../config/tools.json), enforced by `inputProblem`; `tool-loop.test.ts`: another site | What the server does with a redirect is unknown |
+| 3 Every tool offered | **Met in the function; not at the Gateway** | As the first criterion | A fixed tool schema on the target was not tried |
+| 4 Hidden characters | **Met** | `HIDDEN` refuses them in arguments; `visible()` writes them out in arguments, reasons and results; `tool-loop.test.ts`, `tools.test.tsx` | The model's own prose is not rewritten |
+| 5 Signed state | **Met** | Canonical encoding, `timingSafeEqual`; `tool-loop.test.ts` | |
+| 6 Response size | **Met, wiring untested** | `readLimited`; chat passes 64 KB ([`chat.ts`](../src/api/src/chat.ts)); `tools.test.ts` tests the limit at its 1 MB default | No test that chat uses 64 KB |
+| 7 Server's terms | **Not met** | DeepWiki's were read and it was dropped | The AWS Knowledge server's terms are not recorded |
+| 8 Direct Gateway calls | **Accepted** | Needs an IAM permission in the owner's account | |
+
+Also untested: that `GET /models` lists `toolServers` only while tools are on. What is left is filed in [#197](https://github.com/jc9-duck/openchat/issues/197); live checks are in [#196](https://github.com/jc9-duck/openchat/issues/196).

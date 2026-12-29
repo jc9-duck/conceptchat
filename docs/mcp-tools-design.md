@@ -1,6 +1,6 @@
 # Tools from MCP servers (#150): design
 
-**Status: proposed. Build steps 1 (the Gateway and the owner's check, applied by the owner on 2026-12-28) 2 (the tool test in the model check), 3 (the loop in the chat function), 4 (the screen) and 5 (saving) are written.** With `tools_enabled`, `GET /models` lists the servers to the screen as `toolServers`. The [threat review](mcp-tools-review.md) is recorded separately. This design follows the [decisions on #150](https://github.com/jc9-duck/openchat/issues/150) and the [probe results](tool-use-results.md). AWS facts were read from AWS's documentation on 2026-12-28; nothing was deployed or called in an AWS account. What could not be confirmed is listed under [Unverified](#unverified).
+**Status: built (steps 1 to 6) and deployed with one server.** The owner made approved tool calls in the app on 2026-12-28. [Live checks](https://github.com/jc9-duck/openchat/issues/196) are open, and the [review](mcp-tools-review.md#after-the-build-2026-12-28) says what is met. With `tools_enabled`, `GET /models` lists the servers to the screen as `toolServers`. This design follows the [decisions on #150](https://github.com/jc9-duck/openchat/issues/150) and the [probe results](tool-use-results.md). AWS facts were read from AWS's documentation on 2026-12-28; the design itself deployed and called nothing. What could not be confirmed is listed under [Unverified](#unverified).
 
 ## In short
 
@@ -12,12 +12,12 @@
 - At most 5 tool calls in a reply. Every model call counts against the chat cap.
 - Nothing is billed while idle. **The largest possible reply costs about twice as much** as today's, so the worst month at the cap roughly doubles ([cost](#cost)).
 
-## For the owner to decide
+## Decided by the owner
 
-| Question | Recommendation |
+| Question | Decision |
 | --- | --- |
 | Servers | Decided: the AWS Knowledge MCP server. DeepWiki was dropped ([details](#the-servers)) |
-| Worst month rises from about USD 21 to about USD 42 | Keep the caps as they are for the demo; lower `chat_monthly_limit` to 1,000 if that is too much |
+| Worst month rises from about USD 21 to about USD 42 | Caps kept as they are |
 | Chat's request burst | Raise from 3 to 8, so approving calls one after another is not throttled. The steady rate stays at one every 10 seconds |
 
 ## The parts
@@ -213,10 +213,9 @@ Each is one PR, and each can ship without the next.
 
 ## Unverified
 
-Check these in PR 1 unless said otherwise. The owner's apply and `npm run tools:check` on 2026-12-28 settled three questions that were here: a target with no authorization works, the role needs no permissions, and `tools/call` needs no `initialize` first.
+The owner's apply, `npm run tools:check` and use of the app on 2026-12-28 settled: a target with no authorization works, the role needs no permissions, `tools/call` needs no `initialize` first, and Nemotron models answer from a result with reasoning dropped.
 
 - What its rate limit is, and whether it is shared with other Gateway users through a common source address.
 - Whether the Gateway keeps anything of a call, and what the server keeps of a query. No page read says. The screen claims nothing about it.
 - Whether the Gateway calls the server while nobody is using it. It has no charge to us either way, as far as the price list shows.
-- That Bedrock requires the tool definitions on any request whose history holds tool calls, so that they cannot be removed to force a final answer. The design assumes so (PR 3).
-- That models other than Nemotron Super work with their reasoning dropped. PR 2's test shows it.
+- That Bedrock requires the tool definitions on any request whose history holds tool calls. The function always sends them, so this has not been tested.

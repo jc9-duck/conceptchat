@@ -6,7 +6,7 @@ The Lambda functions behind the REST API (F-16, F-17, F-29). Infrastructure: [`i
 | --- | --- | --- |
 | `GET /health` | None | `{"status":"ok"}` |
 | `GET /me` | Cognito access token | `{"sub":"..."}`, the caller's tenant identifier and nothing else |
-| `GET /models` | Cognito access token | When the models were last checked, which levels to leave out, and which discovered models to add (see [Model check](#model-check)) |
+| `GET /models` | Cognito access token | The models on offer, which may use tools, and the tool servers a user may turn on (see [Model check](#model-check)) |
 | `POST /chat` | Cognito access token | The chosen model's reply, streamed (see [Chat](#chat)) |
 | `GET /conversations` | Access and ID token | The caller's saved conversations (see [Saved conversations](#saved-conversations)) |
 | `GET`, `PUT`, `DELETE /conversations/{id}` | Access and ID token | Read, save, or delete one |
@@ -61,9 +61,13 @@ The final `done` event carries `"usage": {"inputTokens": 12, "outputTokens": 34}
 
 **Stop does not stop the model.** Lambda does not interrupt a streaming function when the client disconnects, so generation can continue, and be billed, up to the output limit. A stopped chat also counts toward the cap.
 
-## Model check
+### Tools
 
-With `tools_enabled`, `POST /chat` also accepts `tools` and `toolRun`, so a model can ask for a tool and the user can approve it ([request and stream](../../docs/mcp-tools-design.md#request-and-stream)). The code is in [`chat/tool-loop.ts`](src/chat/tool-loop.ts); only tools in [`config/`](../../config/README.md#tools) can be reached.
+With `tools_enabled`, `POST /chat` also accepts `tools` (server IDs turned on) and `toolRun` (the half-finished reply, the user's decisions, and the server's signature), up to 64 KB with `toolRun` ([request and stream](../../docs/mcp-tools-design.md#request-and-stream)). The stream adds `tool_result` and `tool_calls` events, and `done` can carry `stopReason` `tool_use`, `tool_limit` or `tool_refused`. A model that has not passed the tool test is refused with `400 tools_unavailable`. A request that continues a reply answers 200 before the model is asked, so a refusal from the model then arrives as an `error` line.
+
+The code is in [`chat/tool-loop.ts`](src/chat/tool-loop.ts). Only tools in [`config/`](../../config/README.md#tools) can be reached; at most 5 calls a reply; nothing runs without the user's decision; and each request is counted before anything runs. Arguments and results are never logged.
+
+## Model check
 
 [`model-check.ts`](src/model-check.ts) is not behind the API. With tools on it also tests tool use ([which models get tools](../../config/README.md#which-models-get-tools)). Scheduler and `deploy.sh --check-models` run it ([rules](../../config/README.md#daily-check)). `GET /models` answers, for any signed-in user:
 
@@ -72,6 +76,8 @@ With `tools_enabled`, `POST /chat` also accepts `tools` and `toolRun`, so a mode
   "added": [{ "id": "openai.gpt-oss-20b-1:0", "name": "OpenAI gpt-oss-20b", "provider": "OpenAI", "price": { "inputUsdPerMillion": 0.07, "outputUsdPerMillion": 0.3 }, "efforts": ["low", "medium", "high"] }],
   "released": { "openai.gpt-oss-20b-1:0": "2025-08-05T00:00:00.000Z" } }
 ```
+
+With tools on, a model that passed the tool test also has `"tools": true`, and the body has `toolServers`, each with `id` and `name`.
 
 `default` is the [default model](../../config/README.md#the-default-model), or null when none is offered. `added` is every model on offer; `efforts` is left out for a model with no levels. `released` is when models arrived on Bedrock, for ordering. `checkedAt` is null before the first check, and `added` is then empty. It answers 503 if the result cannot be read, and the app then says the list could not be loaded.
 

@@ -72,7 +72,13 @@ export function Welcome({ onClose }: { onClose: () => void }) {
           , but it may store and review content flagged as possible child sexual abuse material.
         </p>
         <p>
-          If you turn Zero Data Retention off, the conversation is saved, encrypted with a key for your account. This is
+          Some copies of OpenChat offer tools, which are off until you turn them on. A tool call waits for your
+          approval. Once you approve it, what the model asks for, which can include your words, is sent to that tool’s
+          server, outside this app. That server has its own retention rules, and Zero Data Retention does not cover it.
+        </p>
+        <p>
+          If you turn Zero Data Retention off, the conversation is saved, including any tool calls and their results,
+          encrypted with a key for your account. This is
           not end-to-end encryption: the server reads your messages, and whoever runs this copy of OpenChat could change
           who has access. Turning it back on deletes the saved copy, after asking you.
         </p>
@@ -80,7 +86,8 @@ export function Welcome({ onClose }: { onClose: () => void }) {
         <h3>Shared limits</h3>
         <p>
           Everyone shares one limit on chats: 100 a day and 2,000 a month (UTC), unless whoever runs this copy has
-          changed it. Regenerated, stopped, and failed replies can count too.
+          changed it. Regenerated, stopped, and failed replies can count too, and each time you answer a tool request the
+          reply uses one more chat.
         </p>
 
         <h3>Models can be wrong</h3>

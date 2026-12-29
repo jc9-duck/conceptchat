@@ -31,7 +31,7 @@ export function ToolNotice({ state }: { state: Snapshot }) {
   if (!on.length || !models.find((model) => model.id === state.choice.model)?.tools) return null
   return (
     <p className="model-note" role="status" aria-label="Tools notice">
-      Tool calls send what the model asks for, which can include your words, to{' '}
+      Each tool call you approve sends what the model asks for, which can include your words, to{' '}
       {on.map((server) => server.name).join(' and ')}. Its own retention rules apply, not this app's Zero Data Retention.
     </p>
   )

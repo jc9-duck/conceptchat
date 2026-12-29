@@ -299,7 +299,7 @@ variable "conversation_teardown" {
 # ---------------------------------------------------------------------------
 
 variable "tools_enabled" {
-  description = "Create the AgentCore Gateway to the MCP servers in config/tools.json. The app does not use it yet. Threat review: docs/mcp-tools-review.md."
+  description = "Create the AgentCore Gateway to the MCP servers in config/tools.json. The app then offers those tools, each call approved by the user. Threat review: docs/mcp-tools-review.md."
   type        = bool
   default     = false
   nullable    = false
