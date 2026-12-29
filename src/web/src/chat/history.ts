@@ -49,10 +49,22 @@ export interface ChatMessage {
   memories?: number
   /** Memory was asked for, and some or all of it could not be read. */
   memoryMissed?: boolean
-  /** Its links could carry a memory out, so they are only written out. */
+  /** Its links could carry a memory or a tool's result out, so they are only written out. */
   unlinked?: boolean
   /** While regenerating: the reply this one will replace if it completes. */
   replaces?: ChatMessage
+}
+
+/**
+ * From the first tool call on, a reply's links are only written out (#197):
+ * later turns resend that reply's text, so any later reply can carry what a
+ * tool's result told the model, even with tools off or once that turn is no
+ * longer sent. Derived from the calls, which are saved, so it holds when a
+ * conversation is reopened.
+ */
+export function unlinkAfterTools(messages: ChatMessage[]): ChatMessage[] {
+  const first = messages.findIndex((message) => message.steps)
+  return first < 0 ? messages : messages.map((message, i) => (i < first ? message : { ...message, unlinked: true }))
 }
 
 export interface Turn {

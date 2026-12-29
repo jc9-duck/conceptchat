@@ -69,9 +69,10 @@ export function Thread({
                   </div>
                 ))}
                 {reply ? (
-                  // A tool's result can steer a reply, so its links are not followed.
-                  // Nor where one could carry a memory out (#165).
-                  <Markdown text={steps ? tail : text} unlinked={steps !== undefined || unlinked} />
+                  // A tool's result can steer a reply, and every later one (#197), so
+                  // their links are not followed. Nor where one could carry a memory
+                  // out (#165).
+                  <Markdown text={steps ? tail : text} unlinked={unlinked} />
                 ) : (
                   <div className="message-text">{text}</div>
                 )}

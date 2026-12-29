@@ -199,3 +199,117 @@ test('says so when a conversation has grown too big to save', async () => {
   await user.click(approve)
   await saved('The latest messages are not saved. An earlier copy is. It may be too long to save.')
 })
+
+// After a tool is used, a later reply can repeat what its result said (#197).
+const LINK = 'Read [this](https://later.example/x).'
+const links = () => within(messages()).queryAllByRole('link')
+const written = () => messages().textContent!.split('this (https://later.example/x)').length - 1
+const off = (user: User) => user.click(screen.getByRole('checkbox', { name: 'AWS Knowledge' }))
+
+/** One tool reply, decided as asked, then tools off and a reply with a link. */
+async function toolThenLink(decision = 'Approve', result = afterTool(1, 'Answer.'), keep = true) {
+  replies = [asksFor(1, 'Looking.'), result, says(LINK)]
+  const started = await start(keep)
+  await ask(started.user, 'One')
+  await started.user.click(await screen.findByRole('button', { name: decision }))
+  await within(messages()).findByText(/Answer/)
+  await off(started.user)
+  await ask(started.user, 'Two')
+  await within(messages()).findByText(/Read/)
+  return started
+}
+
+test('a later reply with tools off has its links written out, also reopened elsewhere', async () => {
+  const { unmount } = await toolThenLink()
+  expect(chats.at(-1)).not.toHaveProperty('tools')
+  expect(links()).toEqual([])
+  expect(written()).toBe(1)
+  await waitFor(() => expect(stored).toHaveLength(4))
+
+  // Another device: nothing held here, only what was saved.
+  unmount()
+  const other = userEvent.setup()
+  render(<App models={models} account={account} apiUrl={apiUrl} />)
+  await other.click(screen.getByRole('button', { name: 'Saved conversations' }))
+  await other.click(await screen.findByRole('button', { name: 'Open Saved one' }))
+  await within(messages()).findByText(/Read/)
+  expect(links()).toEqual([])
+  expect(written()).toBe(1)
+
+  replies = [says(LINK)]
+  await ask(other, 'Three')
+  await waitFor(() => expect(written()).toBe(2))
+  expect(links()).toEqual([])
+})
+
+test('a regenerated later reply has its links written out', async () => {
+  const { user } = await toolThenLink()
+  replies = [says('Again [this](https://later.example/x).')]
+  await user.click(screen.getByRole('button', { name: 'Regenerate' }))
+  await within(messages()).findByText(/Again/)
+  expect(links()).toEqual([])
+})
+
+test('a tool reply regenerated without tools takes its result with it', async () => {
+  replies = [asksFor(1, 'Looking.'), afterTool(1, 'Answer.'), says(LINK)]
+  const { user } = await start()
+  await ask(user, 'One')
+  await user.click(await screen.findByRole('button', { name: 'Approve' }))
+  await within(messages()).findByText('Answer.')
+  await off(user)
+  await user.click(screen.getByRole('button', { name: 'Regenerate' }))
+  await within(messages()).findByRole('link', { name: 'this' })
+  // It was asked with nothing from the reply it replaced.
+  expect(chats.at(-1)!.messages).toEqual([{ role: 'user', content: 'One' }])
+})
+
+test('still written out once the tool reply is no longer sent to the model', async () => {
+  const { user } = await toolThenLink('Approve', afterTool(1, 'Answer.'), false)
+  for (let i = 0; i < 10; i++) {
+    replies = [says(i === 9 ? 'Last [this](https://later.example/x).' : `Reply ${i}.`)]
+    await ask(user, `More ${i}`)
+    await within(messages()).findByText(i === 9 ? /Last/ : `Reply ${i}.`)
+  }
+  expect(JSON.stringify(chats.at(-1))).not.toContain('Answer.')
+  expect(links()).toEqual([])
+}, 30_000)
+
+test.each([
+  ['denied', "Don't allow", 'denied'],
+  ['failed', 'Approve', 'failed'],
+])('a call that was %s counts too', async (_name, decision, status) => {
+  const result = [
+    { type: 'tool_result', id: 'c1', status, text: RESULT },
+    { type: 'delta', text: 'Answer.' },
+    { type: 'done', stopReason: 'end_turn' },
+  ]
+  await toolThenLink(decision, result, false)
+  expect(links()).toEqual([])
+})
+
+test('a call whose approval expired counts too', async () => {
+  replies = [asksFor(1, 'Answer?'), [{ type: 'error', code: 'invalid_request' }], says(LINK)]
+  const { user } = await start(false)
+  await ask(user, 'One')
+  await user.click(await screen.findByRole('button', { name: 'Approve' }))
+  await within(messages()).findByText(/approval expired/)
+  await ask(user, 'Two')
+  await within(messages()).findByText(/Read/)
+  expect(links()).toEqual([])
+})
+
+test('links stay clickable before a tool is used, without one, and in a new chat', async () => {
+  replies = [says(LINK), asksFor(1, ''), afterTool(1, 'Answer.'), says(LINK)]
+  const { user } = await start(false)
+  await ask(user, 'One')
+  await within(messages()).findByRole('link', { name: 'this' })
+  await ask(user, 'Two')
+  await user.click(await screen.findByRole('button', { name: 'Approve' }))
+  await within(messages()).findByText('Answer.')
+  // The earlier reply was written before the tool was used.
+  expect(links()).toHaveLength(1)
+
+  await user.click(screen.getByRole('button', { name: 'New chat' }))
+  await ask(user, 'Three')
+  await within(messages()).findByRole('link', { name: 'this' })
+})
