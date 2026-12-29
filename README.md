@@ -24,9 +24,9 @@ The [threat model](docs/threat-model.md#highest-risks) lists the other gaps.
 
 **In normal use, the main cost is inference: the model calls to Amazon Bedrock.** The rest of the infrastructure costs little. A typical chat on the default model is about USD 0.0012 in model charges, and API Gateway and DynamoDB add a few millionths of a dollar each ([cost inventory](docs/cost.md#chat-f-29-f-30)). Two KMS keys are the one fixed charge. The daily model check also calls models when nobody is chatting. Heavy abuse of the public API is the exception, where request charges dominate:
 
-- **The worst month at the default chat cap** is about USD 21 for models and the chat function, or about USD 42 with tools on ([threat model](docs/threat-model.md#chat-and-its-caps-denial-of-wallet)). The cap has not been tried live ([#178](https://github.com/jc9-duck/openchat/issues/178)).
+- **The worst month at the default chat cap**, for models and the chat function, is about USD 21 for the conversation alone, **USD 33 with memory, USD 43 with tools, and USD 55 with both**, using today's models. A newly offered model could take the last figure to about USD 75 ([arithmetic](docs/cost.md#worst-month-at-the-cap)). The cap has not been tried live ([#178](https://github.com/jc9-duck/openchat/issues/178)).
 - **If someone holds the public API at every throttle** for a month, API requests alone are about USD 520, plus data transfer, Lambda, and logs ([cost inventory](docs/cost.md#base-api-f-16-f-17)).
-- **Neither figure includes** memory's extra model input, the [daily model check](docs/cost.md#model-check-154-162) (up to about USD 9 a month), or two KMS keys (USD 2 a month at first, up to USD 6 after two yearly rotations).
+- **These figures leave out** the [daily model check](docs/cost.md#model-check-154-162) (up to about USD 9 a month), or two KMS keys (USD 2 a month at first, up to USD 6 after two yearly rotations).
 - **No budget or alert on spending is created for you.** Set one in AWS Budgets. It only warns.
 
 A first deploy of everything into an empty AWS account, in one pass, has not been tried.
