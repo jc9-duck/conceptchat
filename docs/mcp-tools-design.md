@@ -189,7 +189,7 @@ The largest reply-step on the default model goes from about USD 0.0081 to about 
 
 ## Threats
 
-The threat model (#37) had not landed when this was written. These are the tool risks, for it to take in. They were [reviewed before the first deployment](mcp-tools-review.md), with more findings there.
+The [threat model](threat-model.md#tools) (#37) covers these as built; this table is the design's. They were [reviewed before the first deployment](mcp-tools-review.md), with more findings there.
 
 | Threat | Control | What remains |
 | --- | --- | --- |

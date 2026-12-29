@@ -46,7 +46,8 @@ Not in place: deployment from GitHub Actions with OIDC, and dependency, secret, 
 
 ## Scope note
 
-The two-customer-managed-key design demonstrates key separation,
-auditability, and blast-radius reduction. It does not protect against a fully
-compromised backend and must not be represented as equivalent to customer-held
-external keys or separate AWS accounts per user.
+The two per-user KMS keys demonstrate key separation and an audit trail. Both
+are in one account, used through one backend: they do not protect against a
+compromised backend or an account administrator, and are not equivalent to
+customer-held external keys or separate AWS accounts per user. See the
+[threat model](docs/threat-model.md) for what is and is not protected.
