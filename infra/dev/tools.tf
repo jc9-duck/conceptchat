@@ -1,6 +1,7 @@
 # #150: an Amazon Bedrock AgentCore Gateway in front of the MCP servers in
-# config/tools.json. Off by default (tools_enabled). Nothing in the app calls it
-# yet: only the owner's check, npm run tools:check in src/api. Design and threat
+# config/tools.json. Off by default (tools_enabled). The chat function calls it
+# for a request that turns a server on, which the screen cannot do yet; so can
+# the owner's check, npm run tools:check in src/api. Design and threat
 # review: docs/mcp-tools-design.md. Costs: docs/cost.md.
 #
 # Do not add log delivery or exception_level: both can expose what was asked.
@@ -41,8 +42,8 @@ resource "aws_iam_role" "tools_gateway" {
   })
 }
 
-# Callers sign with IAM and need bedrock-agentcore:InvokeGateway. No role in
-# this configuration has it yet.
+# Callers sign with IAM and need bedrock-agentcore:InvokeGateway. In this
+# configuration only the chat function has it.
 resource "aws_bedrockagentcore_gateway" "tools" {
   count = local.tools_count
 
@@ -77,4 +78,47 @@ resource "aws_bedrockagentcore_gateway_target" "tools" {
       }
     }
   }
+}
+
+# ---------------------------------------------------------------------------
+# What the chat function needs (#150)
+# ---------------------------------------------------------------------------
+
+# Signs the half-finished reply that the browser holds while the user decides on
+# a tool call. It is in the state, and in the function's settings. No secret
+# service, so no charge. Replacing it only voids approvals still waiting.
+resource "random_password" "tools_signing_key" {
+  count = local.tools_count
+
+  length  = 64
+  special = false
+}
+
+locals {
+  tools_chat_count = var.tools_enabled && var.enable_cognito ? 1 : 0
+
+  # Empty while tools are off.
+  tools_chat_environment = {
+    for i in range(local.tools_chat_count) : "TOOLS_GATEWAY_URL" => aws_bedrockagentcore_gateway.tools[i].gateway_url
+  }
+  tools_chat_secret = {
+    for i in range(local.tools_chat_count) : "TOOLS_SIGNING_KEY" => random_password.tools_signing_key[i].result
+  }
+}
+
+resource "aws_iam_role_policy" "chat_tools" {
+  count = local.tools_chat_count
+
+  name = "call-tools"
+  role = aws_iam_role.api_function["chat"].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      # IAM cannot allow one tool and not another: the function does that.
+      Effect   = "Allow"
+      Action   = "bedrock-agentcore:InvokeGateway"
+      Resource = aws_bedrockagentcore_gateway.tools[0].gateway_arn
+    }]
+  })
 }

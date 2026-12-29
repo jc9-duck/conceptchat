@@ -63,6 +63,8 @@ The final `done` event carries `"usage": {"inputTokens": 12, "outputTokens": 34}
 
 ## Model check
 
+With `tools_enabled`, `POST /chat` also accepts `tools` and `toolRun`, so a model can ask for a tool and the user can approve it ([request and stream](../../docs/mcp-tools-design.md#request-and-stream)). The code is in [`chat/tool-loop.ts`](src/chat/tool-loop.ts); only tools in [`config/`](../../config/README.md#tools) can be reached.
+
 [`model-check.ts`](src/model-check.ts) is not behind the API. With tools on it also tests tool use ([which models get tools](../../config/README.md#which-models-get-tools)). Scheduler and `deploy.sh --check-models` run it ([rules](../../config/README.md#daily-check)). `GET /models` answers, for any signed-in user:
 
 ```json

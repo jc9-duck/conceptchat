@@ -4,6 +4,8 @@ import {
   type ConverseStreamMetadataEvent,
   type ConverseStreamCommandInput,
   type ConverseStreamOutput,
+  type Message,
+  type Tool,
 } from '@aws-sdk/client-bedrock-runtime'
 import type { Choice } from './catalog'
 import type { Turn } from './limits'
@@ -65,7 +67,20 @@ export interface Usage {
   outputTokens: number
 }
 
-export type ModelEvent = { type: 'delta'; text: string } | { type: 'done'; stopReason: string; usage?: Usage }
+/** A tool the model asked for, with its arguments as the model wrote them. */
+export interface Asked {
+  id: string
+  name: string
+  input: string
+}
+
+export type ModelEvent =
+  | { type: 'delta'; text: string }
+  | { type: 'done'; stopReason: string; usage?: Usage; asked?: Asked[] }
+
+/** Enough to see that arguments are too long, without keeping all of them. */
+const MAX_ASKED_CHARS = 8 * 1024
+const MAX_ASKED = 16
 
 /**
  * Sends the turns to an offered model. Resolves once the model has
@@ -80,10 +95,16 @@ export async function startReply(
   maxTokens: number,
   abortSignal: AbortSignal,
   choice: Choice,
+  /** With tools: what the model may ask for, and the reply's earlier steps. */
+  withTools?: { tools: Tool[]; steps: Message[] },
 ): Promise<AsyncGenerator<ModelEvent>> {
   const input: ConverseStreamCommandInput = {
     modelId: choice.modelId,
-    messages: turns.map((turn) => ({ role: turn.role, content: [{ text: turn.content }] })),
+    messages: [
+      ...turns.map((turn): Message => ({ role: turn.role, content: [{ text: turn.content }] })),
+      ...(withTools?.steps ?? []),
+    ],
+    ...(withTools && { toolConfig: { tools: withTools.tools } }),
     inferenceConfig: { maxTokens },
     additionalModelRequestFields: choice.requestFields,
   }
@@ -111,6 +132,7 @@ function toUsage(usage: ConverseStreamMetadataEvent['usage']): Usage | undefined
 async function* read(stream: AsyncIterable<ConverseStreamOutput>): AsyncGenerator<ModelEvent> {
   let stopReason: string | undefined
   let usage: Usage | undefined
+  const asked = new Map<number, Asked>()
   try {
     for await (const event of stream) {
       for (const name of STREAM_ERRORS) {
@@ -121,6 +143,13 @@ async function* read(stream: AsyncIterable<ConverseStreamOutput>): AsyncGenerato
         usage = toUsage(event.metadata.usage)
         break
       }
+      const start = event?.contentBlockStart?.start?.toolUse
+      if (start?.toolUseId && start.name && asked.size < MAX_ASKED) {
+        asked.set(event.contentBlockStart!.contentBlockIndex!, { id: start.toolUseId, name: start.name, input: '' })
+      }
+      const piece = event?.contentBlockDelta?.delta?.toolUse?.input
+      const call = piece ? asked.get(event.contentBlockDelta!.contentBlockIndex!) : undefined
+      if (call && call.input.length <= MAX_ASKED_CHARS) call.input += piece
       const text = event?.contentBlockDelta?.delta?.text
       if (typeof text === 'string' && text !== '') yield { type: 'delta', text }
       stopReason = event?.messageStop?.stopReason
@@ -129,5 +158,6 @@ async function* read(stream: AsyncIterable<ConverseStreamOutput>): AsyncGenerato
     if (!stopReason) throw error
   }
   if (!stopReason) throw new ChatFailure('broken')
-  yield { type: 'done', stopReason, ...(usage && { usage }) }
+  const calls = stopReason === 'tool_use' ? [...asked.values()] : []
+  yield { type: 'done', stopReason, ...(usage && { usage }), ...(calls.length && { asked: calls }) }
 }

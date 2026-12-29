@@ -1,6 +1,6 @@
 # Tools from MCP servers (#150): design
 
-**Status: proposed. Build steps 1 (the Gateway and the owner's check, applied by the owner on 2026-12-28) and 2 (the tool test in the model check) are written.** Chat has no tools today. The [threat review](mcp-tools-review.md) is recorded separately. This design follows the [decisions on #150](https://github.com/jc9-duck/openchat/issues/150) and the [probe results](tool-use-results.md). AWS facts were read from AWS's documentation on 2026-12-28; nothing was deployed or called in an AWS account. What could not be confirmed is listed under [Unverified](#unverified).
+**Status: proposed. Build steps 1 (the Gateway and the owner's check, applied by the owner on 2026-12-28) 2 (the tool test in the model check) and 3 (the loop in the chat function) are written.** The screen has no tools yet. The [threat review](mcp-tools-review.md) is recorded separately. This design follows the [decisions on #150](https://github.com/jc9-duck/openchat/issues/150) and the [probe results](tool-use-results.md). AWS facts were read from AWS's documentation on 2026-12-28; nothing was deployed or called in an AWS account. What could not be confirmed is listed under [Unverified](#unverified).
 
 ## In short
 
@@ -84,7 +84,7 @@ Without the new fields, a request and its stream are exactly as today.
     "steps": [
       {
         "text": "I'll look that up.",
-        "calls": [{ "id": "…", "name": "…", "input": { } }],
+        "calls": [{ "id": "…", "server": "aws-docs", "tool": "…", "input": { } }],
         "results": [{ "id": "…", "status": "ran", "text": "…" }]   // absent on the last step
       }
     ],
@@ -116,7 +116,9 @@ The chat function remembers nothing between requests, so the browser holds the r
 - Replaying a request repeats read-only calls, and uses a chat from the cap each time. **A server with a tool that changes anything needs single-use approval, which needs storage.** Do not add one without designing that.
 - The signing key is random, made by OpenTofu (this adds the `random` provider) and set as an environment variable of the chat function. No secret service, so no charge. It is in the OpenTofu state, and anyone who can read the function's settings can read it; they could also change the function.
 
-**Limits.** At most 5 tool calls in a reply, counted from the signed steps, so at most 6 model calls. Calls past the fifth are not run. If the model asks again after that, the reply ends with a notice. The cap is 100 chats a day, so one reply can use 6 of them.
+**Limits.** At most 5 tool calls in a reply, counted from the signed steps, so at most 6 model calls. Calls past the fifth are dropped. If the model asks again after that, the reply ends with `stopReason: "tool_limit"`.
+
+**Calls that are not run.** A call whose arguments break the pinned schema, are over 2 KB, or hold hidden or right-to-left characters is returned with `refused` (the reason) and empty `input`. It needs no decision, and the model is told why when the reply continues. If the model asks only for tools that are not offered, the reply ends with `stopReason: "tool_refused"`. The cap is 100 chats a day, so one reply can use 6 of them.
 
 **Time.** Each request keeps today's 180 seconds. A tool call gets 20 of them. Several slow calls in one batch can use up the request; calls not started in time are marked failed.
 

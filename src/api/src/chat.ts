@@ -3,6 +3,8 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import type { APIGatewayProxyEvent, Context } from 'aws-lambda'
 import type { Writable } from 'node:stream'
 import { handleChat } from './chat/handle'
+import { gatewayClient } from './tools/gateway'
+import { LAMBDA_SERVERS } from './tools/servers'
 
 // Provided by the Lambda Node.js runtime.
 declare const awslambda: {
@@ -18,6 +20,29 @@ declare const awslambda: {
 const bedrock = new BedrockRuntimeClient({ maxAttempts: 2 })
 const dynamo = new DynamoDBClient({ maxAttempts: 2 })
 
+/** A server decides how much it sends, so chat reads no more than this. */
+const MAX_TOOL_RESPONSE_BYTES = 64 * 1024
+
+// Set only while tools are on (#150). The function signs with its own role.
+const { TOOLS_GATEWAY_URL: gatewayUrl, TOOLS_SIGNING_KEY: signingKey } = process.env
+const tools =
+  gatewayUrl && signingKey
+    ? {
+        signingKey,
+        servers: LAMBDA_SERVERS,
+        request: gatewayClient(
+          gatewayUrl,
+          async () => ({
+            accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
+            secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
+            sessionToken: process.env.AWS_SESSION_TOKEN,
+          }),
+          fetch,
+          MAX_TOOL_RESPONSE_BYTES,
+        ),
+      }
+    : undefined
+
 export const handler = awslambda.streamifyResponse(async (event, stream, context) => {
   await handleChat(event, {
     bedrock,
@@ -27,5 +52,6 @@ export const handler = awslambda.streamifyResponse(async (event, stream, context
     now: () => new Date(),
     // Stop before Lambda does, so the browser is told why.
     budgetMs: context.getRemainingTimeInMillis() - 5_000,
+    tools,
   })
 })

@@ -35,12 +35,12 @@ export function parseGatewayUrl(value: string) {
   return { url, region: match[1]! }
 }
 
-export async function readLimited(response: Response) {
+export async function readLimited(response: Response, maxBytes = MAX_RESPONSE_BYTES) {
   const chunks: Uint8Array[] = []
   let size = 0
   for await (const chunk of response.body ?? []) {
     size += chunk.byteLength
-    if (size > MAX_RESPONSE_BYTES) throw new Error(`response is over ${MAX_RESPONSE_BYTES} bytes`)
+    if (size > maxBytes) throw new Error(`response is over ${maxBytes} bytes`)
     chunks.push(chunk)
   }
   return Buffer.concat(chunks).toString('utf8')
@@ -69,7 +69,12 @@ export function parseReply(body: string, id: number): Record<string, unknown> {
   throw new Error('the reply has no result')
 }
 
-export function gatewayClient(gatewayUrl: string, credentials: Credentials, send: typeof fetch = fetch) {
+export function gatewayClient(
+  gatewayUrl: string,
+  credentials: Credentials,
+  send: typeof fetch = fetch,
+  maxBytes = MAX_RESPONSE_BYTES,
+) {
   const { url, region } = parseGatewayUrl(gatewayUrl)
   const signer = new SignatureV4({ credentials, region, service: 'bedrock-agentcore', sha256: Sha256 })
   let lastId = 0
@@ -97,7 +102,7 @@ export function gatewayClient(gatewayUrl: string, credentials: Credentials, send
       redirect: 'error',
       signal: AbortSignal.timeout(timeoutSeconds * 1000),
     })
-    const text = await readLimited(response)
+    const text = await readLimited(response, maxBytes)
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${text.slice(0, 500)}`)
     return { result: parseReply(text, id), bytes: Buffer.byteLength(text) }
   }
