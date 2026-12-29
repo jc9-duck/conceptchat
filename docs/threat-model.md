@@ -1,0 +1,225 @@
+# Threat model
+
+What could go wrong with OpenChat, what stops it, and what does not (#37).
+
+Written on 2026-12-28 and reviewed again on 2026-12-29, from the code and OpenTofu on `main` at commit `793e295`, not from the plan. It is a proof of concept's own review, not an independent audit (#168) or an IAM review (#38). Nothing was run against AWS to write it: "live" results below come from the repository's records.
+
+The repository is public, so this page leaves out detail that would help someone attack a running copy. Report vulnerabilities as [SECURITY.md](../SECURITY.md) says.
+
+## How to read the tables
+
+| Tested | Meaning |
+| --- | --- |
+| **Live** | Tried against the deployed app, or read from the deployed account, and recorded. The date is given where the code has changed since |
+| **Code** | An automated test covers it. It has not been tried live |
+| **No** | Neither. The control is read from code or configuration only |
+
+A test with simulated AWS shows what the code asks for, not what AWS enforces. The checks on the OpenTofu files (`conversations.test.ts`, "infrastructure") only match text.
+
+Deployed is not the same as tested. The [README](../README.md#current-status) records tools and memory as deployed, and no record says that the profile picture (#202) or the note that chat cannot save a memory (#206) is. Unticked items in #145, #178, #196 and #209 are not counted as live.
+
+## Highest risks
+
+The gaps with the worst outcome if they go wrong, and where each is tracked. The order is a judgement, not a score.
+
+| Gap | Issues |
+| --- | --- |
+| Isolation between two real users has never been tried, for saved conversations, memories or tools | #145, #196, #209 |
+| Script running in the page (injected, or from a bad dependency) could act as the user: read saved data, add memories that steer later chats, and approve tool calls | #6, #178 |
+| A compromised chat function could reach the saved data of a user who uses memory | #210, #6 |
+| A compromised dependency would run with the owner's AWS rights during a deploy | #177, #6 |
+| An unreviewed change can reach `main`, and an agent's limits are partly only instructions | #7 |
+| The cap counts chats, not money; one user can use all of it; the worst month is over the budget; the cap has not been tried live | #160, #36, #178 |
+| Text from a tool can mislead the model, and links in later replies are clickable; most tool controls have not been tried live | #197, #196 |
+| Memory's tamper and delete controls have not been tried live | #209 |
+| Zero Data Retention depends on account settings that nothing enforces | #176 |
+| A finder has no private way to report | #175 |
+
+## What is protected
+
+- What people type and what models answer.
+- Saved conversations and memories.
+- Sessions: access, ID and refresh tokens, and the temporary AWS credentials they unlock.
+- Money: every model call is billed.
+- What a tool call sends out, and the two signing keys for tool approvals and memories.
+- The AWS account, the OpenTofu state (it holds the Google client secret, the allowed addresses and the signing keys), and the code that gets deployed.
+
+## Who is trusted, and where the lines are
+
+| Party | Trusted for | Not trusted for |
+| --- | --- | --- |
+| A stranger on the internet | Nothing | Everything |
+| An approved user (one or two people) | Their own chats, saved data and tool approvals, within the caps | Another user's data; unlimited spending |
+| Model output, tool results, and anything pasted into a chat | Nothing | Running code, loading content, choosing actions on their own |
+| The browser | Holding its own user's tokens | Naming a user, key, model setting or limit |
+| The Lambda functions | Seeing plaintext while handling a request | Reaching saved data without the user's own token |
+| The AWS account owner | Everything, in the end: they can change policies and code | |
+| A tool server (another organization's, or the deployer's own) | Answering the calls a user approves | Seeing anything else; adding tools; keeping nothing (its own rules apply) |
+| AWS, Google, npm and GitHub | Doing what they document | Not checked here |
+
+Lines a request crosses:
+
+- Internet to CloudFront (the site), browser to Cognito and Google (sign-in), browser to API Gateway (the API).
+- Browser to `lh3.googleusercontent.com`, for the profile picture.
+- Lambda to Bedrock, DynamoDB, S3, KMS and STS.
+- With tools on: the chat function to AgentCore Gateway, and the Gateway to a tool server **outside the AWS account**.
+- The owner's computer to AWS (deployment), and to a server's address when adding it (`npm run tools:add`).
+
+## Sign-in and the allowlist
+
+| Threat | What stops it today | What does not | Tested |
+| --- | --- | --- | --- |
+| Any Google user signs in | The pre-sign-up function denies unless the sign-up is from Google with a verified, listed address; a missing list or a failed function denies (`infra/dev/functions/pre-sign-up.mjs`, `tests/infra/pre-sign-up.test.mjs`) | It runs only when a user is created. Removing an address does not remove an existing user ([Removing access](../infra/README.md#removing-access)) | **Live** for one allowed and one unlisted account. Unverified email and removal: Code or No |
+| Password sign-up or guessing | No local passwords: the app client offers only Google, and the SignUp API is off (`cognito.tf`) | Cognito cannot block federated sign-up by itself, so the function above is the control | **No** for the settings |
+| A stolen authorization code or forged callback | PKCE (S256), `state` and `nonce`; exact callback addresses (`session.ts`, `auth.test.tsx`) | Cognito accepts PKCE but does not require it. `localhost` callbacks stay registered on the live app client for development | **Live** sign-in; the refusals are Code |
+| An approved user's Google account is taken over | Google's own protection | The app adds no second factor and no sign-in alert | **No** |
+| A removed or signed-out user keeps working | 15-minute access and ID tokens, rotating 7-day refresh token, revocation at sign-out (`cognito.tf`, `session.ts`) | An issued token stays valid until it expires, up to 15 minutes | Sign-out **Live**; refresh, ended session and two tabs are Code (#178) |
+
+## The APIs
+
+| Threat | What stops it today | What does not | Tested |
+| --- | --- | --- | --- |
+| Calling without a valid token | Cognito authorizer on every route but `/health` and preflight (`api.tf`, `conversations.tf`) | `/health` and preflight are open by design | **Live** on 2026-12-25 (missing, malformed, expired, bad signature); not recorded for `/memories`, added since |
+| Using the wrong kind of token, or another app's | The route requires a scope, and the code requires an access token for this client (`claims.ts`, `handlers.test.ts`) | | ID token **Live**; another client is Code only |
+| Naming another user in a request | Identity comes only from verified claims; unexpected fields are refused (`claims.ts`, `limits.ts`) | | **Code** |
+| Another website calling the API in a user's browser | Each API allows one origin; tokens are sent as headers, not cookies (`http.ts`, `api.tf`) | CORS does not limit non-browser clients; tokens do | Foreign origin **Live** on 2026-12-25; `X-Id-Token` on `/chat` is newer |
+| Leaking detail in errors or logs | Fixed codes only; access logs hold no headers, bodies or addresses (`handle.ts`, `api.tf`, `chat.test.ts`) | | Access log **Live**; function logs are Code |
+| Flooding the API | Per-method throttles (`api.tf`); chat's burst is 8 (live) and 6 (local) with tools on | They are shared by everyone, so heavy traffic can affect real use, and they are [not a spending cap](cost.md#budgets-are-not-a-spending-cap). No WAF on the API (#36, #160) | **No** |
+
+## Chat and its caps (denial of wallet)
+
+| Threat | What stops it today | What does not | Tested |
+| --- | --- | --- | --- |
+| Endless chats | A shared daily and monthly count, taken before the model is called; if counting fails, nothing is called (`usage.ts`, `chat.test.ts`) | One user can use everyone's allowance (#160). It counts chats, not money | **Code**; not live (#178) |
+| One very expensive chat | 32 KB request (64 KB when continuing a tool reply), 20 messages, output limit set by the server, a price ceiling on offered models, 180-second timeout (`limits.ts`, `discovery.ts`, `api.tf`) | Tool results and up to 10,000 characters of memory add input, and the price ceiling does not count memory. A stopped or abandoned reply still counts and may still be billed: [Lambda does not stop a streamed function when the client disconnects](https://docs.aws.amazon.com/lambda/latest/dg/configuration-response-streaming.html) | Limits **Code** |
+| Choosing a model or setting the owner did not offer | Only a model and level from the last check; anything else is refused before counting (`handle.ts`, `discovery.test.ts`) | IAM is broader than the offered list: it allows each approved family (#179) | **Code** |
+| Spending outside the cap | Otherwise only the model check (daily, on the deploy that creates it, or with `--check-models`) and the owner's probe scripts call models (`model-check.tf`, `deploy.sh`, AGENTS.md) | Their cost is not counted, tool tests included. Probes run with the owner's own rights | **No** |
+| Nobody notices | Alarms on errors, throttles and chat volume; one account budget with email alerts | Alarms reach nobody until someone subscribes. Budgets only warn | Alarm delivery **No** (#178) |
+
+A rough ceiling from [cost.md](cost.md#chat-f-29-f-30): about USD 21 a month at the cap without tools, and **about USD 42** with them, against a USD 20 account budget that only warns. Memory adds to this and was not recalculated. These are calculations from list prices, not measurements. They rely on the price list being matched correctly, and on a byte of input being at most one token.
+
+## Saved conversations and per-user keys
+
+| Threat | What stops it today | What does not | Tested |
+| --- | --- | --- | --- |
+| One user reads or changes another's data | Data is reachable only through a role unlocked by the caller's own ID token; its policy and each key policy test the token's `sub` (`conversations.tf`, `conversations.test.ts`) | **Two real users have never been tried** (#145) | **Live** on 2026-12-27 with one user and a made-up second ID |
+| A forged or swapped token | STS verifies the ID token, and its `sub` must match the access token's (`conversations/handle.ts`, `session.ts`) | | **Live** on 2026-12-27; the code has moved to `session.ts` since |
+| A bug in our function reaches data | Its own role cannot read or write saved data | While serving a request it holds the user's token and plaintext. The chat function now does too, for memory ([below](#memory)) | Role **No**; refusals **Live** |
+| An administrator reads saved data | Key policies give the account administration but not use; bucket and table refuse writes from anyone but a user session | The administrator can change those policies, the trust policy, or the code, and can delete or disable a key, which destroys access to the data. CloudTrail records changes; nothing alerts on them | Refusals **Live** |
+| A stored copy is swapped or rolled back | A hash and version are sealed with the user's key; object versions are locked (`store.ts`) | Someone who can change the table policy could restore an older entry unnoticed | **Code** |
+| "Delete" leaves a copy | Every version and the entry are removed and re-listed; no point-in-time recovery (`store.ts`) | A save racing a delete could leave an orphaned encrypted version (#180) | Delete **Live**; partial failures **Code** |
+| Deleted or lost by mistake | `prevent_destroy` on keys, bucket and pool; table deletion protection | There is no backup. A lost key makes its data unreadable | **No** |
+| An approved user skips the app's limits | Accepted in [ADR 0001](adr/0001-zero-data-retention.md): their own ID token gets credentials for their own data only | Through those credentials the app's size and count limits do not apply, so they can run up storage charges | Own-data limits **Live** |
+| Removing a user leaves their data | Removing access stops sign-in ([Removing access](../infra/README.md#removing-access)) | Their saved conversations and memories stay, encrypted, until deleted | **No** |
+
+### What the two keys do and do not show
+
+There is one KMS key per user, for saved conversations and memories. This demonstrates separate keys, separate key policies and an audit trail of their use. It is **not** separation between two parties:
+
+- Both keys are in the same account, under the same administrator, used through the same role and the same function.
+- What keeps the users apart is the `sub` condition that AWS checks. An administrator can rewrite it.
+- A compromised backend can use the tokens of people while they use it, until those tokens expire. That includes the chat function (#210).
+- The server sees plaintext. This is not end-to-end encryption.
+- A user may name a key in their own account, which they can disable. A key from another account has not been tried.
+
+## Zero Data Retention
+
+With the toggle on, this app does not store the conversation: no messages, titles or tool calls. **It still stores any [memory](#memory) the user adds**, and an approved tool call still sends its arguments to the tool's server.
+
+| Threat | What stops it today | What does not | Tested |
+| --- | --- | --- | --- |
+| The app writes content anyway | The chat role has no access of its own to saved data and only reads memories; the browser calls no save route (`chat.tf`, `memory/chat.ts`, `saving.test.tsx`) | | **Code** (#196) |
+| Content lands in logs | Fixed codes only; no error messages from Bedrock are logged | A change could add a log line; tests cover only today's paths | **Code** (#178) |
+| Bedrock keeps content | No invocation logging is configured by this project; offered families are not on AWS's abuse-retention list (read 2026-12-28) | Neither account setting is enforced. AWS may store and review suspected child sexual abuse material whatever the setting (#176) | Logging checked once by hand, 2026-12-26 |
+| People read more into the name | The app and ADR say what is still kept: sign-in record, request metadata, chat counts, CloudTrail key use, memories, and what a tool server keeps | The browser still holds the conversation while the tab is open | **No** |
+
+## Model discovery
+
+| Threat | What stops it today | What does not | Tested |
+| --- | --- | --- | --- |
+| An unsuitable or costly model is offered | Approved families, exclusions, a price ceiling, and it must answer (`config/models.json`, `discovery.test.ts`, `models.test.ts`) | New models in a family arrive with no license or suitability review (#179) | **Code** |
+| Bad or missing data from AWS ends chat or widens the list | Previous results are kept; nothing is added without passing | The price ceiling is not re-applied to kept models if no candidate at all qualifies (#179) | **Code** |
+| A rule is tightened but the old list stays | Chat's IAM policy changes at once for a removed family (`chat.tf`) | Other changes wait for the daily check unless deployed with `--check-models` (#185) | **No** |
+| The stored list is tampered with | Only the check's role and account administrators can write it | | **No** |
+
+## The web app, including model output
+
+| Threat | What stops it today | What does not | Tested |
+| --- | --- | --- | --- |
+| Model output runs script or loads content | No raw HTML, no images, only `http`, `https` and `mailto` links (`Markdown.tsx`, `polish.test.tsx`, `avatar.test.tsx`) | | **Code** (#178) |
+| Model output misleads the reader | Links open in a new tab and show their address on hover; in some replies they are written out instead ([tools](#tools), [memory](#memory)) | A reply can still contain a convincing false link, fake instructions or harmful code. A link's address can carry text from the chat if clicked | **No** |
+| Injected script steals a session | Strict Content Security Policy; access and ID tokens in memory only (`security-headers.js`, `session.ts`) | The refresh token is in `sessionStorage`. Script running in the page could read it and act as the user: saved data, memories and tool approvals included. Error responses from CloudFront lack the policy | Policy **Live** on 2026-12-24, before #202 changed it; no test (#178) |
+| The site is framed, downgraded or its files read directly | Frame and transport headers; private bucket behind CloudFront (`frontend.tf`) | On the CloudFront address, TLS 1.0 is accepted | Custom domain **Live**. The other mode never deployed |
+| The profile picture opens a way out, or leaks who is visiting (#202) | Used only if `https` on `lh3.googleusercontent.com`, loaded with no referrer, held in memory (`session.ts`, `Avatar.tsx`, `auth.test.tsx`) | **The policy was loosened**: `img-src` now allows that host, so only the renderer keeps replies from loading images from it. Google sees the address and time of each visit. Cognito stores the picture's address | **Code** |
+| A malicious dependency in the app or a function | Locked versions; CI installs from the lock files | No automated dependency or code scanning (#6) | **No**; `npm audit` clean on 2026-12-29 |
+
+## Deployment and development
+
+| Threat | What stops it today | What does not | Tested |
+| --- | --- | --- | --- |
+| Unreviewed code reaches `main` | A pull request is required, also for administrators; force pushes and deletion are blocked | No approval is required, and only the application checks are required to pass (#7) | Settings **Live**, read 2026-12-29 |
+| A coding agent merges, deploys or reads secrets | Rules in [AGENTS.md](../AGENTS.md); OpenCode also has permission rules | For Claude Code these are instructions, not technical limits, on a computer that also deploys | **No** |
+| The wrong or a modified checkout is deployed | `deploy.sh` requires a clean, current `main` and shows the plan before applying | `--yes` skips the reading; the check is only as good as the reading. Ignored files such as `config/tools.local.json` are built in | **No** automated test |
+| A dependency runs with the owner's AWS rights | | `deploy.sh` installs and builds with the AWS session available (#177) | **No** |
+| A pull request from a fork reaches secrets | Workflows get read-only access and no AWS credentials (`.github/workflows`) | One workflow uses a movable action tag (#177) | **No** |
+| Secrets get into Git | Ignore rules; GitHub secret scanning and push protection are on | | **No** |
+| State or saved plans expose secrets | Private, encrypted, versioned state bucket; `deploy.sh` removes its plan | Anyone allowed to read that bucket reads the secrets, including both signing keys. The keys are also in function settings | **No** |
+| A finder cannot report privately | `SECURITY.md` says to open an issue asking for a private channel, with no details | Private vulnerability reporting is turned off (#175) | Settings **Live**, read 2026-12-29 |
+
+## Tools
+
+Off unless the deployer sets `tools_enabled` (#150). A user turns a server on for one conversation, and **each call waits for their approval**. The committed list has one server, AWS's public documentation server, with two read-only tools. The [design](mcp-tools-design.md) and the [threat review](mcp-tools-review.md) have more; neither is an independent review.
+
+The chat function calls an AgentCore Gateway with its IAM role. The Gateway's own role has no permissions, trusts only AgentCore for this account and Gateway name, and holds no server credentials (`tools.tf`).
+
+| Threat | What stops it today | What does not | Tested |
+| --- | --- | --- | --- |
+| A server or tool that was not approved is called | A list in `config/`, checked when the model asks and again before running (`chat-tools.ts`, `tool-loop.ts`, `tool-loop.test.ts`); the chat role may call only this Gateway | **The Gateway offers every tool a server has** (#197). IAM cannot allow one tool and not another, and anyone in the account allowed to call the Gateway can call them all, outside the chat cap | **Code** |
+| A call runs without approval, or the browser forges a call or result | The server signs the half-finished reply (HMAC over user, model, servers, history and calls, valid 10 minutes) and checks it before counting or running anything (`approval.ts`) | The same approval can be replayed within 10 minutes. That is tolerable only for read-only tools, and costs a chat each time. Anyone who can read the function's settings or the state can sign one | Approved calls **Live** on 2026-12-28; refusal, altered, expired and another user are **Code** (#196) |
+| **Prompt injection**: a result or pasted text tells the model to call a tool or send data out | A result reaches the model only as a tool result; every later call needs its own approval; results are plain text; links in a reply that used a tool are written out (`Markdown.tsx`, `tools.test.tsx`) | The answer can still be misled. **Links in later replies can be clicked**, though they may carry what a result said (#197) | **Code** (#196) |
+| Data leaves through a call's arguments | Off by default, with a notice naming the server; full arguments shown; 2 KB limit; hidden characters refused; the reader is limited to two AWS sites | A user may approve without reading. Arguments can include memories. The server applies its own rules, and the AWS server's terms are not recorded (#197) | **Code** (#196) |
+| A server changes what its tool does, or sends too much | Names, descriptions and schemas are pinned in the repository; only text is used; chat reads at most 64 KB and keeps at most 8 KB a result | Its behavior and results can still change. Timeouts and the 64 KB limit are not tested (#197). What the Gateway keeps of a call is not known | Gateway, target and both tools **Live** on 2026-12-28; limits **Code** |
+| Loops run up cost | At most 5 calls a reply, counted from the signed steps; each continuation counts against the cap (`tool-steps.ts`, `tool-loop.test.ts`) | A new message starts a new count. The worst month roughly doubles | **Code** (#196) |
+| A deployer's own server is unsafe | `config/tools.local.json`, added with `npm run tools:add`, which uses no AWS credentials and strips hidden characters from what it writes | Its tools are offered to **every** user. The file is ignored by Git, so it is deployed unreviewed from a "clean" checkout. Nothing enforces that its tools only read (#197) | **No** for the deployed path |
+| One user uses another's approval or data | The signature includes the user's `sub`; no user credential or data reaches a tool | Never tried with two users (#145) | **Code** |
+| Arguments or results end up in logs | The chat function logs a fixed code only; Gateway log delivery and debug messages are not configured | A later change could turn either on | **Code** (#196) |
+| Saved tool records are used as proof | Saved only with Zero Data Retention off, and never while waiting; shape and size checked; shown as plain text; not sent to a model again (`format.ts`, `tool-saving.test.tsx`) | They come from the browser, so a user can write what they like into their own | **Code** (#196) |
+
+## Memory
+
+Notes the user writes, sent to the model with each message (#165). Each is encrypted with the user's key and signed by the server ([details](../src/api/README.md#memory)). **They are stored even with Zero Data Retention on.**
+
+The chat function now receives the ID token when a user has memory in use. It narrows its own session to reading that table and decrypting with that user's key (`memory/chat.ts`).
+
+| Threat | What stops it today | What does not | Tested |
+| --- | --- | --- | --- |
+| A model, tool result or pasted text creates a memory | Only the `/memories` routes write, on the user's action; chat only reads; "remember..." opens the form and saves nothing | A model may still claim to have remembered | **Code** (#209) |
+| A record written or altered with the user's own credentials reaches a model | The signature covers owner, ID, dates and encrypted text; a record that fails is not decrypted or sent (`sign.ts`, `memory.test.ts`) | **A deleted or older copy put back is accepted, and a removed record is not noticed** | **Code** (#209) |
+| A stolen session adds a memory that steers every later chat | It shows in the panel and the count; 20 memories of 500 characters by default; hidden characters refused | Nothing prevents it. It stays until someone notices and deletes it | **Code** |
+| One user reads or changes another's | The same `sub` conditions as saved conversations (`conversations.tf`) | Not tried live for memory, or with two users (#145, #209) | **Code** |
+| A compromised chat function reaches more than memories | Its own role has no access to saved data | **The narrowing is its own code's.** With the ID token it could ask for the full data role (#210) | **No** |
+| Memories leave through a tool call or a link | The model is told not to; the approval warns; links are written out in replies given memories while a tool was on, and in any reopened one | A live reply with no tool on has ordinary links | **Code** |
+| "Delete" leaves a copy | One item per memory, no versions or point-in-time recovery, so delete removes it (`store.ts`) | CloudTrail keeps the record that the key was used | **Code** (#209) |
+
+## Open follow-ups
+
+| Issue | What |
+| --- | --- |
+| #145 | Test isolation with two real users. **The largest untested claim** |
+| #6 | Secret, dependency, code and infrastructure scanning |
+| #7 | Finish protecting `main` |
+| #36, #160 | Abuse and spending controls |
+| #175 | Turn on private vulnerability reporting |
+| #176 | Check the Bedrock settings Zero Data Retention depends on |
+| #177 | Keep AWS credentials away from install and build |
+| #178 | Run the checks only tested in code |
+| #179 | Tighten what discovery can offer and call |
+| #180 | Delete racing a save |
+| #196 | The owner's live checks for tools |
+| #197 | Gaps left after tools: later links, server terms, untested paths |
+| #209 | Memory's live checks |
+| #210 | Decide on the chat function's reach for memory |
+
+## Keeping this current
+
+Update it in the pull request that changes a control. Review it again before a tool that changes anything, a server that needs a sign-in, or a third tool server is added.
