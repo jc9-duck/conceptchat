@@ -4,10 +4,16 @@ OpenChat is a proof of concept and educational artifact. It does not have a prod
 
 ## Reporting a vulnerability
 
-GitHub private vulnerability reporting is not turned on yet
-([#175](https://github.com/jc9-duck/openchat/issues/175)). Until it is, open an
-issue that only asks for a private way to report, with no details. Do not open a public issue, pull request, or discussion for a suspected
-vulnerability, and do not include secrets or sensitive data in public reports.
+Report it privately with GitHub's
+[Report a vulnerability](https://github.com/jc9-duck/openchat/security/advisories/new)
+form (the repository's **Security** tab). Private vulnerability reporting is
+turned on. A check that someone who is not a collaborator can open the form is
+not recorded ([#175](https://github.com/jc9-duck/openchat/issues/175)). If the
+form does not open for you, open an issue that only asks for a private way to
+report, with no details.
+
+Do not put details of a suspected vulnerability in a public issue, pull request,
+or discussion, and do not include secrets or sensitive data in public reports.
 
 Include as much of the following as is safely available:
 

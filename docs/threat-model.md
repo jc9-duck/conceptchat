@@ -2,7 +2,7 @@
 
 What could go wrong with OpenChat, what stops it, and what does not (#37).
 
-Written on 2026-12-28 and reviewed again on 2026-12-29, from the code and OpenTofu on `main` at commit `793e295`, not from the plan. The rows on links after a tool call were updated with the #197 fix. It is a proof of concept's own review, not an independent audit (#168) or an IAM review (#38). Nothing was run against AWS to write it: "live" results below come from the repository's records.
+Written on 2026-12-28 and reviewed again on 2026-12-29, from the code and OpenTofu on `main` at commit `793e295`, not from the plan. The rows on links after a tool call were updated with the #197 fix, and the rows on private vulnerability reporting with #212. It is a proof of concept's own review, not an independent audit (#168) or an IAM review (#38). Nothing was run against AWS to write it: "live" results below come from the repository's records.
 
 The repository is public, so this page leaves out detail that would help someone attack a running copy. Report vulnerabilities as [SECURITY.md](../SECURITY.md) says.
 
@@ -33,7 +33,6 @@ The gaps with the worst outcome if they go wrong, and where each is tracked. The
 | Text from a tool can mislead the model; most tool controls have not been tried live | #197, #196 |
 | Memory's tamper and delete controls have not been tried live | #209 |
 | Zero Data Retention depends on account settings that nothing enforces | #176 |
-| A finder has no private way to report | #175 |
 
 ## What is protected
 
@@ -164,7 +163,7 @@ With the toggle on, this app does not store the conversation: no messages, title
 | A pull request from a fork reaches secrets | Workflows get read-only access and no AWS credentials (`.github/workflows`) | One workflow uses a movable action tag (#177) | **No** |
 | Secrets get into Git | Ignore rules; GitHub secret scanning and push protection are on | | **No** |
 | State or saved plans expose secrets | Private, encrypted, versioned state bucket; `deploy.sh` removes its plan | Anyone allowed to read that bucket reads the secrets, including both signing keys. The keys are also in function settings | **No** |
-| A finder cannot report privately | `SECURITY.md` says to open an issue asking for a private channel, with no details | Private vulnerability reporting is turned off (#175) | Settings **Live**, read 2026-12-29 |
+| A finder cannot report privately | GitHub private vulnerability reporting is turned on, and `SECURITY.md` points to it | A check that someone who is not a collaborator can open the report form is not recorded (#175) | Setting **Live**, read 2026-12-29; the form is **No** |
 
 ## Tools
 
@@ -209,7 +208,7 @@ The chat function now receives the ID token when a user has memory in use. It na
 | #6 | Secret, dependency, code and infrastructure scanning |
 | #7 | Finish protecting `main` |
 | #36, #160 | Abuse and spending controls |
-| #175 | Turn on private vulnerability reporting |
+| #175 | Check that a non-collaborator can open the private report form |
 | #176 | Check the Bedrock settings Zero Data Retention depends on |
 | #177 | Keep AWS credentials away from install and build |
 | #178 | Run the checks only tested in code |
