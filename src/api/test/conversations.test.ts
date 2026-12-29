@@ -398,7 +398,7 @@ describe('schema 2 (#59)', () => {
   })
 
   test('refuses to show a schema it does not know', async () => {
-    await savedAsSchema1(old, 3)
+    await savedAsSchema1(old, 4)
     expect(await call('GET')).toEqual({ status: 500, body: { code: 'failed' } })
   })
 
@@ -422,6 +422,79 @@ describe('schema 2 (#59)', () => {
     const added = Buffer.byteLength(JSON.stringify({ version: 200, messages: overhead }))
     // 262,144 was the schema 1 default: all of it can still be saved again.
     expect(262_144 + added).toBeLessThanOrEqual(bytes)
+  })
+})
+
+describe('schema 3, tool parts (#150)', () => {
+  const toolPart = (change: object = {}) => ({
+    type: 'tool',
+    server: 'aws-docs',
+    tool: 'aws___search_documentation',
+    input: { search_phrase: 'gateways' },
+    status: 'ran',
+    result: 'found',
+    ...change,
+  })
+  const replyWith = (...parts: object[]) => [messages[0], { role: 'assistant', parts }]
+  const save = (list: unknown[], version = 0) =>
+    call('PUT', { body: { version, messages: list }, env: { MAX_BYTES: '400000' } })
+  const stored = () => JSON.parse(aws.objects.get(`users/alice/${ID}.json`)!.at(-1)!.body) as { schema: number }
+  const open = () => call('GET')
+
+  test('keeps each call in order with the text', async () => {
+    const list = replyWith(
+      ...text('Looking.'),
+      toolPart({ truncated: true }),
+      toolPart({ status: 'denied', result: '' }),
+      toolPart({ status: 'failed', input: {}, refused: 'input is not allowed' }),
+      ...text('Done.'),
+    )
+    expect((await save(list)).status).toBe(200)
+    expect(stored().schema).toBe(3)
+    expect((await open()).body.messages).toEqual(list)
+  })
+
+  test('takes a reply that is only a call, and writes schema 2 without one', async () => {
+    expect((await save(replyWith(toolPart({ status: 'denied' })))).status).toBe(200)
+    expect((await save(messages, 1)).status).toBe(200)
+    expect(stored().schema).toBe(2)
+  })
+
+  test.each([
+    ['a call from the user', [{ role: 'user', parts: [...text('x'), toolPart()] }]],
+    ['an unknown field', replyWith(toolPart({ url: 'https://x' }))],
+    ['a waiting call', replyWith(toolPart({ status: 'waiting' }))],
+    ['no status', replyWith(toolPart({ status: undefined }))],
+    ['a server that is not an id', replyWith(toolPart({ server: '<b>' }))],
+    ['a tool that is not a name', replyWith(toolPart({ tool: 'a b' }))],
+    ['input that is not an object', replyWith(toolPart({ input: [1] }))],
+    ['input over 2 KB', replyWith(toolPart({ input: { q: 'x'.repeat(2048) } }))],
+    ['a result over 8 KB as sent', replyWith(toolPart({ result: '"'.repeat(4096) }))],
+    ['results over 25 KB together', replyWith(...Array(4).fill(toolPart({ result: 'x'.repeat(8000) })))],
+    ['six calls', replyWith(...Array(6).fill(toolPart()))],
+    ['a long reason', replyWith(toolPart({ refused: 'x'.repeat(1001) }))],
+    ['truncated that is not true', replyWith(toolPart({ truncated: 'yes' }))],
+  ])('refuses %s', async (_, list) => {
+    expect(await save(list)).toEqual({ status: 400, body: { code: 'invalid_request' } })
+    expect(aws.calls).toEqual([])
+  })
+
+  /** The largest reply chat can produce: five calls, every limit used. */
+  const heavy = replyWith(
+    ...Array.from({ length: 5 }, () => toolPart({ input: { q: 'x'.repeat(2000) }, result: 'y'.repeat(4900) })),
+    ...text('z'.repeat(8000)),
+  )
+
+  test('keeps the default size limit: nine of the heaviest replies fit, and a tenth is refused whole', async () => {
+    const conversation = (replies: number) => Array(replies).fill(heavy).flat()
+    const limits = { MAX_BYTES: '393216', MAX_MESSAGES: '200' }
+    const send = (version: number, replies: number) =>
+      call('PUT', { body: { version, messages: conversation(replies) }, env: limits })
+
+    expect((await send(0, 9)).status).toBe(200)
+    expect(await send(1, 10)).toEqual({ status: 400, body: { code: 'invalid_request' } })
+    // The nine already saved are still there.
+    expect((await call('GET')).body.messages).toHaveLength(18)
   })
 })
 

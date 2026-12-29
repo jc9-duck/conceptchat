@@ -1,14 +1,22 @@
 /**
- * The saved message format, schema 2 (#59): ordered typed parts, optional
- * lineage, and what each reply used. Schema 1, `{ role, content }`, is still
- * read, and upgraded in memory only: stored versions are never rewritten.
+ * The saved message format (#59, #150): ordered typed parts, optional lineage,
+ * and what each reply used. Schema 3 adds tool parts, and is written only for a
+ * conversation that has one, so that a rollback affects no other. Schema 1,
+ * `{ role, content }`, is still read, and upgraded in memory only: stored
+ * versions are never rewritten.
  *
- * Everything under `reply` comes back from the browser. It is for display only,
- * and must never feed a cap or a bill.
+ * Everything under `reply`, and every tool part, comes back from the browser. It
+ * is for display only, and must never feed a cap, a bill or a permission.
  */
 import catalog from '../../../../config/models.json'
+import { MAX_CALLS, MAX_INPUT_BYTES, MAX_RESULT_BYTES, jsonBytes } from '../chat/tool-steps'
+import { SERVER_ID } from '../tools/config'
 
 export const SCHEMA = 2
+export const TOOL_SCHEMA = 3
+/** A little over what chat lets one reply's results reach (tool-steps.ts). */
+export const MAX_SAVED_RESULTS_BYTES = 25 * 1024
+export const MAX_REFUSED_CHARS = 1_000
 export const MAX_USER_CHARS = 4_000
 export const MAX_ASSISTANT_CHARS = 64_000
 export const MAX_PARTS = 16
@@ -20,11 +28,28 @@ export const STATUSES = ['complete', 'stopped', 'failed'] as const
 /** Every effort level a model has had. A test keeps the configured ones within these. */
 export const EFFORTS = ['none', 'low', 'medium', 'high']
 
-/** Text only. Another type is refused until it is designed. */
-export interface Part {
+export interface TextPart {
   type: 'text'
   text: string
 }
+
+/** One tool call of a reply, and what came of it. In order with the text. */
+export interface ToolPart {
+  type: 'tool'
+  server: string
+  tool: string
+  input: Record<string, unknown>
+  status: (typeof TOOL_STATUSES)[number]
+  result: string
+  truncated?: true
+  /** Why it was not run. */
+  refused?: string
+}
+
+/** Another type is refused until it is designed. */
+export type Part = TextPart | ToolPart
+
+export const TOOL_STATUSES = ['ran', 'denied', 'failed'] as const
 
 export interface ReplyRecord {
   status: (typeof STATUSES)[number]
@@ -58,7 +83,7 @@ export const isUuid = (value: unknown): value is string =>
 const isWhole = (value: unknown, min: number, max: number): value is number =>
   Number.isSafeInteger(value) && (value as number) >= min && (value as number) <= max
 
-export const textOf = (message: Message) => message.parts.map((part) => part.text).join('')
+export const textOf = (message: Message) => message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('')
 
 /**
  * A model in an approved family: models come and go, and a saved reply must
@@ -69,18 +94,52 @@ const isKnownModel = (id: unknown): id is string =>
   /^[a-z0-9][a-z0-9.:-]{0,99}$/.test(id) &&
   catalog.discovery.families.some(({ prefix }) => id.startsWith(prefix))
 
-function readParts(value: unknown, max: number): Part[] | null {
+function readToolPart(value: Record<string, unknown>): ToolPart | null {
+  if (!hasOnly(value, ['type', 'server', 'tool', 'input', 'status', 'result', 'truncated', 'refused'])) return null
+  const { server, tool, input, result, truncated, refused } = value
+  const status = TOOL_STATUSES.find((known) => known === value.status)
+  if (!status || typeof server !== 'string' || server.length > 64 || !SERVER_ID.test(server)) return null
+  if (typeof tool !== 'string' || !/^[\w-]{1,64}$/.test(tool)) return null
+  if (!isRecord(input) || jsonBytes(input) > MAX_INPUT_BYTES) return null
+  if (typeof result !== 'string' || jsonBytes(result) > MAX_RESULT_BYTES) return null
+  if (truncated !== undefined && truncated !== true) return null
+  if (refused !== undefined && (typeof refused !== 'string' || refused.length > MAX_REFUSED_CHARS)) return null
+  return {
+    type: 'tool',
+    server,
+    tool,
+    input,
+    status,
+    result,
+    ...(truncated && { truncated }),
+    ...(refused !== undefined && { refused }),
+  }
+}
+
+/** Text parts, and for a reply also tool parts. A message needs something to show. */
+function readParts(value: unknown, max: number, tools: boolean): Part[] | null {
   if (!Array.isArray(value) || value.length < 1 || value.length > MAX_PARTS) return null
   const parts: Part[] = []
   let length = 0
+  let calls = 0
+  let resultBytes = 0
   for (const part of value) {
-    if (!isRecord(part) || !hasOnly(part, ['type', 'text'])) return null
+    if (!isRecord(part)) return null
+    if (part.type === 'tool') {
+      const call = tools ? readToolPart(part) : null
+      if (!call) return null
+      calls++
+      resultBytes += jsonBytes(call.result)
+      parts.push(call)
+      continue
+    }
     const { type, text } = part
-    if (type !== 'text' || typeof text !== 'string' || text === '') return null
+    if (!hasOnly(part, ['type', 'text']) || type !== 'text' || typeof text !== 'string' || text === '') return null
     length += text.length
     parts.push({ type, text })
   }
-  return length <= max && parts.some((part) => part.text.trim() !== '') ? parts : null
+  if (length > max || calls > MAX_CALLS || resultBytes > MAX_SAVED_RESULTS_BYTES) return null
+  return calls > 0 || textOf({ role: 'user', parts }).trim() !== '' ? parts : null
 }
 
 function readReply(value: unknown): ReplyRecord | null {
@@ -109,7 +168,7 @@ export function readMessage(value: unknown, earlier: Set<string>): Message | nul
   if (role !== 'user' && role !== 'assistant') return null
   if (content !== undefined && value.parts !== undefined) return null
   const max = role === 'user' ? MAX_USER_CHARS : MAX_ASSISTANT_CHARS
-  const parts = readParts(content === undefined ? value.parts : [{ type: 'text', text: content }], max)
+  const parts = readParts(content === undefined ? value.parts : [{ type: 'text', text: content }], max, role === 'assistant')
   if (!parts) return null
 
   const message: Message = { role, parts }
@@ -134,9 +193,12 @@ export function readMessage(value: unknown, earlier: Set<string>): Message | nul
   return message
 }
 
+export const schemaFor = (messages: Message[]) =>
+  messages.some((message) => message.parts.some((part) => part.type === 'tool')) ? TOOL_SCHEMA : SCHEMA
+
 /** The messages of a stored document, or null for a format this code does not know. */
 export function messagesOf(document: { schema?: unknown; messages?: unknown }): Message[] | null {
-  if (document.schema === SCHEMA) return document.messages as Message[]
+  if (document.schema === SCHEMA || document.schema === TOOL_SCHEMA) return document.messages as Message[]
   if (document.schema !== 1) return null
   return (document.messages as { role: Message['role']; content: string }[]).map(({ role, content }) => ({
     role,
