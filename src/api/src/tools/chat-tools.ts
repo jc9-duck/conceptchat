@@ -60,7 +60,10 @@ export function inputProblem(schema: Schema, value: unknown, path = 'input'): st
   if (!fits) return `${path} is not ${type}`
   if (typeof value === 'string') {
     if (schema.maxLength !== undefined && value.length > schema.maxLength) return `${path} is too long`
-    if (schema.pattern !== undefined && !new RegExp(schema.pattern, 'u').test(value)) return `${path} is not allowed`
+    if (schema.pattern !== undefined && !new RegExp(schema.pattern, 'u').test(value)) {
+      // The description says what is allowed, so that the model can try again.
+      return `${path} is not allowed${schema.description ? ` (allowed: ${schema.description.replace(/\.$/, '')})` : ''}`
+    }
   }
   if (Array.isArray(value)) {
     if (value.length < (schema.minItems ?? 0) || value.length > (schema.maxItems ?? Infinity)) {
@@ -95,7 +98,7 @@ export function toCall(
   const found = tools.get(asked.name)
   if (!found || !/^[\w.:-]{1,64}$/.test(asked.id)) return null
   const call = { id: asked.id, server: found.server, tool: found.tool.name }
-  // Refused arguments are not kept: they are never shown or sent.
+  // Arguments that are unreadable, too long or misleading are not kept.
   const refuse = (refused: string): Call => ({ ...call, input: {}, refused })
 
   let input: unknown
@@ -108,7 +111,8 @@ export function toCall(
   if (jsonBytes(input) > MAX_INPUT_BYTES) return refuse('the arguments are over 2 KB')
   if (hidden(input)) return refuse('the arguments contain hidden characters')
   const problem = inputProblem(found.tool.inputSchema, input)
-  return problem ? refuse(problem) : { ...call, input }
+  // These can be shown, so the user sees what was asked for.
+  return problem ? { ...call, input, refused: problem } : { ...call, input }
 }
 
 /** Cut to a size in bytes of JSON, at a character boundary. */

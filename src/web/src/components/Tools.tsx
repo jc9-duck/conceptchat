@@ -62,13 +62,12 @@ export function ToolCards({
             <p className="tool-name">
               {serverName(call.server)}: {tool}
             </p>
-            {call.refused !== undefined ? (
-              <p className="message-status">Not run: {visible(call.refused)}.</p>
-            ) : (
+            {(call.refused === undefined || Object.keys(call.input).length > 0) && (
               <pre className="tool-text" tabIndex={0}>
                 {visible(JSON.stringify(call.input, null, 2))}
               </pre>
             )}
+            {call.refused !== undefined && <p className="message-status">Not run: {visible(call.refused)}.</p>}
             {approval && call.refused === undefined && !decided && (
               <div className="message-actions">
                 <button type="button" className="button button-primary button-small" onClick={() => onDecide(call.id, 'approve')}>
@@ -80,7 +79,7 @@ export function ToolCards({
               </div>
             )}
             {approval && decided && <p className="message-status">{decided === 'approve' ? 'Approved.' : 'Not allowed.'}</p>}
-            {result && (
+            {result && call.refused === undefined && (
               <details className="tool-result">
                 <summary>
                   {OUTCOME[result.status]}

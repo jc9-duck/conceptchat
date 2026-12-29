@@ -226,11 +226,23 @@ test.each([
   ['nonsense', SEARCH, '{"search'],
 ])('does not run a call with %s', async (_, name, input) => {
   const { calls, state } = await firstStep(asking([name, input]))
-  expect(calls).toMatchObject([{ input: {}, refused: expect.any(String) }])
+  expect(calls).toMatchObject([{ refused: expect.any(String) }])
   const toolRun = { steps: [{ text: '', calls }], decisions: {}, state }
   const result = await run({ body: { ...on, toolRun } })
   expect(result.request).not.toHaveBeenCalled()
   expect(result.lines[0]).toMatchObject({ type: 'tool_result', status: 'failed' })
+})
+
+test('keeps refused arguments only when they can safely be shown, and says what is allowed', () => {
+  const tools = allowedTools(SERVERS, ['aws-docs'])
+  const url = 'https://repost.aws/x'
+  expect(toCall(tools, { id: 'a', name: READ, input: JSON.stringify({ requests: [{ url }] }) })).toMatchObject({
+    input: { requests: [{ url }] },
+    refused: 'input.requests[].url is not allowed (allowed: A page on docs.aws.amazon.com or aws.amazon.com)',
+  })
+  expect(toCall(tools, { id: 'a', name: SEARCH, input: JSON.stringify({ search_phrase: 'a\u202eb' }) })).toMatchObject({
+    input: {},
+  })
 })
 
 test('ends the reply when the model asks only for a tool that is not offered', async () => {
