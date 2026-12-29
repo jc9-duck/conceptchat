@@ -10,5 +10,5 @@ about: A scoped piece of work
 
 
 ## Acceptance criteria
-- [ ] 
+- [ ] ...
 - [ ] Review and update relevant docs and diagrams
