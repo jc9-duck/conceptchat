@@ -28,11 +28,30 @@ Each check lists the Bedrock models in the Region and asks those that meet every
 | ID starts with an approved family: Nemotron, gpt-oss, Qwen3, Gemma, Ministral 3, GLM, DeepSeek, Kimi, MiniMax | `discovery.families` |
 | ID contains none of `guard`, `embed`, `-max` (safety classifiers, embeddings, closed Qwen) | `discovery.exclude` |
 | Text in, streamed text out, callable directly in the Region, not marked Legacy | Bedrock's listing |
-| AWS's [public price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json) has a Standard price, and 32,768 input tokens (a full conversation) with 4,096 output tokens cost at most USD 0.01. Memory and tool results are not counted | `discovery.maxModelUsdPerChat` |
-
-**The price limit is not the most a chat can cost.** With memory and tool results a request can hold nearly four times as much input, and a model that passes can cost up to about USD 0.04 in one chat ([arithmetic](../docs/cost.md#worst-month-at-the-cap)).
+| AWS's [public price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json) has a Standard price, and the [largest request](#the-price-limit) with 4,096 output tokens costs at most USD 0.03 | `discovery.maxModelUsdPerChat` |
 
 The price limit keeps the chat cap meaningful, so dearer open models (DeepSeek V3.2, Kimi, MiniMax, the large Qwen3 and GLM) are left out although their families are listed. Amazon Ergo is left out: it needs cross-Region inference and is far above the limit.
+
+### The price limit
+
+The largest request is counted as 121,582 input tokens, at most one for each byte:
+
+| Part | Bytes |
+| --- | --- |
+| A request that continues a tool reply, as the browser sends it | 65,536 |
+| New tool results | 24,576 |
+| 20 memories of 500 characters (the defaults), with the instruction around them | 30,591 |
+| The definitions of the tools in `tools.json` | 879 |
+
+`discovery.ts` works this out from the code's own limits, so adding a tool to `tools.json` raises it. It is counted **with tools on or off**: with them off, chat refuses tools and real requests are smaller, but the setting does not change which models are offered.
+
+**The limit is not the most a chat can cost.** It does not count:
+
+- memory settings above the defaults (`memory_max_count`, `memory_max_chars`), up to about 151,000 bytes of memory,
+- your own tool servers (`tools.local.json`), whose definitions have no size limit,
+- tokens a model adds itself, such as its chat template.
+
+The [worst month](../docs/cost.md#worst-month-at-the-cap) shows what it means at the chat cap.
 
 ## The default model
 
