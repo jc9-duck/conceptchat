@@ -1,7 +1,7 @@
 // Memory (#165): every saved record, with its date. The user writes them here or
 // with Add to memory; nothing else does. Text is always plain.
 import { useEffect, useRef, useState, type Ref } from 'react'
-import { memoriesInUse, type ChatStore, type Snapshot } from '../chat/store'
+import { memoriesInUse, searchOn, type ChatStore, type Snapshot } from '../chat/store'
 import { visible } from '../chat/tools'
 import type { Memory } from '../conversations/api'
 import { MEMORY_REASONS } from '../conversations/messages'
@@ -26,6 +26,7 @@ export function MemoryButton({
   const unverified = list?.filter((memory) => !memory.verified).length ?? 0
   let words = 'Memory'
   if (!list && error) words = 'Memory: not loaded, so not used'
+  else if (list?.length && searchOn(state)) words = 'Memory: off while searching'
   else if (list?.length) words = state.memoryOn ? `Memory: ${memoriesInUse(state.memories).length} in use` : 'Memory: off here'
   return (
     <button type="button" className="button button-small memory-button" ref={ref} aria-expanded={expanded} onClick={onClick}>

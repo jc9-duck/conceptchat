@@ -1,0 +1,265 @@
+// Web search in the app (#243, docs/web-search-design.md), against a stand-in for
+// the API. What the API itself checks is tested in src/api.
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import axe from 'axe-core'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { App } from './App'
+import { domainOf } from './chat/sources'
+import type { SavedMessage } from './conversations/api'
+import { LIST } from './test/models'
+import { hideWelcome } from './test/welcome'
+
+const apiUrl = 'https://abc123.execute-api.us-east-1.amazonaws.com/dev'
+const account = { label: 'demo', onSignOut: () => {}, getAccessToken: () => 'access', getIdToken: () => 'id' }
+const models = { ...LIST, added: LIST.added.map((model) => ({ ...model, tools: true })), webSearch: true }
+const NOTICE =
+  "Web search is not covered by Zero Data Retention. Your search query is sent to AWS's web search service, and AWS does not say how long it keeps it. This app still does not store your conversation."
+
+const QUERY = 'weather "today" in Springfield'
+const call = { id: 'c1', server: 'web-search', tool: 'WebSearch', input: { query: QUERY } }
+const SOURCES = [
+  { url: 'https://weather.example.com/springfield?d=1', title: 'Springfield\u202e <img src=x>', publishedDate: '2026-12-29' },
+  { url: 'https://accounts.example.com.evil.test/a', title: '[click](https://evil.test)' },
+]
+const SNIPPET = 'Web search results.\n\n> private snippet ![i](https://evil.test/p.png)'
+const usage = { inputTokens: 10, outputTokens: 5 }
+
+const asks = [
+  { type: 'tool_calls', calls: [call], state: 'signed' },
+  { type: 'done', stopReason: 'tool_use', usage },
+]
+const says = (text: string) => [
+  { type: 'delta', text },
+  { type: 'done', stopReason: 'end_turn', usage },
+]
+const found = [
+  { type: 'tool_result', id: 'c1', status: 'ran', text: SNIPPET, truncated: true, sources: SOURCES },
+  ...says('Sunny, says [this page](https://evil.test/x).'),
+]
+
+let replies: object[][]
+let stored: SavedMessage[] | null
+const json = (body: object) => new Response(JSON.stringify(body))
+const memory = { id: 'm1', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', text: 'I live in Springfield', verified: true }
+const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+  if (url.endsWith('/chat')) return new Response(replies.shift()!.map((event) => `${JSON.stringify(event)}\n`).join(''))
+  if (url.endsWith('/memories')) return json({ memories: [memory], limits: { maxMemories: 20, maxChars: 500 } })
+  const match = /\/conversations(?:\/(.+))?$/.exec(url)
+  if (!match) return json({ sub: 'user-1' })
+  if (!match[1]) {
+    const conversation = { id: 'one', title: 'Saved one', version: 1, state: 'saved', updatedAt: '2026-12-28T00:00:00Z' }
+    return json({ conversations: stored ? [conversation] : [] })
+  }
+  if (init.method === 'GET') return json({ id: match[1], version: 1, messages: stored })
+  stored = (JSON.parse(init.body as string) as { messages: SavedMessage[] }).messages
+  return json({ id: match[1], version: 1 })
+})
+const chats = () => fetchMock.mock.calls.filter(([url]) => url.endsWith('/chat'))
+const sent = (n: number) => JSON.parse(chats()[n]![1].body as string) as Record<string, unknown>
+
+beforeEach(() => {
+  hideWelcome()
+  replies = []
+  stored = null
+  vi.stubGlobal('fetch', fetchMock)
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  fetchMock.mockClear()
+})
+
+type User = ReturnType<typeof userEvent.setup>
+const messages = () => screen.getByRole('log', { name: 'Messages' })
+const theSwitch = () => screen.getByRole('switch', { name: 'Web search' })
+const ask = (user: User, text: string) => user.type(screen.getByRole('textbox', { name: 'Message' }), `${text}{Enter}`)
+const approve = () => screen.findByRole('button', { name: 'Approve' })
+const done = () => screen.findByRole('button', { name: 'Regenerate' })
+const domains = () => [...messages().querySelectorAll('.source-domain')].map((element) => element.textContent)
+
+async function start(turnOn = true) {
+  const user = userEvent.setup()
+  render(<App models={models} account={account} apiUrl={apiUrl} />)
+  await screen.findByRole('button', { name: 'Memory: 1 in use' })
+  if (turnOn) await user.click(theSwitch())
+  return user
+}
+
+test('is off until turned on, and then says what that means', async () => {
+  const user = await start(false)
+  expect(theSwitch()).not.toBeChecked()
+  expect(screen.queryByRole('status', { name: 'Web search notice' })).not.toBeInTheDocument()
+
+  await user.click(theSwitch())
+  const notice = screen.getByRole('status', { name: 'Web search notice' })
+  expect(notice).toHaveTextContent(NOTICE)
+  expect(notice).toHaveTextContent('Web results may be wrong or hostile. Memories are off while search is on.')
+  expect(screen.getByRole('button', { name: 'Memory: off while searching' })).toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'New chat' }))
+  expect(theSwitch()).not.toBeChecked()
+})
+
+test.each([
+  ['search is not offered', { ...models, webSearch: undefined }],
+  ['the model cannot use tools', { ...models, added: LIST.added }],
+])('has no switch when %s', (_, list) => {
+  render(<App models={list} account={account} apiUrl={apiUrl} />)
+  expect(screen.queryByRole('switch', { name: 'Web search' })).not.toBeInTheDocument()
+})
+
+test('sends no memory and no ID token while search is on', async () => {
+  replies = [says('Hi'), says('Hello')]
+  const user = await start()
+  await ask(user, 'One')
+  await done()
+  expect(sent(0)).toMatchObject({ tools: ['web-search'] })
+  expect(sent(0)).not.toHaveProperty('memory')
+  expect(chats()[0]![1].headers).not.toHaveProperty('x-id-token')
+
+  await user.click(theSwitch())
+  await ask(user, 'Two')
+  await screen.findByText('Hello')
+  expect(sent(1)).toMatchObject({ memory: true })
+  expect(sent(1)).not.toHaveProperty('tools')
+})
+
+test('writes links out in a reply made with search on, even if nothing was searched', async () => {
+  replies = [says('See [here](https://evil.test/x) and https://evil.test/y ![i](https://evil.test/p.png)')]
+  const user = await start()
+  await ask(user, 'One')
+  await done()
+  expect(within(messages()).queryByRole('link')).not.toBeInTheDocument()
+  expect(messages()).toHaveTextContent('here (https://evil.test/x)')
+  expect(messages().querySelector('img')).toBeNull()
+})
+
+test('shows the exact query, sends nothing until approved, then lists the sources', async () => {
+  replies = [asks, found]
+  const user = await start()
+  await ask(user, 'Weather?')
+  await approve()
+  expect(chats()).toHaveLength(1)
+  expect(messages().querySelector('.tool-text')!.textContent).toBe(QUERY)
+  expect(messages()).toHaveTextContent("Approve to send exactly this query to AWS's web search service")
+
+  await user.click(await approve())
+  await done()
+  expect(sent(1)).toMatchObject({ toolRun: { decisions: { c1: 'approve' }, state: 'signed' } })
+
+  // The site first, in view without opening anything, and nothing to click.
+  expect(domains()).toEqual(['weather.example.com', 'accounts.example.com.evil.test'])
+  const items = messages().querySelectorAll('.sources li')
+  expect(items[0]!.firstElementChild).toHaveClass('source-domain')
+  expect(items[0]!.closest('details')).toBeNull()
+  expect(items[0]).toHaveTextContent('Springfield\\u{202e} <img src=x>')
+  expect(items[0]).toHaveTextContent('Published 2026-12-29')
+  expect(items[1]).toHaveTextContent('[click](https://evil.test)')
+  expect(within(messages()).queryByRole('link')).not.toBeInTheDocument()
+  expect(messages().querySelector('img')).toBeNull()
+  expect(messages()).toHaveTextContent('this page (https://evil.test/x)')
+  expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
+})
+
+test('copies a reply with its sources', async () => {
+  replies = [asks, found]
+  const user = await start()
+  const write = vi.spyOn(navigator.clipboard, 'writeText')
+  await ask(user, 'Weather?')
+  await user.click(await approve())
+  await done()
+  await user.click(within(messages()).getAllByRole('button', { name: 'Copy message' }).at(-1)!)
+  const copied = write.mock.calls[0]![0]
+  expect(copied).toContain('Sunny, says [this page]')
+  expect(copied).toContain(`Sources for the search "${QUERY}":`)
+  expect(copied).toContain(`1. weather.example.com - Springfield\\u{202e} <img src=x> - published 2026-12-29\n   ${SOURCES[0]!.url}`)
+  expect(copied).toContain(SOURCES[1]!.url)
+  expect(copied).not.toContain('private snippet')
+})
+
+test('sends sources and a reached limit back as they came when the reply goes on', async () => {
+  const second = { ...call, id: 'c2' }
+  const third = { ...call, id: 'c3' }
+  replies = [
+    asks,
+    [found[0]!, { type: 'tool_calls', calls: [second], state: 'signed-2' }, { type: 'done', stopReason: 'tool_use', usage }],
+    [
+      { type: 'tool_result', id: 'c2', status: 'failed', text: "Not run: today's search limit is reached.", truncated: false, limit: 'day' },
+      { type: 'tool_calls', calls: [third], state: 'signed-3' },
+      { type: 'done', stopReason: 'tool_use', usage },
+    ],
+    says('I could not search again.'),
+  ]
+  const user = await start()
+  await ask(user, 'Weather?')
+  await user.click(await approve())
+  // Listed already while the next one waits.
+  await waitFor(() => expect(chats()).toHaveLength(2))
+  await approve()
+  expect(domains()).toHaveLength(2)
+  await user.click(await approve())
+  await screen.findByText("Today's search limit is reached.")
+  await user.click(await approve())
+  await done()
+
+  const { steps } = sent(3).toolRun as { steps: { results?: object[] }[] }
+  expect(steps[0]!.results).toEqual([{ id: 'c1', status: 'ran', text: SNIPPET, sources: SOURCES }])
+  expect(steps[1]!.results).toEqual([
+    { id: 'c2', status: 'failed', text: "Not run: today's search limit is reached.", limit: 'day' },
+  ])
+})
+
+test('saves the query and links only, and shows them again with search off', async () => {
+  replies = [asks, found, says('Again [there](https://evil.test/z)')]
+  const user = await start()
+  await user.click(screen.getByRole('switch', { name: 'Zero Data Retention' }))
+  await ask(user, 'Weather?')
+  await user.click(await approve())
+  await waitFor(() => expect(stored).toHaveLength(2))
+  expect(stored![1]!.parts[0]).toEqual({
+    type: 'tool',
+    server: 'web-search',
+    tool: 'WebSearch',
+    input: { query: QUERY },
+    status: 'ran',
+    result: '',
+    sources: SOURCES.map(({ url, title }) => ({ url, title })),
+  })
+  expect(JSON.stringify(stored)).not.toMatch(/private snippet|publishedDate|2026-12-29/)
+
+  await user.click(screen.getByRole('button', { name: 'New chat' }))
+  await user.click(screen.getByRole('button', { name: 'Saved conversations' }))
+  await user.click(await screen.findByRole('button', { name: 'Open Saved one' }))
+  await within(messages()).findByText(/Sunny/)
+  expect(theSwitch()).not.toBeChecked()
+  expect(messages().querySelector('.tool-text')!.textContent).toBe(QUERY)
+  expect(messages()).toHaveTextContent("The results' text is not kept in a saved conversation.")
+  expect(domains()).toEqual(['weather.example.com', 'accounts.example.com.evil.test'])
+  expect(within(messages()).queryByRole('link')).not.toBeInTheDocument()
+
+  // A later reply can repeat what the web said, so its links are written out too.
+  await ask(user, 'And now?')
+  await screen.findByText(/Again/)
+  expect(sent(2)).not.toHaveProperty('tools')
+  expect(within(messages()).queryByRole('link')).not.toBeInTheDocument()
+})
+
+test('saves a search that was not allowed with an empty source list, as the API requires', async () => {
+  replies = [asks, [{ type: 'tool_result', id: 'c1', status: 'denied', text: 'Not approved.' }, ...says('I did not search.')]]
+  const user = await start()
+  await user.click(screen.getByRole('switch', { name: 'Zero Data Retention' }))
+  await ask(user, 'Weather?')
+  await user.click(await screen.findByRole('button', { name: "Don't allow" }))
+  await waitFor(() => expect(stored).toHaveLength(2))
+  expect(stored![1]!.parts[0]).toMatchObject({ status: 'denied', result: '', sources: [] })
+  expect(messages().querySelector('.sources')).toBeNull()
+})
+
+test('names the site an address really goes to', () => {
+  expect(domainOf('https://good.example@evil.test/a')).toBe('evil.test')
+  expect(domainOf('https://ex\u0430mple.com/')).toBe('xn--exmple-4nf.com')
+  expect(domainOf('javascript:alert(1)')).toBe('Unknown site')
+  expect(domainOf('not an address')).toBe('Unknown site')
+})

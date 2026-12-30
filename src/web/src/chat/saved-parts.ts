@@ -2,7 +2,7 @@
 // that are saved, in order with the text.
 import { textOf, type SavedMessage, type SavedPart } from '../conversations/api'
 import type { ChatMessage } from './history'
-import type { ToolResult, ToolStep } from './tools'
+import { SEARCH_ID, type ToolResult, type ToolStep } from './tools'
 
 /** The API's limit on the reason a call was not run. */
 const MAX_REFUSED_CHARS = 1_000
@@ -30,16 +30,20 @@ export function toParts(message: ChatMessage): SavedPart[] {
   const parts = steps.flatMap((step) => [
     ...textPart(step.text),
     ...step.calls.map(({ id, server, tool, input, refused }): SavedPart => {
-      const { status, text: result, truncated } = step.results.find((entry) => entry.id === id)!
+      const { status, text: result, truncated, sources } = step.results.find((entry) => entry.id === id)!
+      // A search keeps its links and titles, and nothing else it returned: AWS's
+      // terms do not allow storing results, and the API refuses them (#242).
+      const search = server === SEARCH_ID
       return {
         type: 'tool',
         server,
         tool,
         input,
         status,
-        result,
-        ...(truncated && { truncated }),
+        result: search ? '' : result,
+        ...(truncated && !search && { truncated }),
         ...(refused !== undefined && { refused: refused.slice(0, MAX_REFUSED_CHARS) }),
+        ...(search && { sources: (sources ?? []).map(({ url, title }) => ({ url, title })) }),
       }
     }),
   ])
@@ -67,9 +71,9 @@ export function fromParts(saved: SavedMessage): Pick<ChatMessage, 'text' | 'step
       text = ''
     }
     const id = `saved-${calls++}`
-    const { server, tool, input, status, result, truncated, refused } = part
+    const { server, tool, input, status, result, truncated, refused, sources } = part
     step.calls.push({ id, server, tool, input, ...(refused !== undefined && { refused }) })
-    step.results.push({ id, status, text: result, ...(truncated && { truncated }) })
+    step.results.push({ id, status, text: result, ...(truncated && { truncated }), ...(sources && { sources }) })
   }
   return { text: joined([...steps.map((entry) => entry.text), text]), steps }
 }

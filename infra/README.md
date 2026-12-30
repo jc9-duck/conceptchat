@@ -738,7 +738,7 @@ It lists what the Gateway offers, compares that with the file, and calls the all
 
 ## Web search (#241)
 
-`web_search_enabled = true` adds AWS's Web Search connector to the tools Gateway as the target `web-search`, and lets the Gateway's role invoke that one tool. It creates the Gateway and role if `tools_enabled` is off. The chat function then accepts search, with each query approved by the user; **the web app has no switch for it yet** (#243, [design](../docs/web-search-design.md)). `web_search_daily_limit_per_user` (50), `web_search_monthly_limit` (4000) and `web_search_results` (5) set the caps and the size of a search; deploy after changing one. `web_search_blocked_domains` lists domains no search returns. `aws_region` must be one AWS offers it in; the default is. Searches: 5,000 a month free, then USD 7 per 1,000 ([cost](../docs/cost.md)). The target was applied and checked on 2026-12-30.
+`web_search_enabled = true` adds AWS's Web Search connector to the tools Gateway as the target `web-search`, and lets the Gateway's role invoke that one tool. It creates the Gateway and role if `tools_enabled` is off. The chat function then accepts search, with each query approved by the user, and the web app shows a **Web search** switch for models that passed the tool test ([design](../docs/web-search-design.md)). The app and the chat function are updated by the same `deploy.sh`. `web_search_daily_limit_per_user` (50), `web_search_monthly_limit` (4000) and `web_search_results` (5) set the caps and the size of a search; deploy after changing one. `web_search_blocked_domains` lists domains no search returns. `aws_region` must be one AWS offers it in; the default is. Searches: 5,000 a month free, then USD 7 per 1,000 ([cost](../docs/cost.md)). The target was applied and checked on 2026-12-30.
 
 **The first deploy with the chat side (#242)** adds settings to the chat, model list and model check functions and permission for chat to call the Gateway. With `tools_enabled` already on, nothing should be destroyed or replaced. With it off, it also adds the signing key, and models get tools only after a check: use `bash infra/deploy.sh --check-models`.
 
@@ -769,6 +769,8 @@ It lists what the Gateway offers, compares that with the file, and calls the all
    ```
 
 5. To check blocking: add one domain that the first run returned to `web_search_blocked_domains`, deploy again, and run the check with that domain after the address. It fails if the domain still appears. Then restore your list.
+
+6. In the app, pick a model that offers **Web search**, turn it on, ask about today's weather somewhere, and check: the notice shows; the query is shown before anything is sent; the sources show their sites and cannot be clicked; the reply says how old the information is. Then turn Zero Data Retention off, reload, open the saved conversation, and check the query and sources are there and search is off.
 
 Your own identity needs `bedrock-agentcore:InvokeGateway`. If the search is refused for the Gateway's role, see [why one permission is left out](../docs/web-search-design.md#the-gateway-target-step-1). If the target fails to create, read its status reason in the AgentCore console. `npm run tools:check` lists the search tool as "not allowed", which is expected.
 

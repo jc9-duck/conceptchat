@@ -15,11 +15,25 @@ export interface ToolCall {
   refused?: string
 }
 
+/** The server ID of web search (#243, docs/web-search-design.md). */
+export const SEARCH_ID = 'web-search'
+
+/** A page a search used. The API builds these from the results; the model has no part. */
+export interface Source {
+  url: string
+  title: string
+  publishedDate?: string
+}
+
 export interface ToolResult {
   id: string
   status: 'ran' | 'denied' | 'failed'
   text: string
   truncated?: boolean
+  /** On a search that ran. */
+  sources?: Source[]
+  /** Which search cap stopped it. */
+  limit?: 'day' | 'month'
 }
 
 /** What the model wrote and asked for at one stop, and what came back. */
@@ -44,7 +58,18 @@ export const toolRun = (steps: ToolStep[], decisions: ToolRun['decisions'], stat
   steps: steps.map(({ text, calls, results }, index) =>
     index === steps.length - 1
       ? { text, calls }
-      : { text, calls, results: results.map(({ id, status, text }) => ({ id, status, text })) },
+      : {
+          text,
+          calls,
+          // Sources and limit are signed too, so they go back as they came.
+          results: results.map(({ id, status, text, sources, limit }) => ({
+            id,
+            status,
+            text,
+            ...(sources && { sources }),
+            ...(limit && { limit }),
+          })),
+        },
   ),
   decisions,
   state,
@@ -62,11 +87,24 @@ export function readCalls(value: unknown): ToolCall[] | null {
   return fits ? (value as ToolCall[]) : null
 }
 
+const isSource = (value: unknown) => {
+  const { url, title, publishedDate } = (value ?? {}) as Partial<Source>
+  return isText(url) && isText(title) && (publishedDate === undefined || isText(publishedDate))
+}
+
 export function readResult(value: Record<string, unknown>): ToolResult | null {
-  const { id, status, text, truncated } = value
+  const { id, status, text, truncated, sources, limit } = value
   if (!isText(id) || !isText(text)) return null
   if (status !== 'ran' && status !== 'denied' && status !== 'failed') return null
-  return { id, status, text, ...(truncated === true && { truncated }) }
+  return {
+    id,
+    status,
+    text,
+    ...(truncated === true && { truncated }),
+    // Kept exactly as sent, as the calls are.
+    ...(Array.isArray(sources) && sources.every(isSource) && { sources: sources as Source[] }),
+    ...((limit === 'day' || limit === 'month') && { limit }),
+  }
 }
 
 // The same set as the API's checks. The selectors an emoji uses stay as they are.

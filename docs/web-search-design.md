@@ -1,6 +1,6 @@
 # Web search (#46): design
 
-**Status: steps 1 and 2 of 4 are written.** The Gateway target and the owner's check ([#241](https://github.com/jc9-duck/openchat/issues/241)) were applied and checked on 2026-12-30. The chat function's side of [the contract](#the-contract) ([#242](https://github.com/jc9-duck/openchat/issues/242)) is in the repository and **is not recorded as deployed or tried live**. The web app has no search switch: step 3 ([#243](https://github.com/jc9-duck/openchat/issues/243)) builds [the screen](#the-screen-step-3).
+**Status: steps 1 to 3 of 4 are written.** The Gateway target and the owner's check ([#241](https://github.com/jc9-duck/openchat/issues/241)) were applied and checked on 2026-12-30. The chat function's side of [the contract](#the-contract) ([#242](https://github.com/jc9-duck/openchat/issues/242)) and [the screen](#the-screen-step-3) ([#243](https://github.com/jc9-duck/openchat/issues/243)) are in the repository and **are not recorded as deployed or tried live**.
 
 AWS facts were read from AWS's documentation on 2026-12-30, and some were then [seen live](#seen-live-on-2026-12-30). What could not be confirmed is under [Unverified](#unverified).
 
@@ -77,7 +77,7 @@ One search is not a range: other queries may behave differently.
 
 ## The contract
 
-Step 2 is built to this, and step 3 builds against it. Change this file in the PR that changes it.
+Steps 2 and 3 are built to this. Change this file in the PR that changes it.
 
 ### Configuration
 
@@ -112,6 +112,17 @@ The request is as [today with tools](mcp-tools-design.md#request-and-stream), wi
 - `web-search` while search is off, or with a model without tools: `400 tools_unavailable`.
 - With `web-search` in `tools`, the function **reads no memory**, whatever `memory` says, and sends no `memory` event. The web app sends neither `memory` nor the ID token for it.
 - MCP servers may be on at the same time. Each of their calls still needs approval.
+
+### The date and time
+
+A model is not told today's date, and testing found that results for a question such as the weather today in a town are copies of very different ages, some several days old. So while `web-search` is in `tools`, **every model call of the request** has a fixed note in the system text:
+
+> The current date and time is 2026-12-30 12:00 UTC. Web search results can be old copies of a page, sometimes by days. Prefer the newest result, and say how old the information you use is, or that its age is unknown.
+
+- It is our own text, from the server's clock. It is never among the results, which are untrusted.
+- It is 217 bytes, joined to the memory note. It is not part of the signed state, so a continued reply has the time of that request.
+- A model that takes no system message gets it before the first message, as the memory note does. If a model refuses the request for another stated reason and it succeeds without the system text, that reply has no date.
+- It is an instruction, not a control: a model can ignore it, and many results have no date.
 
 ### Approval
 
@@ -150,7 +161,7 @@ As today, with `sources` on the `tool_result` of **every search that ran**, empt
   "limit": "day" }
 ```
 
-The browser sends `sources` and `limit` back in `toolRun.steps[].results[]`, unchanged. They are inside the signed state, so a removed or altered source fails like any altered result (`400 invalid_request`). **Step 3 must send them**: today's web app drops both, which is harmless only because it cannot turn search on.
+The browser sends `sources` and `limit` back in `toolRun.steps[].results[]`, unchanged. They are inside the signed state, so a removed or altered source fails like any altered result (`400 invalid_request`). The web app sends them.
 
 ### Caps
 
@@ -177,24 +188,26 @@ Never log a query, a result, a source or an error message from the Gateway. A fi
 
 ### The screen (step 3)
 
-- A **Web search** switch, off for every new or opened conversation.
-- Turning it on shows: "Web search is not covered by Zero Data Retention. Your search query is sent to AWS's web search service, and AWS does not say how long it keeps it. This app still does not store your conversation."
-- It also says that web results may be wrong or hostile, and that memories are off while search is on.
-- Each waiting search shows the exact query, with Approve and Don't allow.
-- **Sources are always visible under the reply that used them** (not only inside a closed result), with the domain first and clear, as text that cannot be clicked. Copying a reply copies its sources too, because AWS requires citations in any output that uses a result.
-- Links written by the model are written out, not clickable, **in every reply made while search is on**, and, as after any tool call (#197), in every later reply of the conversation.
+- A **Web search** switch under the message box, off for every new or opened conversation, shown only when `GET /models` says `webSearch` and the chosen model has tools.
+- While it is on: "Web search is not covered by Zero Data Retention. Your search query is sent to AWS's web search service, and AWS does not say how long it keeps it. This app still does not store your conversation." And: "Web results may be wrong or hostile. Memories are off while search is on."
+- The browser sends no `memory` flag and no ID token for a chat with search on, and the **Memory** button reads "off while searching".
+- Each waiting search shows the exact query as text, not inside JSON, with Approve and Don't allow. Hidden characters are written out.
+- **Sources are always visible under the reply that used them**, grouped by search and numbered as the model saw them: the site first (the host as the browser reads the address), then the title, date and full address. All of it is text. Nothing is cut short, and nothing can be clicked.
+- **Copy message** copies the reply's sources with it (site, title, date and address, never snippets), because AWS requires citations in any output that uses a result.
+- A reached search cap is said on the call, not only inside its result.
+- Links written by the model are written out, not clickable, **in every reply made while search is on**, and, as after any tool call (#197), from the first call in every later reply. Whether search was on is not saved: a **reopened** reply that made no call, and follows none, is shown like any other. Its model was given no web content and no memory.
 
 ### What is saved
 
 - **Zero Data Retention on:** nothing. The reply and its sources go together.
-- **Off:** a search is a tool part with `server: "web-search"`, `tool: "WebSearch"`, `input: { query }`, `status`, `result: ""`, and `sources: [{ url, title }]`. **No snippet is saved**: the conversations function refuses a search part with a non-empty `result`, without a `sources` list (empty unless it ran), or with anything else inside a source, `publishedDate` included. So step 3 drops the date when it saves. This is saved schema 4, written only for a conversation with a search; older schemas stay readable and are not rewritten.
-- A reopened reply shows the query and the same sources.
+- **Off:** a search is a tool part with `server: "web-search"`, `tool: "WebSearch"`, `input: { query }`, `status`, `result: ""`, and `sources: [{ url, title }]`, with no `truncated` or `limit`. **No snippet is saved**: the conversations function refuses a search part with a non-empty `result`, without a `sources` list (empty unless it ran), or with anything else inside a source, `publishedDate` included. So the web app drops the date when it saves. This is saved schema 4, written only for a conversation with a search; older schemas stay readable and are not rewritten.
+- A reopened reply shows the query and the same sources, and says that the results' text was not kept.
 - Saved sources come from the browser, like other tool records: shown, never clickable, never sent to a model, never used for permissions or limits.
 - The model's answer is saved as today. It can quote a snippet; that is not bulk storage.
 
 ## Threat review
 
-Proportionate to a proof of concept, not an independent audit. The controls in the chat function and the saved format have automated tests (step 2) and have not been tried live. Those on the screen (the notice, showing sources, links that cannot be clicked) are step 3 and do not exist yet. The [threat model](threat-model.md#web-search) has what is built.
+Proportionate to a proof of concept, not an independent audit. The controls in the chat function, the saved format and the screen have automated tests and have not been tried live. The [threat model](threat-model.md#web-search) has what is built.
 
 | Threat | Control | What remains |
 | --- | --- | --- |
@@ -225,7 +238,7 @@ Proportionate to a proof of concept, not an independent audit. The controls in t
 | --- | --- | --- |
 | Searches | 5,000 a month free, then USD 7 per 1,000 | 4,000 a month: **USD 0** if the allowance is unused elsewhere in the organization, **USD 28** if it is all used up |
 | Gateway calls | USD 0.005 per 1,000 | About USD 0.02 |
-| Model tokens | As today | Search results fit the tool result limits already counted in the [worst month](cost.md#worst-month-at-the-cap). The tool's definition is 496 bytes; the [effect](cost.md#what-these-figures-leave-out) is about USD 0.20 a month at most |
+| Model tokens | As today | Search results fit the tool result limits already counted in the [worst month](cost.md#worst-month-at-the-cap). The tool's definition is 496 bytes and the date note 217; the [effect](cost.md#what-these-figures-leave-out) is about USD 0.25 a month at most |
 
 With two users, 50 a day each is at most 3,100 a month, under the 4,000. The cap counts searches the app makes, not those of the owner's check or anything else in the account. Set a [zero-spend budget](../infra/README.md#new-aws-account) to hear about charges; a budget only warns.
 
@@ -238,7 +251,8 @@ With two users, 50 a day each is at most 3,100 a month, under the 4,000. The cap
 Not checked yet:
 
 - That a blocked domain is in fact left out: none has been configured. A clean run proves it only if the domain was returned before it was blocked. Whether blocking a domain also blocks its subdomains is documented for the per-request filter, not for the target's list.
-- Search from chat against the real Gateway: step 2 is tested with a simulated one.
+- Search from chat against the real Gateway, in the app: steps 2 and 3 are tested with simulated ones.
+- Whether the offered models follow the date note: prefer the newest result and say how old it is.
 - How long other queries take, and how long their snippets can be.
 
 Not known from the documentation:

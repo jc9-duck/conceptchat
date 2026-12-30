@@ -74,7 +74,7 @@ The code is in [`chat/tool-loop.ts`](src/chat/tool-loop.ts). Only tools in [`con
 
 ### Web search
 
-With `web_search_enabled`, `tools` may also hold `web-search`, and no memory is read for that request. A search's `tool_result` carries `sources`, built by [`web-search.ts`](src/tools/web-search.ts) from the results, or `limit` when a search cap is reached ([contract](../../docs/web-search-design.md#the-contract)). Each search is counted per user per day and for everyone per month before it is sent. Queries, results, and AWS's error text are never logged.
+With `web_search_enabled`, `tools` may also hold `web-search`, no memory is read for that request, and the model is told the current date and time (UTC) in the system text ([why](../../docs/web-search-design.md#the-date-and-time)). A search's `tool_result` carries `sources`, built by [`web-search.ts`](src/tools/web-search.ts) from the results, or `limit` when a search cap is reached ([contract](../../docs/web-search-design.md#the-contract)). Each search is counted per user per day and for everyone per month before it is sent. Queries, results, and AWS's error text are never logged.
 
 ## Model check
 
