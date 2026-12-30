@@ -40,6 +40,20 @@ Security vulnerabilities should be reported privately as described in [SECURITY.
 - Do not claim tests, builds, or deployments that were not run. The repository, application, and OpenTofu checks are the only automated gates; other verification may still require careful file review and issue-specific evidence.
 - Only Jeff, the repository owner, decides when a PR merges. Agents merge only on Jeff's instruction or approval (see [AGENTS.md](AGENTS.md)). Contributors must not merge their own work, and nobody should treat automated review as a substitute for owner review.
 
+## Version numbers
+
+The [deployed version](infra/README.md#deployed-version-151) is `0.y.z`, computed from Git history when the owner deploys.
+
+- `y` goes up only for a new feature, once per feature, and `z` resets to 0.
+- Everything else (later parts of a feature, fixes, docs, tests, chores) raises `z`. This is the default: do nothing.
+- To mark a new feature, put this line, alone, in the message of one commit in its pull request, the first one if the feature takes several:
+
+  ```text
+  Release: minor
+  ```
+
+- Say in the PR body that it is marked. The PR title and body are not read. If you squash or rewrite commits, check that the line is still there; it cannot be added after the merge without another pull request.
+
 ## Quality and security expectations
 
 - Follow existing repository style and the stable guidance in [AGENTS.md](AGENTS.md).

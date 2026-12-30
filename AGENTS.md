@@ -10,7 +10,7 @@ A React web app (`src/web`), Lambda functions (`src/api`), and OpenTofu (`infra/
   - Repository checks (F-05): `bash .github/scripts/repository-checks.sh` (optionally with `<base-sha> <head-sha>`). Not an application build or test suite.
   - Web application (F-11), run from `src/web` with Node.js 22 LTS (22.13 or later): `npm ci`, `npm run dev`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, `npm run preview`. The `application-checks` workflow (F-05 Phase 2) runs `npm ci`, lint, typecheck, test, and build on pull requests to `main`. There is no formatter or format check yet.
   - API functions (F-16), run from `src/api` with Node.js 22 LTS: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`. The `application-checks` workflow runs them. `npm run probe` (#148) calls every discovered model with the owner's AWS credentials; it is billed and for the owner. `npm run probe:tools` (#150) tests which models can use a tool; it is billed and for the owner too. `npm run tools:add` (#150) reads an MCP server's tools into the ignored `config/tools.local.json`, with no AWS. `npm run tools:check` (#150) lists and calls the tools behind the deployed Gateway with the owner's AWS credentials; it is for the owner. `npm run search:check` (#241) makes one web search through that Gateway with the owner's credentials; it is for the owner too. `tests/live/api-smoke.sh`, `tests/live/chat-stream.sh`, and `tests/live/conversations-smoke.sh` call the deployed API and are for the owner; the second makes a billed model call.
-  - Version calculation tests (#151): `node --test tests/infra/version.test.mjs`. The `application-checks` workflow runs them.
+  - Version calculation tests (#151, #251): `node --test tests/infra/version.test.mjs`. The `application-checks` workflow runs them.
   - Pre-sign-up allowlist tests (F-14): `node --test tests/infra/pre-sign-up.test.mjs`. The `opentofu-checks` workflow runs them.
   - OpenTofu 1.10 or later (F-03), credential-free: `tofu fmt -check -recursive infra`, and `tofu -chdir=<dir> init -backend=false` followed by `tofu -chdir=<dir> validate` for `infra/bootstrap` and `infra/dev`. The `opentofu-checks` workflow (F-05 Phase 3) runs them on pull requests to `main`.
 - Do not install a toolchain or add workflows unless the scoped issue explicitly requires it. Do not install anything globally.
@@ -162,6 +162,10 @@ Permissions live in `opencode.jsonc` as one small shared policy (issue #88). The
 - **Wrappers.** Use plain `git commit` and `gh` commands. `agent-push` is the only remaining wrapper; the obsolete commit, fetch, issue, PR, and Project-status wrappers from the earlier workflow have been removed because they are no longer required or allowlisted.
 - **Configuration changes.** Edits to `.opencode/**` and `opencode.json*` prompt.
 - `opencode.jsonc` also sets the development-session model (Amazon Ergo-1.0 through Bedrock where configured). This is a development-tool choice only and does not admit Ergo to OpenChat's runtime models; a new model family requires the separate license and suitability review.
+
+## Version numbers
+
+Versions are `0.y.z`, computed from Git by `infra/version.mjs` (#151, #251); no file holds them. `y` goes up only for a new feature, once per feature. Everything else raises `z`, the default. Add the line `Release: minor` to a commit message only when the scoped issue is a new feature or says so, and say so in the PR. See [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers).
 
 ## Verification expectations
 
