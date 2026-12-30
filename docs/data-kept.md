@@ -16,6 +16,8 @@ The one list of what stays behind after a chat (#254). The app links here from t
 
 With ZDR off, all of the above applies and the conversation is also saved, encrypted with the user's key ([ADR 0001](adr/0001-zero-data-retention.md)).
 
+The light or dark choice (`openchat.theme`, #257) is kept in this browser only and is never sent to the server. Choosing System removes it.
+
 ## Audit mode
 
 The deployer sets `usage_audit_mode`. Users cannot choose it.
