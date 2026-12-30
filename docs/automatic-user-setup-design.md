@@ -1,6 +1,6 @@
 # Saving and memory for new users (#234): design
 
-**Status: the owner chose one key per person, set up by an automated process ([#234](https://github.com/jc9-duck/openchat/issues/234), 2026-12-29). Option D is not built. The [one-account tag test](../infra/tag-test/README.md) is built and has not been run.** Invitations and a request-access page are still being looked into, and may change whether a key is made at deploy time or at run time. AWS facts were read from AWS's documentation and price page on 2026-12-29. Nothing was run against AWS. What could not be confirmed is listed under [Unverified](#unverified).
+**Status: the owner decided on 2026-12-29: one key per person, created with the right permissions by an automated onboarding process (the direction of option D), starting with the [one-account tag test](../infra/tag-test/README.md). The test is built and has not been run. Option D is not built.** Invitations and access requests, including whether a key is made at deploy time, are designed in [invitations-design.md](invitations-design.md) (#238, proposed). AWS facts were read from AWS's documentation and price page on 2026-12-29. Nothing was run against AWS. What could not be confirmed is listed under [Unverified](#unverified).
 
 ## In short
 

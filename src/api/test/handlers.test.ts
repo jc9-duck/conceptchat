@@ -31,7 +31,11 @@ test('health answers without any identity', async () => {
   const response = await health(event())
   expect(response.statusCode).toBe(200)
   expect(JSON.parse(response.body)).toEqual({ status: 'ok' })
-  expect(response.headers).toMatchObject({ 'access-control-allow-origin': ORIGIN, 'cache-control': 'no-store' })
+  expect(response.headers).toMatchObject({
+    'access-control-allow-origin': ORIGIN,
+    'access-control-expose-headers': 'x-amzn-RequestId',
+    'cache-control': 'no-store',
+  })
 })
 
 test('returns only the sub of a valid access token', async () => {

@@ -1,6 +1,8 @@
 // Sends one chat turn and reads the streamed reply: one JSON event per line.
 // Only the codes below leave this file. Server, AWS, and model error text is
-// never shown, and nothing is logged.
+// never shown, and nothing is logged. A failed request is noted for the user's
+// own report (diagnostics/log.ts).
+import { recordFailure } from '../diagnostics/log'
 import type { Choice } from './catalog'
 import type { Turn } from './history'
 import { readCalls, readResult, type ToolCall, type ToolResult, type ToolRun } from './tools'
@@ -109,10 +111,16 @@ export async function streamReply(options: {
   // Why a request or read failed, when we ended it ourselves.
   const ended = (otherwise: Notice): Notice => (signal.aborted ? 'stopped' : idle.signal.aborted ? 'timeout' : otherwise)
 
+  let response: Response | undefined
+  /** Stopping is the user's choice, not a failure. */
+  const fail = (notice: Notice) => {
+    if (notice !== 'stopped') recordFailure('POST', '/chat', notice, response)
+    return notice
+  }
+
   alive()
   const either = AbortSignal.any([signal, idle.signal])
   try {
-    let response: Response
     try {
       response = await fetch(`${apiUrl}/chat`, {
         method: 'POST',
@@ -133,15 +141,15 @@ export async function streamReply(options: {
         signal: either,
       })
     } catch {
-      return ended('network')
+      return fail(ended('network'))
     }
 
     if (!response.ok) {
       // API Gateway's own refusals carry no code; the status decides.
       const body = (await response.json().catch(() => null)) as { code?: unknown } | null
-      return response.status === 401 ? 'expired' : serverCode(body?.code, byStatus(response.status))
+      return fail(response.status === 401 ? 'expired' : serverCode(body?.code, byStatus(response.status)))
     }
-    if (!response.body) return 'broken'
+    if (!response.body) return fail('broken')
 
     const reader = response.body.getReader()
     const decoder = new TextDecoder()
@@ -154,7 +162,7 @@ export async function streamReply(options: {
       for (;;) {
         const { done, value } = await reader.read()
         // Stopped or idle, whatever the read returned.
-        if (either.aborted || done) return ended('broken')
+        if (either.aborted || done) return fail(ended('broken'))
         alive()
         buffered += decoder.decode(value, { stream: true })
         const lines = buffered.split('\n')
@@ -182,12 +190,12 @@ export async function streamReply(options: {
             if (event.stopReason === 'max_tokens') return received ? 'max_tokens' : 'no_room'
             return received ? null : 'empty'
           } else if (event.type === 'error') {
-            return serverCode(event.code, 'failed')
+            return fail(serverCode(event.code, 'failed'))
           }
         }
       }
     } catch {
-      return ended('broken')
+      return fail(ended('broken'))
     } finally {
       either.removeEventListener('abort', stop)
       // Ends the request if it is still open.

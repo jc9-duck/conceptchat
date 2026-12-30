@@ -2,6 +2,7 @@ import type { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime'
 import type { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { readIdentity } from '../claims'
+import { corsHeaders } from '../http'
 import { recallFor, systemText, type MemoryDeps } from '../memory/chat'
 import { defaultOf } from '../models/default'
 import { addedModels, readStatus } from '../models/status'
@@ -87,7 +88,7 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
     deps.open(statusCode, {
       'content-type': contentType,
       'cache-control': 'no-store',
-      ...(origin ? { 'access-control-allow-origin': origin } : {}),
+      ...corsHeaders(origin),
     })
   const refuse = (statusCode: number, code: string) => {
     const reply = open(statusCode, 'application/json')

@@ -742,7 +742,7 @@ It lists what the Gateway offers, compares that with the file, and calls the all
 
 ### Map the users to keys
 
-A key is usable only once its slot names a user's `sub`. Sign in on your site, open developer tools, reload, and copy `sub` from the response of the `me` request. Add it to the ignored `infra/dev/terraform.tfvars`:
+**Each user who should be able to save needs a `conversation_users` entry that names their `sub`,** including anyone added to the sign-in allowlist later. A key is usable only once its slot names one. Sign in on your site, open developer tools, reload, and copy `sub` from the response of the `me` request. Add it to the ignored `infra/dev/terraform.tfvars`:
 
 ```hcl
 conversation_users = {
@@ -751,7 +751,9 @@ conversation_users = {
 }
 ```
 
-**The second user** gets a key too, which nobody can use. Until mapped they get `403 saving_unavailable`. After their first sign-in, add their `sub` and deploy again. (They can read it the same way, or find the user in the Cognito console.) A [proposed design](../docs/automatic-user-setup-design.md) removes this step (#234); it is not built.
+**Without one**, a user can still chat, but nothing of theirs is saved and there is no memory: the API answers `403 saving_unavailable`. In the web app the **Zero Data Retention** switch stays On and is disabled, with "Saving isn't available for this account." beside it, and the Memory button is hidden (#232). If the app could not read the memories for a passing reason, the switch stays usable, and turning it Off then reports the same and turns it back On.
+
+**The second user** gets a key too, which nobody can use. Until mapped they are in that state. After their first sign-in, add their `sub` and deploy again. (They can read it the same way, or find the user in the Cognito console.) A [proposed design](../docs/automatic-user-setup-design.md) removes this step (#234); it is not built.
 
 **Bring your own key (optional).** Set `kms_key_arn` on a slot to use an existing symmetric key instead of creating one. Its key policy must allow `kms:Encrypt`, `kms:Decrypt`, and `kms:GenerateDataKey` to the role in the `conversations_role_arn` output, with the condition `"cognito-idp.<region>.amazonaws.com/<pool id>:sub": "<their sub>"`. Disabling it stops reads and saves; delete still works. Changing a slot's key does not re-encrypt what was saved, and removing a slot that had a created key fails on `prevent_destroy`. A key in another account has not been tried.
 
