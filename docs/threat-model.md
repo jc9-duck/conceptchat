@@ -16,7 +16,7 @@ The repository is public, so this page leaves out detail that would help someone
 
 A test with simulated AWS shows what the code asks for, not what AWS enforces. The checks on the OpenTofu files (`conversations.test.ts`, "infrastructure") only match text.
 
-Deployed is not the same as tested. The [README](../README.md#current-status) records tools, memory and web search as deployed, and no record says that the profile picture (#202) or the note that chat cannot save a memory (#206) is. Unticked items in #145, #178, #196, #209 and #244 are not counted as live. For web search, only the owner's one scripted search through the Gateway (2026-12-30) is live; nothing has been tried from the app.
+Deployed is not the same as tested. The [README](../README.md#current-status) records tools, memory and web search as deployed, and no record says that the profile picture (#202) or the note that chat cannot save a memory (#206) is. Unticked items in #145, #178, #196, #209 and #244 are not counted as live. For web search, what is live is the owner's scripted search through the Gateway and one search from the app (weather prompt), both on 2026-12-30. That shows search working, not the controls in the tables, which stay marked **Code**.
 
 ## Highest risks
 
@@ -30,7 +30,7 @@ The gaps with the worst outcome if they go wrong, and where each is tracked. The
 | A compromised dependency would run with the owner's AWS rights during a deploy | #177, #6 |
 | An unreviewed change can reach `main`, and an agent's limits are partly only instructions | #7 |
 | The cap counts chats, not money; one user can use all of it; the worst month is over the budget (up to about USD 55 with today's models); the cap has not been tried live | #160, #36, #178 |
-| Web search is deployed and has not been used in the app; queries leave outside Zero Data Retention, web pages can mislead the model, and anyone in the account allowed to call the Gateway can search outside the caps | #244, #245 |
+| Web search's controls have mostly not been tried live; queries leave outside Zero Data Retention, web pages can mislead the model, and anyone in the account allowed to call the Gateway can search outside the caps | #244, #245 |
 | Text from a tool can mislead the model; most tool controls have not been tried live | #197, #196 |
 | Memory's tamper and delete controls have not been tried live | #209 |
 | Zero Data Retention depends on account settings that nothing enforces | #176 |

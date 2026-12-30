@@ -1,6 +1,6 @@
 # Web search (#46): design
 
-**Status: built and deployed.** The Gateway target ([#241](https://github.com/jc9-duck/openchat/issues/241)), the chat function's side of [the contract](#the-contract) ([#242](https://github.com/jc9-duck/openchat/issues/242)) and [the screen](#the-screen) ([#243](https://github.com/jc9-duck/openchat/issues/243)) were deployed to the owner's copy on 2026-12-30 (version 0.48.2) with `web_search_enabled` on, and a second plan showed no changes. The owner's `search:check` made one search through the Gateway. **Nobody has yet used search in the app while signed in**: those checks are on [#244](https://github.com/jc9-duck/openchat/issues/244).
+**Status: built and deployed.** The Gateway target ([#241](https://github.com/jc9-duck/openchat/issues/241)), the chat function's side of [the contract](#the-contract) ([#242](https://github.com/jc9-duck/openchat/issues/242)) and [the screen](#the-screen) ([#243](https://github.com/jc9-duck/openchat/issues/243)) were deployed to the owner's copy on 2026-12-30 (version 0.48.2) with `web_search_enabled` on, and a second plan showed no changes. The owner's `search:check` made one search through the Gateway. The owner also searched from the app while signed in (a weather question) and it worked. The other live checks are open on [#244](https://github.com/jc9-duck/openchat/issues/244).
 
 AWS facts were read from AWS's documentation on 2026-12-30, and some were then [seen live](#seen-live-on-2026-12-30). What could not be confirmed is under [Unverified](#unverified).
 
@@ -207,7 +207,7 @@ Never log a query, a result, a source or an error message from the Gateway. A fi
 
 ## Threat review
 
-Proportionate to a proof of concept, not an independent audit. The controls in the chat function, the saved format and the screen have automated tests and have not been tried live in the app. The [threat model](threat-model.md#web-search) has what is built.
+Proportionate to a proof of concept, not an independent audit. The controls in the chat function, the saved format and the screen have automated tests. Apart from one search from the app, they have not been tried live. The [threat model](threat-model.md#web-search) has what is built.
 
 | Threat | Control | What remains |
 | --- | --- | --- |
@@ -251,7 +251,7 @@ With two users, 50 a day each is at most 3,100 a month, under the 4,000. The cap
 Not checked yet:
 
 - That a blocked domain is in fact left out: none has been configured. A clean run proves it only if the domain was returned before it was blocked. Whether blocking a domain also blocks its subdomains is documented for the per-request filter, not for the target's list.
-- Search from chat against the real Gateway, in the app: the chat function and screen are tested with simulated ones, and no signed-in use is recorded. Only the owner's script has searched for real.
+- In the app, beyond one successful search by the owner: refusal, Zero Data Retention on and off, both caps, and hostile text in a result.
 - Whether the offered models follow the date note: prefer the newest result and say how old it is.
 - How long other queries take, and how long their snippets can be.
 

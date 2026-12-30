@@ -6,7 +6,7 @@ OpenChat is a public, open-source reference implementation for running a ChatGPT
 
 **Not yet proven.** These are built, but not shown to work live:
 
-- **Web search in the app:** deployed, and the owner's script made a search through the Gateway, but nobody has yet used search in the app while signed in ([live checks](https://github.com/jc9-duck/openchat/issues/244)).
+- **Most of web search's controls:** the owner searched from the app and it worked, but a refusal, Zero Data Retention on and off, both caps, and hostile text in a result are not recorded ([#244](https://github.com/jc9-duck/openchat/issues/244)).
 - **Two real users kept apart:** never tried, for saved conversations, memories, or tools ([#145](https://github.com/jc9-duck/openchat/issues/145), [#196](https://github.com/jc9-duck/openchat/issues/196), [#209](https://github.com/jc9-duck/openchat/issues/209)).
 - **Saving across two devices:** not tested ([#196](https://github.com/jc9-duck/openchat/issues/196), [web app checks](infra/README.md#check-the-web-app)).
 - **Memory:** none of its live checks is recorded ([#209](https://github.com/jc9-duck/openchat/issues/209)).
@@ -87,7 +87,7 @@ The first release is intentionally bounded: responsive text chat for two approve
 | [Discovery of open-weight models](config/README.md#which-models-are-offered), with no hand-picked list (#162, #171), grouped by publisher | Deployed |
 | Markdown rendering, copy, and last-reply regeneration | Deployed |
 | [Tools from MCP servers](docs/mcp-tools-design.md) with approval of each call (#150), off unless the deployer sets [`tools_enabled`](infra/README.md#tools-gateway-150) | Deployed with the AWS Knowledge server; tool calls made in the app. Saving tool calls has not been tested live. [Live checks](https://github.com/jc9-duck/openchat/issues/196) are open |
-| [Web search](docs/web-search-design.md) with approval of each query (#46), off unless the deployer sets [`web_search_enabled`](infra/README.md#web-search-241) | Deployed on 2026-12-30 (version 0.48.2) and on in the owner's copy. The owner's `search:check` made one search through the Gateway. Search has not been used in the app while signed in: [live checks](https://github.com/jc9-duck/openchat/issues/244) are open |
+| [Web search](docs/web-search-design.md) with approval of each query (#46), off unless the deployer sets [`web_search_enabled`](infra/README.md#web-search-241) | Deployed on 2026-12-30 (version 0.48.2) and on in the owner's copy. The owner's `search:check` made one search through the Gateway. The owner also searched from the app while signed in; the other [live checks](https://github.com/jc9-duck/openchat/issues/244) are open |
 | [Generated conversation titles](https://github.com/jc9-duck/openchat/issues/56), deployment from GitHub Actions | Planned |
 
 [GitHub Issues](https://github.com/jc9-duck/openchat/issues) hold the current scope. The pull request checks are `bash .github/scripts/repository-checks.sh`, the [web](src/web/README.md#commands) and [API](src/api/README.md#commands) commands, and the [OpenTofu checks](infra/README.md#credential-free-checks).
