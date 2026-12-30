@@ -39,7 +39,7 @@ Request body, and nothing else is accepted (no system prompt or token limit):
 
 `model` and `effort` are optional. Without them the [default model](../../config/README.md#the-default-model) and Medium, or the closest level, apply. Both must be offered by the last [model check](../../config/README.md#daily-check); this is checked before the chat is counted. `effort` is refused for a model with no levels.
 
-Turns start and end with the user and alternate. At most 20 messages, 4,000 characters for a user message, 20,000 for an assistant one, and 32 KB in all. Nothing is stored: the browser resends recent turns, so a user could alter earlier "assistant" text. That affects only their own chat.
+Turns start and end with the user and alternate. At most 20 messages, 4,000 characters for a user message, 20,000 for an assistant one, and 32 KB in all. No content is stored: the browser resends recent turns, so a user could alter earlier "assistant" text. That affects only their own chat.
 
 Success is status 200 with `application/x-ndjson`, one JSON object per line:
 
@@ -60,11 +60,19 @@ A stream with neither `done` nor `error` is broken. A failure before the reply s
 | 500, 502 | `failed`, `model_unavailable` (Bedrock refused or did not find it), `broken` |
 | 503, 504 | `disabled`, `unavailable` (also when the model list cannot be read), `timeout` |
 
-Order of work: check the caller, then whether chat is on, then the body; count the chat in DynamoDB ([`usage.ts`](src/chat/usage.ts)); then call Bedrock `ConverseStream` ([`model.ts`](src/chat/model.ts)). If the count cannot be written, the model is not called. Two chats at once can collide on the two count items; DynamoDB then cancels one transaction, having written nothing, and the SDK does not retry it. The function does, up to three more times with a short random wait (under 0.4 seconds in all), and only for that reason. If the counts are still busy, the answer is 429 `throttled` (try again), no model is called, and it is logged as `chat_refused: throttled`, so it raises no alarm. Reasoning output is discarded.
+Order of work: check the caller, then whether chat is on, then the body; count the chat in DynamoDB ([`usage.ts`](src/chat/usage.ts)); unless the mode is `strict`, write the [usage record](#usage-records); then call Bedrock `ConverseStream` ([`model.ts`](src/chat/model.ts)). If the count cannot be written, the model is not called. Two chats at once can collide on the two count items; DynamoDB then cancels one transaction, having written nothing, and the SDK does not retry it. The function does, up to three more times with a short random wait (under 0.4 seconds in all), and only for that reason. If the counts are still busy, the answer is 429 `throttled` (try again), no model is called, and it is logged as `chat_refused: throttled`, so it raises no alarm. Reasoning output is discarded.
 
-The final `done` event carries `"usage": {"inputTokens": 12, "outputTokens": 34}`, the counts Bedrock reports after the reply stops (cached input, if any were reported, counts as input). `usage` is left out when Bedrock does not report it. The counts are never logged.
+The final `done` event carries `"usage": {"inputTokens": 12, "outputTokens": 34}`, the counts Bedrock reports after the reply stops (cached input, if any were reported, counts as input), and `"costUsd"`, the server's estimate for this request with any searches in it. Both are left out when Bedrock does not report counts. Neither is logged.
+
+The body may also hold `"session"`, a random ID in UUID form that groups usage records, and `"zdr"`, whether Zero Data Retention is on. Both go into the usage record only.
 
 **Stop does not stop the model.** Lambda does not interrupt a streaming function when the client disconnects, so generation can continue, and be billed, up to the output limit. A stopped chat also counts toward the cap.
+
+### Usage records
+
+[`audit/record.ts`](src/audit/record.ts) keeps one record per reply and a running total per user, without content ([what is kept](../../docs/data-kept.md)). Before any tool or model is called, it writes the most the request could cost, in one transaction; if that fails the answer is `503 unavailable` and `chat_failed: audit` is logged. Afterwards it lowers both to the real figure; if that fails, the higher one stays and `chat_audit: not_corrected` is logged. A reply that continues after tool approval carries its ID inside the server's signature, so it stays one record. An approval signed before this change is refused once, and the user asks again. `AUDIT_MODE=strict` writes nothing. Items are `sub` + `reply#<id>` (with `expiresAt`) and `sub` + `total`.
+
+The owner reads them with `npm run usage -- <table name>`, run with AWS credentials ([`usage-report.ts`](src/usage-report.ts)).
 
 ### Tools
 
@@ -86,7 +94,7 @@ With `web_search_enabled`, `tools` may also hold `web-search`, no memory is read
   "released": { "openai.gpt-oss-20b-1:0": "2025-08-05T00:00:00.000Z" } }
 ```
 
-With tools or web search on, a model that passed the tool test also has `"tools": true`. With tools on the body has `toolServers`, each with `id` and `name`; with web search on it has `"webSearch": true`, and search is not among the servers.
+`usageRecords` is `metadata` or `strict`, for the app's wording. With tools or web search on, a model that passed the tool test also has `"tools": true`. With tools on the body has `toolServers`, each with `id` and `name`; with web search on it has `"webSearch": true`, and search is not among the servers.
 
 `default` is the [default model](../../config/README.md#the-default-model), or null when none is offered. `added` is every model on offer; `efforts` is left out for a model with no levels. `priceMissed` (1 or 2) is present only while the price list has no price for a model, and `price` is then the [last known one](../../config/README.md#a-price-missing-from-the-list). `released` is when models arrived on Bedrock, for ordering. `checkedAt` is null before the first check, and `added` is then empty. It answers 503 if the result cannot be read, and the app then says the list could not be loaded.
 

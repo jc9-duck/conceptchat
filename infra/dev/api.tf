@@ -62,6 +62,8 @@ locals {
         STATUS_TABLE = aws_dynamodb_table.model_status[0].name
         # Lists the servers a user may turn on (#150).
         TOOLS_ENABLED = tostring(var.tools_enabled)
+        # What the app says about usage records (#254).
+        AUDIT_MODE = var.usage_audit_mode
         # Says that web search is on (#242).
       }, var.web_search_enabled ? { WEB_SEARCH_ENABLED = "true" } : {})
     }
@@ -85,6 +87,10 @@ locals {
         MAX_OUTPUT_TOKENS = tostring(var.chat_max_output_tokens)
         USAGE_TABLE       = aws_dynamodb_table.chat_usage[0].name
         STATUS_TABLE      = aws_dynamodb_table.model_status[0].name
+        # Usage records without content (#254).
+        AUDIT_MODE           = var.usage_audit_mode
+        AUDIT_TABLE          = aws_dynamodb_table.usage_audit[0].name
+        AUDIT_RETENTION_DAYS = tostring(var.usage_audit_retention_days)
       })
     }
   } : {}

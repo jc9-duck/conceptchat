@@ -20,6 +20,8 @@ const env = {
   DAILY_LIMIT: '100',
   MONTHLY_LIMIT: '2000',
   USAGE_TABLE: 'usage',
+  // Usage records have their own tests (audit.test.ts).
+  AUDIT_MODE: 'strict',
   STATUS_TABLE: 'status',
 }
 const tested: Status = {
@@ -296,8 +298,8 @@ test('a cut never splits a character, and a schema refusal keeps no arguments', 
 })
 
 test('the signature does not depend on the order of keys', () => {
-  const signed: Signed = { sub: 's', model: IDS[0]!, servers: ['b', 'a'], turns: [], steps: [] }
+  const signed: Signed = { sub: 's', replyId: 'r', model: IDS[0]!, servers: ['b', 'a'], turns: [], steps: [] }
   const state = sign(KEY, signed, NOW)
-  expect(verify(KEY, state, { steps: [], turns: [], servers: ['a', 'b'], model: IDS[0]!, sub: 's' }, NOW)).toBe(true)
+  expect(verify(KEY, state, { steps: [], turns: [], servers: ['a', 'b'], model: IDS[0]!, sub: 's', replyId: 'r' }, NOW)).toBe(true)
   expect(verify('other', state, signed, NOW)).toBe(false)
 })

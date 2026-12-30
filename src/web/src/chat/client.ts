@@ -85,7 +85,12 @@ export async function streamReply(options: {
   choice: Choice
   signal: AbortSignal
   onText: (text: string) => void
-  onUsage: (tokens: Tokens) => void
+  /** `costUsd` is the server's estimate, if it gave one. */
+  onUsage: (tokens: Tokens, costUsd?: number) => void
+  /** Groups this conversation's usage records (#254). */
+  session?: string
+  /** Whether Zero Data Retention is on, for the usage record. */
+  zdr?: boolean
   /** MCP servers the user turned on. */
   tools?: string[]
   /** Present to continue a reply after the user decided. */
@@ -99,7 +104,7 @@ export async function streamReply(options: {
   memoryToken?: string
   onMemory?: (count: number, unavailable: boolean) => void
 }): Promise<Notice | null> {
-  const { apiUrl, token, turns, choice, signal, onText, onUsage, tools, toolRun, onToolCalls, onToolResult, memoryToken, onMemory } = options
+  const { apiUrl, token, turns, choice, signal, onText, onUsage, tools, toolRun, onToolCalls, onToolResult, memoryToken, onMemory, session, zdr } = options
   if (!token) return 'expired'
 
   const idle = new AbortController()
@@ -132,6 +137,8 @@ export async function streamReply(options: {
         body: JSON.stringify({
           messages: turns,
           ...choice,
+          ...(session && { session }),
+          ...(zdr !== undefined && { zdr }),
           ...(tools?.length && { tools }),
           ...(toolRun && { toolRun }),
           ...(memoryToken && { memory: true }),
@@ -183,7 +190,8 @@ export async function streamReply(options: {
             if (result) onToolResult?.(result)
           } else if (event.type === 'done') {
             const tokens = tokensIn(event.usage)
-            if (tokens) onUsage(tokens)
+            const cost = event.costUsd
+            if (tokens) onUsage(tokens, typeof cost === 'number' && cost >= 0 ? cost : undefined)
             // Waiting for the user: not an empty reply.
             if (event.stopReason === 'tool_use') return null
             if (event.stopReason === 'tool_limit' || event.stopReason === 'tool_refused') return event.stopReason

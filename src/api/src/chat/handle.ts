@@ -1,22 +1,25 @@
 import type { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime'
 import type { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import type { APIGatewayProxyEvent } from 'aws-lambda'
+import { randomUUID } from 'node:crypto'
+import { auditMode, costMicroUsd, DEFAULT_RETENTION_DAYS, startRecord, type Outcome } from '../audit/record'
 import { readIdentity } from '../claims'
 import { corsHeaders } from '../http'
 import { recallFor, systemText, type MemoryDeps } from '../memory/chat'
 import { defaultOf } from '../models/default'
+import type { Price } from '../models/discovery'
 import { addedModels, readStatus } from '../models/status'
 import { idTokenOf, subjectOf } from '../session'
 import { toCall, toolSpecs } from '../tools/chat-tools'
 import { SEARCH_SERVER_ID, type Server } from '../tools/config'
 import type { GatewayRequest } from '../tools/gateway'
 import { searchNote } from '../tools/web-search'
-import { sign, verify } from './approval'
+import { replyIdOf, sign, verify } from './approval'
 import { findChoice, type Choice, type Refusal } from './catalog'
 import { readRequest } from './limits'
 import { startReply, toFailure, type Failure, type ModelEvent } from './model'
 import { allowedTools, runCalls, stepMessages } from './tool-loop'
-import { MAX_CALLS, type Step } from './tool-steps'
+import { jsonBytes, MAX_CALLS, MAX_RESULTS_BYTES, type Step } from './tool-steps'
 import { reserveChat, reserveSearch } from './usage'
 
 export interface Reply {
@@ -56,7 +59,7 @@ async function offeredChoice(
   model: string | undefined,
   effort: string | undefined,
   deps: Deps,
-): Promise<{ choice: Choice; usesTools: boolean } | Refusal | null> {
+): Promise<{ choice: Choice; usesTools: boolean; price: Price } | Refusal | null> {
   try {
     const table = deps.env.STATUS_TABLE
     if (!table) return null
@@ -64,7 +67,8 @@ async function offeredChoice(
     const offered = addedModels(status)
     const choice = findChoice(offered, model, effort, defaultOf(offered, status?.released))
     if (typeof choice === 'string') return choice
-    return { choice, usesTools: offered.some((entry) => entry.id === choice.modelId && entry.tools) }
+    const picked = offered.find((entry) => entry.id === choice.modelId)!
+    return { choice, usesTools: Boolean(picked.tools), price: picked.price }
   } catch {
     return null
   }
@@ -73,7 +77,12 @@ async function offeredChoice(
 /**
  * One model call of a chat turn. The response is either an error status with
  * `{"code"}`, or 200 with one JSON event per line: any number of `delta`, then
- * `done` (with the token counts, when Bedrock reports them) or `error`.
+ * `done` (with the token counts and `costUsd`, when Bedrock reports counts) or
+ * `error`.
+ *
+ * Unless the deployment's audit mode is `strict`, a usage record without content
+ * is written before the model is called (audit/record.ts). If it cannot be,
+ * nothing is called.
  *
  * With `memory`, the reply starts with `{"type":"memory","count":n}`: how many
  * saved memories the model was given, with `unavailable` if any could not be.
@@ -106,6 +115,9 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
     reply.write(`${JSON.stringify(item)}\n`)
   }
   const started = Date.now()
+  /** For the usage record: what was sent, and what Bedrock counted. */
+  const outcome: Outcome = { searches: 0, tool: false }
+  let settle: ((outcome: Outcome) => Promise<void>) | undefined
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), deps.budgetMs)
   try {
@@ -126,7 +138,7 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
     }
     if (found === 'unknown_model') return refuse(400, 'model_unavailable')
     if (found === 'unknown_effort') return refuse(400, 'invalid_request')
-    const { choice, usesTools } = found
+    const { choice, usesTools, price } = found
 
     const { servers, turns, toolRun } = request
     // Memories are not sent while search is on (#242): a query could carry them out.
@@ -143,7 +155,8 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
     if (!servers.every((id) => toolsDeps!.servers.some((server) => server.id === id))) {
       return refuse(400, 'invalid_request')
     }
-    const signed = { sub: identity.sub, model: choice.modelId, effort: choice.effort, servers, turns }
+    const replyId = toolRun ? (replyIdOf(toolRun.state) ?? '') : randomUUID()
+    const signed = { sub: identity.sub, replyId, model: choice.modelId, effort: choice.effort, servers, turns }
     // The signature is checked before the chat is counted or anything runs.
     if (toolRun && !verify(toolsDeps!.signingKey, toolRun.state, { ...signed, steps: toolRun.steps }, deps.now())) {
       return refuse(400, 'invalid_request')
@@ -178,12 +191,54 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
       }
     }
     const told = memory && { type: 'memory', count: memory.texts.length, ...(memory.unreadable && { unavailable: true }) }
+    const system = [systemText(memory?.texts ?? [], tools !== undefined), ...(searching ? [searchNote(deps.now())] : [])].join(
+      '\n\n',
+    )
+    const specs = tools && toolSpecs(tools)
+
+    // Recorded before any tool or model is called, at the most this can cost.
+    if (auditMode(deps.env.AUDIT_MODE) === 'metadata') {
+      const last = toolRun?.steps.at(-1)
+      const approved = last?.calls.filter((call) => toolRun!.decisions[call.id] === 'approve') ?? []
+      try {
+        const name = deps.env.AUDIT_TABLE
+        if (!name) throw new Error('not configured')
+        settle = await startRecord(
+          deps.dynamo,
+          { name, retentionDays: Number(deps.env.AUDIT_RETENTION_DAYS) || DEFAULT_RETENTION_DAYS },
+          {
+            sub: identity.sub,
+            replyId,
+            isNew: !toolRun,
+            session: request.session,
+            zdr: request.zdr,
+            model: choice.modelId,
+            price,
+            // A token is at least a byte. Results not yet in hand count in full.
+            maxInputTokens:
+              jsonBytes([turns, system, specs ?? [], toolRun?.steps ?? []]) +
+              (approved.length ? MAX_RESULTS_BYTES : 0),
+            maxOutputTokens: maxTokens,
+            searches: approved.filter((call) => call.server === SEARCH_SERVER_ID).length,
+          },
+          deps.now(),
+        )
+      } catch {
+        console.error('chat_failed: audit')
+        return refuse(503, 'unavailable')
+      }
+    }
+
     let steps: Step[] = []
     if (toolRun) {
       // The response starts here, so that each result is seen as it arrives.
       const run = {
         request: toolsDeps!.request,
         tools: tools!,
+        sent: (search: boolean) => {
+          if (search) outcome.searches++
+          else outcome.tool = true
+        },
         leftMs: () => deps.budgetMs - (Date.now() - started),
         countSearch: () =>
           reserveSearch(
@@ -204,8 +259,8 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
       maxTokens,
       abort.signal,
       choice,
-      tools && { tools: toolSpecs(tools), steps: stepMessages(steps) },
-      [systemText(memory?.texts ?? [], tools !== undefined), ...(searching ? [searchNote(deps.now())] : [])].join('\n\n'),
+      specs && { tools: specs, steps: stepMessages(steps) },
+      system,
       // Without memories it is only a note, and the reply matters more.
       !memory?.texts.length,
     )
@@ -218,7 +273,13 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
         send(item)
         continue
       }
-      const { asked, ...done }: Extract<ModelEvent, { type: 'done' }> = item
+      const { asked, ...stopped }: Extract<ModelEvent, { type: 'done' }> = item
+      outcome.usage = stopped.usage
+      // The cost is what the server worked out, with this request's searches.
+      const { usage } = stopped
+      const done = usage
+        ? { ...stopped, costUsd: costMicroUsd(price, usage.inputTokens, usage.outputTokens, outcome.searches) / 1_000_000 }
+        : stopped
       if (!asked || !tools) {
         send(done)
         continue
@@ -245,5 +306,11 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
     reply.end()
   } finally {
     clearTimeout(timer)
+    try {
+      await settle?.(outcome)
+    } catch {
+      // The record keeps the most the request could have cost.
+      console.warn('chat_audit: not_corrected')
+    }
   }
 }

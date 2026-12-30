@@ -25,6 +25,8 @@ export interface Offer {
   /** The model that starts selected. */
   default?: string
   toolServers?: ToolServer[]
+  /** What the server records of a chat (#254), for the wording by the switch. */
+  usageRecords?: Availability['usageRecords']
   webSearch?: boolean
   /** 'unset': there is no API to ask. */
   list: 'loading' | 'ready' | 'failed' | 'unset'
@@ -54,6 +56,11 @@ export interface Snapshot {
   /** The switch for this conversation. On for each new one; never saved. */
   memoryOn: boolean
   id: string
+  /**
+   * Groups this conversation's usage records (#254). Unlike `id`, it stays when
+   * a saved copy is deleted. A saved conversation's is its ID.
+   */
+  session: string
   /** The model for the next reply. Kept across conversations; never saved. */
   choice: Choice
   /** MCP servers on for this conversation, and web search. All off for each new one. */
@@ -183,9 +190,10 @@ const sameMessages = (a: SavedMessage[], b: SavedMessage[]) => {
   return sameTurns(a, b) && a.every((message, i) => recorded(message) === recorded(b[i]))
 }
 
-const fresh = (choice: Choice): Omit<Snapshot, 'offer' | 'memories'> => ({
+const fresh = (choice: Choice, id: string = crypto.randomUUID()): Omit<Snapshot, 'offer' | 'memories'> => ({
   memoryOn: true,
-  id: crypto.randomUUID(),
+  id,
+  session: id,
   choice,
   tools: [],
   messages: [],
@@ -216,6 +224,7 @@ export function createChatStore(options: {
     list: 'ready',
     default: found.default,
     toolServers: found.toolServers,
+    usageRecords: found.usageRecords,
     webSearch: found.webSearch,
   })
   const first: Offer = initial ? listed(initial) : { models: [], checkedAt: null, list: apiUrl ? 'loading' : 'unset' }
@@ -382,6 +391,7 @@ export function createChatStore(options: {
     const controller = new AbortController()
     request = controller
     let tokens: Tokens | null = null
+    let costUsd: number | undefined
     let waiting: { calls: ToolCall[]; state: string } | null = null
     let results = 0
     let written = ''
@@ -398,6 +408,8 @@ export function createChatStore(options: {
           token: getAccessToken(),
           turns,
           choice,
+          session: state.session,
+          zdr: state.retention !== 'off',
           tools: servers,
           toolRun: run?.toolRun,
           memoryToken: remember,
@@ -418,8 +430,9 @@ export function createChatStore(options: {
               written += piece
               return { ...reply, text: reply.text + gap + piece }
             }),
-          onUsage: (counts) => {
+          onUsage: (counts, cost) => {
             tokens = counts
+            costUsd = cost
           },
           onToolCalls: (calls, signature) => {
             waiting = { calls, state: signature }
@@ -440,7 +453,17 @@ export function createChatStore(options: {
     const sum = before
       ? before.tokens && tokens && { input: before.tokens.input + (tokens as Tokens).input, output: before.tokens.output + (tokens as Tokens).output }
       : tokens
-    const usage: Spend = { replyId, model: choice.model, effort: choice.effort, tokens: sum }
+    // The server's figure, which includes searches. A part without one leaves
+    // the cost to be worked out from the tokens.
+    const earlier = before ? before.costUsd : 0
+    const cost = costUsd !== undefined && earlier !== undefined ? earlier + costUsd : undefined
+    const usage: Spend = {
+      replyId,
+      model: choice.model,
+      effort: choice.effort,
+      tokens: sum,
+      ...(cost !== undefined && { costUsd: cost }),
+    }
     set({ spent: [...state.spent.filter((spend) => spend.replyId !== replyId), usage] })
 
     // Refused before anything ran, so the same approval can be tried again.
@@ -653,7 +676,7 @@ export function createChatStore(options: {
       )
       const spent = [...counted, ...unseen]
       const saved = JSON.stringify(toSave(messages))
-      replace({ ...fresh(state.choice), id, messages, spent, reopened: true, retention: 'off', saved })
+      replace({ ...fresh(state.choice, id), messages, spent, reopened: true, retention: 'off', saved })
       return null
     },
 

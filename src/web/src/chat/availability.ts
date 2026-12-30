@@ -13,6 +13,8 @@ export interface Availability {
   released: Record<string, string>
   /** MCP servers that can be turned on, while tools are on (#150). */
   toolServers?: ToolServer[]
+  /** What the server records of a chat (#254). Missing if it did not say. */
+  usageRecords?: 'metadata' | 'strict'
   /** Web search can be turned on (#243). */
   webSearch?: boolean
 }
@@ -40,7 +42,7 @@ export async function fetchAvailability(apiUrl: string, token: string): Promise<
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
     if (!response.ok) return fail()
-    const { checkedAt, added, released, toolServers, webSearch, default: preferred } = ((await response.json()) ?? {}) as Record<string, unknown>
+    const { checkedAt, added, released, toolServers, webSearch, default: preferred, usageRecords } = ((await response.json()) ?? {}) as Record<string, unknown>
     if (!Array.isArray(added) || !added.every(isAdded)) return fail()
     const when = typeof checkedAt === 'string' && !Number.isNaN(Date.parse(checkedAt)) ? checkedAt : null
     const dates = Object.entries((released ?? {}) as object).filter(([, value]) => typeof value === 'string')
@@ -49,6 +51,7 @@ export async function fetchAvailability(apiUrl: string, token: string): Promise<
     )
     return {
       ...(servers.length && { toolServers: servers }),
+      ...((usageRecords === 'metadata' || usageRecords === 'strict') && { usageRecords }),
       ...(webSearch === true && { webSearch }),
       checkedAt: when,
       added,
