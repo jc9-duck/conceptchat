@@ -1,6 +1,6 @@
 # Saving and memory for new users (#234): design
 
-**Status: proposed. Nothing is built, and the owner has not chosen.** AWS facts were read from AWS's documentation and price page on 2026-12-29. Nothing was run against AWS. What could not be confirmed is listed under [Unverified](#unverified).
+**Status: the owner decided on 2026-12-29: one key per person, created with the right permissions by an automated onboarding process (the direction of option D), starting with the one-account tag test. Nothing is built.** Invitations and access requests, including whether a key is made at deploy time, are designed in [invitations-design.md](invitations-design.md) (#238, proposed). AWS facts were read from AWS's documentation and price page on 2026-12-29. Nothing was run against AWS. What could not be confirmed is listed under [Unverified](#unverified).
 
 ## In short
 
