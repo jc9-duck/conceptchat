@@ -582,7 +582,7 @@ Not verified: sign-in from a local dev server, the browser console on the live p
 
 ## Chat (F-29, F-30)
 
-`POST /chat` streams the chosen model's reply through both APIs. [`dev/chat.tf`](dev/chat.tf) adds the count table and the chat role's permissions; [`dev/api.tf`](dev/api.tf) adds the route with a `STREAM` integration. Nothing is saved apart from the count. **Applied on 2026-12-26**; see [what was verified](#chat-verified-on-2026-12-26).
+`POST /chat` streams the chosen model's reply through both APIs. [`dev/chat.tf`](dev/chat.tf) adds the count table and the chat role's permissions; [`dev/api.tf`](dev/api.tf) adds the route with a `STREAM` integration. No content is saved; the count and the [usage records](#usage-records-254) are. **Applied on 2026-12-26**; see [what was verified](#chat-verified-on-2026-12-26).
 
 ### Settings
 
@@ -595,6 +595,8 @@ Set these in `dev/terraform.tfvars` (or `TF_VAR_*`) and apply. No code change is
 | `chat_monthly_limit` | `2000` | Chats per UTC month. See [cost](../docs/cost.md#chat-f-29-f-30) before raising |
 | `chat_max_output_tokens` | `4096` | Longest reply, reasoning included |
 | `chat_reserved_concurrency` | `-1` | Most chats at once; `-1` reserves nothing |
+| `usage_audit_mode` | `metadata` | `strict` writes no usage record ([what is kept](../docs/data-kept.md)) |
+| `usage_audit_retention_days` | `90` | Days a per-reply usage record is kept; applies to new ones |
 
 Request rate is fixed in `api.tf`: one chat every 10 seconds (burst 3) on the live API and every 20 seconds (burst 2) on the local one. A reserved concurrency needs spare account concurrency: check `aws lambda get-account-settings` first.
 
@@ -668,6 +670,28 @@ Not verified: **Stop** and **New chat** against the deployed API, the daily and 
 ### Turning chat off, and recovery
 
 Set `chat_enabled = false` and apply; this also stops the model check's calls. To stop chat at once without applying, set the function's reserved concurrency to 0 (`aws lambda put-function-concurrency --function-name openchat-dev-api-chat --reserved-concurrent-executions 0`); the next apply puts it back. To reset a count, delete its item from the table.
+
+## Usage records (#254)
+
+[`dev/chat.tf`](dev/chat.tf) adds the table `openchat-dev-usage-audit` and lets the chat role update it, and nothing else; in `strict` mode the role gets nothing. **Not applied yet.** No fixed cost.
+
+After merge, from `main`: `bash infra/deploy.sh`. Read the plan: expect the new table and a new output, changes to the chat role's policy, the chat and model list functions, and the site. Then check, as the owner:
+
+1. In the app, send one message with Zero Data Retention **On**. The line under the switch says usage details are recorded, and **What is and is not kept** opens the list.
+2. From `src/api`, with your AWS credentials, run the command below. It shows your user ID, one conversation, one reply, a cost above zero, and no "counted at their maximum". The cost matches the one under the reply.
+
+   ```bash
+   npm run usage -- "$(tofu -chdir=../../infra/dev output -raw usage_audit_table_name)"
+   ```
+
+3. Send a long message and press **Stop** at once. Run it again: the reply is there, either at its real cost or counted at its maximum, never missing.
+4. With web search or a tool on, if deployed: approve one call. The conversation shows `search: yes` or `tools: yes`, one reply added, not two.
+5. Look at the items in the DynamoDB console: no prompt, reply, title, argument, or query in any of them. The chat function's log holds no `chat_audit` or `chat_failed: audit` line.
+6. Optional: set `usage_audit_mode = "strict"`, apply, send a message. The wording changes and no record is added. Set it back.
+
+The user ID is the Cognito `sub`; `aws cognito-idp list-users --user-pool-id "$(tofu -chdir=infra/dev output -raw cognito_user_pool_id)"` shows whose it is.
+
+**Rolling back** to the earlier code leaves the records to expire. To remove the table itself, turn off its deletion protection first.
 
 ## Model check (#154, #162)
 
@@ -909,7 +933,7 @@ owner_tag        = "<the Owner tag your resources already have>"
 
 ## Remove everything
 
-**This permanently deletes all saved conversations, memories, and users, and it has not been tried.** Work in your own clone. The edits below turn off deletion guards, so do not commit them to a deployment you mean to keep. If you never turned Cognito on, skip the parts about it.
+**This permanently deletes all saved conversations, memories, usage records, and users, and it has not been tried.** Work in your own clone. The edits below turn off deletion guards, so do not commit them to a deployment you mean to keep. If you never turned Cognito on, skip the parts about it.
 
 1. Sign in, load your settings, and build, because OpenTofu reads the built files even to destroy:
 
@@ -922,7 +946,7 @@ owner_tag        = "<the Owner tag your resources already have>"
    tofu -chdir=infra/dev init -backend-config=../backend.hcl
    ```
 
-2. Turn off the guards. Add `conversation_teardown = true` to `terraform.tfvars`. In `infra/dev`, delete every `prevent_destroy = true` line (`grep -rn prevent_destroy infra/dev` lists them), and in `cognito.tf` set `deletion_protection = "INACTIVE"`. Then apply, after reading the plan. It also publishes the plain build from step 1, so the site stops working here.
+2. Turn off the guards. Add `conversation_teardown = true` to `terraform.tfvars`. In `infra/dev`, delete every `prevent_destroy = true` line (`grep -rn prevent_destroy infra/dev` lists them), in `cognito.tf` set `deletion_protection = "INACTIVE"`, and in `chat.tf` set `deletion_protection_enabled = false`. Then apply, after reading the plan. It also publishes the plain build from step 1, so the site stops working here.
 
    ```bash
    tofu -chdir=infra/dev apply

@@ -56,7 +56,16 @@ Where the deployer turned it on (#243, [design](../../docs/web-search-design.md#
 
 ### Layout
 
-The header holds only **Saved conversations**, **New chat**, the [profile picture](#profile-picture-202) and name, **Sign out**, and a small **?** beside the title. The model and effort menus, Zero Data Retention, and usage sit under the message box. On a narrow screen the header is one row, **Saved conversations** shows as **Saved**, the name is hidden and the picture stays, and the keyboard hint is left to screen readers. The API access check is shown only if it fails.
+The header holds only **Saved conversations**, **New chat**, the [profile picture](#profile-picture-202) and name, **Sign out**, the [theme button](#light-and-dark-257) in the top right corner, and a small **?** beside the title. The model and effort menus, Zero Data Retention, and usage sit under the message box. On a narrow screen the header is one row, **Saved conversations** shows as **Saved**, the name is hidden and the picture stays, and the keyboard hint is left to screen readers. The API access check is shown only if it fails.
+
+### Light and dark (#257)
+
+By default the app follows the browser or system setting, including a change made while the page is open. The icon in the top right corner, on the sign-in page and in the header, cycles **System**, **Light**, **Dark**; its name (`Theme: Dark`) says the current choice. The welcome dialog covers it, and uses the same theme.
+
+Light or Dark is remembered in `localStorage` (one value, `openchat.theme`, for every account on that browser), never on the server; System removes it. If the browser blocks storage, the choice lasts until the page is closed.
+
+- Colors are `light-dark()` pairs in [`styles.css`](src/styles.css), chosen by `color-scheme`. The build rewrites them for older browsers.
+- [`public/theme.js`](public/theme.js) applies a saved choice before the first paint. It is a separate file in `<head>` because the Content Security Policy does not allow inline script.
 
 ### Welcome
 
@@ -69,12 +78,13 @@ Its text makes claims about the model rules, data handling, and default limits. 
 Under each reply: its model, input and output tokens, and estimated cost. The **Usage and estimated cost** line shows the conversation's estimated cost, and opens to show the conversation's totals, the tokens of context used by the latest reply, and the selected model's price per million tokens (#64).
 
 - Token counts are the ones Bedrock reports, passed on by the API. The browser never estimates them.
-- The cost is an **estimate of model tokens only**, at the prices the [model check](../../config/README.md#which-models-are-offered) read from AWS's price list. It is not a bill and leaves out Lambda, API Gateway, storage, and keys.
+- The cost of a reply is the **server's estimate**: model tokens at the price the [model check](../../config/README.md#which-models-are-offered) read from AWS's price list, plus web searches. It is not a bill and leaves out Lambda, API Gateway, storage, and keys. The browser works one out from the listed price only when the server gave none, as for a reopened conversation, without searches.
+- Each request sends a random conversation ID and whether Zero Data Retention is on, for the server's [usage record](../../docs/data-kept.md).
 - Regenerated and discarded replies stay in the total, because they were billed.
-- A stopped or failed reply reads "usage unknown", and the total says it is incomplete. This includes a request refused before it reached the model, such as at the daily cap, which was probably not billed.
+- A stopped or failed reply reads "usage unknown", and the total says it is incomplete. This includes a request refused before it reached the model, such as at the daily cap, which was probably not billed. The server's [usage record](../../docs/data-kept.md) counts a reply without token counts at the most it could cost.
 - A [saved conversation](#saving-and-zero-data-retention) records each reply's model, effort, and counts, so a reopened one shows them, on any device. Its total covers only the replies it holds: regenerated, discarded, and empty ones are not saved, so it reads "at least". Replies saved before this read "Usage wasn't recorded."
 - A reply whose model is no longer offered reads "cost unknown". A cost is worked out at today's price, not the price when the reply was made.
-- With Zero Data Retention On, totals are kept in this tab only.
+- With Zero Data Retention On, this page's totals are kept in this tab only. The server's record is separate.
 
 The **Model** and **Effort** menus, inside the message box under the text, list what the [daily model check](../../config/README.md#daily-check) passed; none is built in. The choice applies to the next reply and to **Regenerate**, lasts until a reload or sign-out. Opening a saved conversation does not change it. **Effort** shows only for a model with levels. A model that is removed, refused, or not found reads "This model is unavailable. Pick another.", and the message and any earlier reply stay.
 
@@ -101,6 +111,8 @@ The **Zero Data Retention** toggle is On for every new conversation ([ADR 0001](
 An account with no saving key finds that out when the app reads its memories. The toggle then stays On and is disabled, and the status says saving isn't available for the account (#232). Any other failure leaves it usable; if the first save is refused for this reason, it turns On again and says nothing was saved.
 
 The status beside the toggle says **Saved** or **deleted** only after the API confirms it. A lost reply reads as unconfirmed. After a conflict the app reads the saved copy and builds on it only if it holds nothing that is not on screen; otherwise it offers to load it and overwrites nothing. A conversation deleted on another device is not saved again by itself. Leaving or reloading with unsaved messages asks first.
+
+A line under the toggle says what the server records even when it is On, following the deployment's `usage_audit_mode` as `GET /models` reports it, and links to [what is and is not kept](../../docs/data-kept.md).
 
 **Memories you add are saved, even when this is On.** stays in view under the toggle, On or Off, unless memory isn't available for the account (#220). The section below it says what is kept even when it is On. Its Bedrock statement follows AWS's [abuse detection](https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html) and [data retention](https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html) pages as read on 2026-12-27. **Check them again when the model changes.** The account's Bedrock retention mode was not read.
 
@@ -139,7 +151,7 @@ Authorization code flow with PKCE (S256), `state` and `nonce`, for a public clie
 | Refresh token | `sessionStorage` (this tab) | Up to 7 days from sign-in |
 | `state`, `nonce`, PKCE verifier | `sessionStorage`, removed when the callback is read | One sign-in |
 
-Nothing goes into `localStorage` or into a cookie set by the app, and tokens are never logged. Cognito keeps its own login cookie on its domain for one hour.
+No sign-in value goes into `localStorage` or into a cookie set by the app, and tokens are never logged. Cognito keeps its own login cookie on its domain for one hour.
 
 ### Profile picture (#202)
 
@@ -179,6 +191,7 @@ A compromised dependency would run as the site's own script, which the policy ca
 
 ## Layout
 
+- `public/`: files served as they are; only the theme script.
 - `src/auth/`: sign-in, session, and the sign-in page, with their tests.
 - `src/api/`: the authenticated call to the API and its status line.
 - `src/components/`: locally owned UI components over assistant-ui's unstyled primitives.

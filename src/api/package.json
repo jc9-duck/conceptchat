@@ -15,6 +15,7 @@
     "tools:check": "esbuild src/tools-check.ts --bundle --platform=node --target=node22 --outfile=dist/tools-check.cjs --log-level=warning && node dist/tools-check.cjs",
     "search:check": "esbuild src/search-check.ts --bundle --platform=node --target=node22 --outfile=dist/search-check.cjs --log-level=warning && node dist/search-check.cjs",
     "domains:check": "esbuild src/domains-check.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/domains-check.mjs --log-level=warning && node dist/domains-check.mjs",
+    "usage": "esbuild src/usage-report.ts --bundle --platform=node --target=node22 --outfile=dist/usage-report.cjs --log-level=warning && node dist/usage-report.cjs",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -p .",
     "test": "vitest run"

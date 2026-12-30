@@ -20,10 +20,10 @@
   gap: 10px;
   /* 12px at each side, counting the 1px inside stroke. */
   padding: 9px 11px;
-  border: 1px solid #747775;
+  border: 1px solid light-dark(#747775, #8e918f);
   border-radius: 4px;
-  background: #ffffff;
-  color: #1f1f1f;
+  background: light-dark(#ffffff, #131314);
+  color: light-dark(#1f1f1f, #e3e3e3);
   font-family: 'Google Sans Sign-In', system-ui, sans-serif;
   font-size: 14px;
   font-weight: 500;
@@ -34,12 +34,4 @@
 
 .google-g {
   flex: none;
-}
-
-@media (prefers-color-scheme: dark) {
-  .google-button {
-    border-color: #8e918f;
-    background: #131314;
-    color: #e3e3e3;
-  }
 }

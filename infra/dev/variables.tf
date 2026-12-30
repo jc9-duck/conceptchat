@@ -223,6 +223,34 @@ variable "chat_reserved_concurrency" {
 }
 
 # ---------------------------------------------------------------------------
+# #254: usage audit records, without content. See docs/data-kept.md.
+# ---------------------------------------------------------------------------
+
+variable "usage_audit_mode" {
+  description = "metadata (default) keeps one record per reply: who, when, model, token counts and estimated cost, never content. strict writes no new record. AWS's own logs and the app's counts remain either way; see docs/data-kept.md."
+  type        = string
+  default     = "metadata"
+  nullable    = false
+
+  validation {
+    condition     = contains(["metadata", "strict"], var.usage_audit_mode)
+    error_message = "Give metadata or strict."
+  }
+}
+
+variable "usage_audit_retention_days" {
+  description = "Days a per-reply usage record is kept. Applies to records written after the change. Running totals per user do not expire."
+  type        = number
+  default     = 90
+  nullable    = false
+
+  validation {
+    condition     = var.usage_audit_retention_days >= 1 && var.usage_audit_retention_days <= 3650 && floor(var.usage_audit_retention_days) == var.usage_audit_retention_days
+    error_message = "Give a whole number of days from 1 to 3650."
+  }
+}
+
+# ---------------------------------------------------------------------------
 # F-19 to F-25 (#139): saved conversations.
 # ---------------------------------------------------------------------------
 

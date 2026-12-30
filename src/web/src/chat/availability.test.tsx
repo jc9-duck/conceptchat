@@ -130,6 +130,8 @@ test('lists publishers A to Z with their models newest first, and sends the choi
   expect(JSON.parse(sent()[0][1].body as string)).toEqual({
     messages: [{ role: 'user', content: 'Hi' }],
     model: 'google.gemma-4-31b',
+    session: expect.any(String),
+    zdr: true,
   })
 })
 

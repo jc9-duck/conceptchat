@@ -8,7 +8,7 @@ OpenChat exists to show the difference between a consumer chat that keeps histor
 
 ## Decisions
 
-**Nothing is stored by default.** The chat route never writes content. Saving uses separate routes that the browser calls only when the user turns Zero Data Retention off.
+**No content is stored by default.** The chat route never writes content. It does write usage metadata ([#254](https://github.com/jc9-duck/openchat/issues/254), below). Saving uses separate routes that the browser calls only when the user turns Zero Data Retention off.
 
 **One role, unlocked by the user's own token.** The function passes the caller's ID token to STS `AssumeRoleWithWebIdentity`. AWS verifies it, and the role's policy and each KMS key policy test the token's `sub`. The function's own role reaches no data.
 
@@ -21,6 +21,12 @@ OpenChat exists to show the difference between a consumer chat that keeps histor
 
 - *Rejected: compliance mode.* Nobody could delete until the lock expired, neither a user nor the owner taking the site down.
 - *Rejected: no versioning* (#139 as first written). A delete would be final, but a bad or malicious overwrite would be silent and permanent.
+
+**Usage is recorded without content, whatever the switch says ([#254](https://github.com/jc9-duck/openchat/issues/254)).** The owner has to be able to answer who used what, when, and at what cost. Zero Data Retention means no content is kept; it has never meant nothing is recorded, and the app says so by the switch. The deployer may set `strict` mode, which writes no such record. Users cannot choose it. [What is and is not kept](../data-kept.md) is the one list.
+
+- *Rejected: record nothing while the switch is On.* The owner could not see cost or set budgets (#228), and a user could avoid both with one switch.
+- *Rejected: let the browser report cost.* A user could change it.
+- *Rejected: write the record after the reply.* A function that dies would leave a billed call with no record. It is written first, at the most it could cost, and then corrected; if it cannot be written, nothing is called.
 
 **No DynamoDB point-in-time recovery.** A recoverable copy of a deleted conversation would break the promise.
 
@@ -54,4 +60,6 @@ OpenChat exists to show the difference between a consumer chat that keeps histor
 - A compromised function, including one an administrator changed, can misuse the tokens of users while they are using it, until those tokens expire.
 - **A technical user can trade their own ID token for AWS credentials directly**, skipping the app's limits. They reach only their own data. This is an accepted exception to "the browser gets no direct access".
 - The server sees plaintext: this is not end-to-end encryption.
-- Still kept with Zero Data Retention on: the sign-in record (including the Google picture address), request metadata, the firewall's short sample of web requests (with IP addresses), chat counts, web search counts (one item per user per day holding their `sub`, expiring after 7 days, and one per month), and whatever AWS keeps under its abuse-detection policy. CloudTrail records KMS use with the `sub` and conversation ID, never content.
+- Still kept with Zero Data Retention on: the sign-in record (including the Google picture address), request metadata, the firewall's short sample of web requests (with IP addresses), chat counts, web search counts (one item per user per day holding their `sub`, expiring after 7 days, and one per month), usage records (#254), and whatever AWS keeps under its abuse-detection policy. CloudTrail records KMS use with the `sub` and conversation ID, never content.
+- **Usage records hold the user's `sub` and a conversation ID (#254).** A saved conversation's ID is the one on its records, so they show when and how much it was used, for as long as they last (90 days by default), even after it is deleted. The running total per user does not expire. Unlike saved conversations, the owner can read all of this: it is in a table encrypted with a key AWS owns, not the user's key.
+- The chat function may only update that table (`dynamodb:UpdateItem`). A compromised function could overwrite or read back a record whose user and ID it knows, and add false ones; it cannot list them.

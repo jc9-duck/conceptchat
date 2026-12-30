@@ -18,7 +18,7 @@ What OpenChat is expected to be charged for. **In the owner's deployment, the Op
 | [CloudWatch alarms](https://aws.amazon.com/cloudwatch/pricing/) (F-16) | Alarm metrics beyond 10 | Covered by the free allowance | Ten standard alarm metrics, the whole free allowance; no detailed API metrics |
 | [SNS](https://aws.amazon.com/sns/pricing/) (F-16) | Requests and email deliveries | Usage | Alarm email only |
 | [S3](https://aws.amazon.com/s3/pricing/) | Storage and requests (site assets, saved conversations, OpenTofu state) | Usage | No lifecycle rules: deleting a conversation removes its versions; old state versions are kept |
-| [DynamoDB on-demand](https://aws.amazon.com/dynamodb/pricing/) | Read and write requests, storage | Usage | On-demand capacity, no provisioned throughput. Today: the chat count, the search counts (one item per user per day, holding their ID and expiring after 7 days, and one per month; two writes a search), the model check's result, saved-conversation entries, a marker of about 100 bytes for each deleted one (kept), and memories |
+| [DynamoDB on-demand](https://aws.amazon.com/dynamodb/pricing/) | Read and write requests, storage | Usage | On-demand capacity, no provisioned throughput. Today: the chat count, the search counts (one item per user per day, holding their ID and expiring after 7 days, and one per month; two writes a search), the model check's result, saved-conversation entries, a marker of about 100 bytes for each deleted one (kept), memories, and [usage records](data-kept.md) (#254): two transactions of two small items for each model request, about a US cent a month at the chat cap |
 | [CloudWatch Logs](https://aws.amazon.com/cloudwatch/pricing/) | Log ingestion and retention | Usage | Explicit retention period on every log group; no prompt or completion logging |
 | [Route 53](https://aws.amazon.com/route53/pricing/) | DNS queries. Alias queries to CloudFront are not charged. A hosted zone has its own monthly charge. Custom domain only | Usage | Reuse your existing zone; alias records; or [use the CloudFront address](../infra/README.md#choose-your-address) and no Route 53 |
 | [AWS WAF](https://aws.amazon.com/waf/pricing/) | One web ACL and one rate-based rule | Covered by the CloudFront Free plan | Billed separately if the plan is not in place (see below) |
@@ -47,6 +47,8 @@ Nothing added is billed while idle: two REST APIs, two functions, and log groups
 ## Chat (F-29, F-30)
 
 Nothing added is billed while idle. New: one function, one on-demand DynamoDB table holding two counters, one log metric filter and its custom metric, and five more alarms (nine alarm metrics in all, inside the free 10). No KMS key, cache, or provisioned capacity.
+
+**Usage records (#254)** add one on-demand table and no fixed charge: no point-in-time recovery, streams, or index. Each model request takes about 8 write units in all (two items, written twice, at double rate in a transaction), so 2,000 requests a month are about 16,000, around USD 0.01 at USD 0.625 per million ([pricing](https://aws.amazon.com/dynamodb/pricing/on-demand/), not measured). Records are a few hundred bytes and expire after 90 days; the totals are one item per user.
 
 ### Worst month at the cap
 

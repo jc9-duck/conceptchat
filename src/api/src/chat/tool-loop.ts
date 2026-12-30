@@ -51,6 +51,8 @@ export interface RunDeps {
   countSearch?: () => Promise<Reservation>
   /** Checks the sites of a search's results. Without it, no source is marked checked. */
   checkDomains?: DomainCheck
+  /** Told just before a call is sent, so that usage records it (#254). */
+  sent?: (search: boolean) => void
 }
 
 /** What became of one call. `sized` means the text and sources already fit. */
@@ -63,7 +65,7 @@ const SEARCH_FAILED: Outcome = { status: 'failed', text: 'The search failed.' }
  * query, the results, or an error is logged: a fixed code only.
  */
 async function runSearch(
-  { request, countSearch, checkDomains }: RunDeps,
+  { request, countSearch, checkDomains, sent }: RunDeps,
   allowed: Allowed,
   input: Call['input'],
   seconds: number,
@@ -92,6 +94,7 @@ async function runSearch(
     return SEARCH_FAILED
   }
   try {
+    sent?.(true)
     const { ok, text } = await runTool(request, allowed, input, seconds, MAX_SEARCH_RESPONSE_BYTES)
     // An error's text is AWS's: it goes nowhere.
     const count = Number(allowed.tool.fixedArguments?.maxResults)
@@ -135,6 +138,7 @@ export async function runCalls(
     if (seconds < 1) return { status: 'failed', text: 'Not run: there was no time left.' }
     if (call.server === SEARCH_SERVER_ID) return runSearch(deps, allowed, call.input, seconds, room)
     try {
+      deps.sent?.(false)
       const { ok, text } = await runTool(request, allowed, call.input, seconds)
       return { status: ok ? 'ran' : 'failed', text }
     } catch {

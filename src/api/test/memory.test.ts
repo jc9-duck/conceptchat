@@ -30,6 +30,8 @@ const chatEnv = {
   DAILY_LIMIT: '100',
   MONTHLY_LIMIT: '2000',
   USAGE_TABLE: 'usage',
+  // Usage records have their own tests (audit.test.ts).
+  AUDIT_MODE: 'strict',
   STATUS_TABLE: 'status',
 }
 

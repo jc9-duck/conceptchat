@@ -250,7 +250,7 @@ Never log a query, a result, a source or an error message from the Gateway. A fi
 
 ### What is saved
 
-- **Zero Data Retention on:** nothing. The reply and its sources go together.
+- **Zero Data Retention on:** no query or source. The reply and its sources go together. The [usage record](data-kept.md) notes only that a search ran, and its cost.
 - **Off:** a search is a tool part with `server: "web-search"`, `tool: "WebSearch"`, `input: { query }`, `status`, `result: ""`, and `sources: [{ url, title }]`, with no `truncated`, `limit`, `dropped` or `checked`. **No snippet is saved**: the conversations function refuses a search part with a non-empty `result`, without a `sources` list (empty unless it ran), or with anything else inside a source, `publishedDate` included. So the web app drops the date when it saves. This is saved schema 4, written only for a conversation with a search; older schemas stay readable and are not rewritten.
 - A reopened reply shows the query and the same sources, and says that the results' text was not kept.
 - Saved sources come from the browser, like other tool records: shown, never clickable, marked "Not checked", never sent to a model, never used for permissions or limits.
