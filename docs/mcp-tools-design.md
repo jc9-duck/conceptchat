@@ -165,7 +165,7 @@ A call's input must match the pinned schema. Only text content from a result is 
 | Identity | Gains |
 | --- | --- |
 | Chat function role | `bedrock-agentcore:InvokeGateway` on this one Gateway's ARN |
-| Gateway service role (new) | No permissions. Trusts `bedrock-agentcore.amazonaws.com`, limited by `aws:SourceAccount` and `aws:SourceArn` |
+| Gateway service role (new) | No permissions for these servers ([web search](web-search-design.md) adds one when on). Trusts `bedrock-agentcore.amazonaws.com`, limited by `aws:SourceAccount` and `aws:SourceArn` |
 | Model check, conversations, other functions | Nothing |
 | The owner's deploy identity | Create and manage gateways and targets, and pass the role above |
 

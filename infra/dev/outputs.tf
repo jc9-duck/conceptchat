@@ -102,6 +102,6 @@ output "conversation_key_arns" {
 
 # #150: used by npm run tools:check in src/api.
 output "tools_gateway_url" {
-  description = "MCP address of the tools Gateway. Null until tools_enabled is true."
+  description = "MCP address of the tools Gateway. Null until tools_enabled or web_search_enabled is true."
   value       = one(aws_bedrockagentcore_gateway.tools[*].gateway_url)
 }

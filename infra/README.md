@@ -715,7 +715,7 @@ Whether a brand new account's Bedrock and Lambda quotas are enough has not been 
 
 ## Tools Gateway (#150)
 
-`tools_enabled = true` creates an AgentCore Gateway to the MCP servers in [`config/tools.json`](../config/tools.json), and a role with no permissions. It also gives the chat function permission to call it, a random signing key for approvals, and a larger request burst. The chat function calls it only for a request that turns a server on, with the **Tools** button. The key is in the OpenTofu state. Read the [threat review](../docs/mcp-tools-review.md) first.
+`tools_enabled = true` creates an AgentCore Gateway to the MCP servers in [`config/tools.json`](../config/tools.json), and a role with no permissions (unless [web search](#web-search-241) is on). It also gives the chat function permission to call it, a random signing key for approvals, and a larger request burst. The chat function calls it only for a request that turns a server on, with the **Tools** button. The key is in the OpenTofu state. Read the [threat review](../docs/mcp-tools-review.md) first.
 
 1. Add `tools_enabled = true` to `infra/dev/terraform.tfvars`.
 2. From an up-to-date `main`, run `bash infra/deploy.sh`. The plan should add one role, one Gateway, and one target for each server, including [your own](../config/README.md#your-own-servers). If the Gateway fails because it cannot assume the new role, run it again.
@@ -732,9 +732,45 @@ It lists what the Gateway offers, compares that with the file, and calls the all
 
 **Adding it to the app's cost and limits:** approvals send one request after another, so the chat burst is 8 (live) and 6 (local) while tools are on. Tool tests add to the daily model check ([cost](../docs/cost.md#chat-f-29-f-30)). Live checks: [#196](https://github.com/jc9-duck/openchat/issues/196).
 
-**Turning it off:** set `tools_enabled = false` and apply; the Gateway, targets, role, permission and key are removed. Nothing is stored in them.
+**Turning it off:** set `tools_enabled = false` and apply; the targets, permission and key are removed, and the Gateway and role too unless web search is on. Nothing is stored in them.
 
 **Proven on 2026-12-28:** the owner applied it, ran the check, and made approved tool calls from the app. Saving those calls has not been tested live. The AWS Knowledge server works as a target without authorization, the Gateway offered its 5 tools, and both allowed tools answered. If a target of your own fails to create, read its status reason in the AgentCore console.
+
+## Web search (#241)
+
+`web_search_enabled = true` adds AWS's Web Search connector to the tools Gateway as the target `web-search`, and lets the Gateway's role invoke that one tool. It creates the Gateway and role if `tools_enabled` is off. **The app does not search yet** ([design](../docs/web-search-design.md)). `web_search_blocked_domains` lists domains no search returns. `aws_region` must be one AWS offers it in; the default is. Searches: 5,000 a month free, then USD 7 per 1,000 ([cost](../docs/cost.md)). **Not applied yet.**
+
+1. Add `web_search_enabled = true` to `infra/dev/terraform.tfvars`.
+2. From an up-to-date `main`:
+
+   ```bash
+   export AWS_PROFILE=your-sso-profile
+   aws sso login
+   if [ -f ~/.config/openchat/google-env.sh ]; then source ~/.config/openchat/google-env.sh; fi
+   bash infra/deploy.sh
+   ```
+
+   With `tools_enabled` already on, the plan should add one target (`web-search`) and one role policy, and change nothing about the existing Gateway or targets. With it off, it also adds the Gateway and its role. **Answer no if it destroys or replaces anything.**
+3. Check, with the same shell (one search, from your free allowance):
+
+   ```bash
+   cd src/api
+   npm ci
+   npm run search:check -- "$(tofu -chdir=../../infra/dev output -raw tools_gateway_url)"
+   ```
+
+4. Plan again and expect no changes:
+
+   ```bash
+   cd ../..
+   tofu -chdir=infra/dev plan
+   ```
+
+5. To check blocking: add one domain that the first run returned to `web_search_blocked_domains`, deploy again, and run the check with that domain after the address. It fails if the domain still appears. Then restore your list.
+
+Your own identity needs `bedrock-agentcore:InvokeGateway`. If the search is refused for the Gateway's role, see [why one permission is left out](../docs/web-search-design.md#what-step-1-adds). If the target fails to create, read its status reason in the AgentCore console. `npm run tools:check` lists the search tool as "not allowed", which is expected.
+
+**Turning it off:** set `web_search_enabled = false` and deploy. The target and permission are removed, and the Gateway too if tools are off.
 
 ## Saved conversations (#139)
 

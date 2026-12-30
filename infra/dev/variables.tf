@@ -305,6 +305,37 @@ variable "tools_enabled" {
   nullable    = false
 }
 
+# ---------------------------------------------------------------------------
+# #241: web search. The chat app does not use it yet.
+# ---------------------------------------------------------------------------
+
+variable "web_search_enabled" {
+  description = "Add AWS's Web Search connector to the tools Gateway, creating the Gateway if tools_enabled is false. Each search is billed after the monthly free allowance. Design: docs/web-search-design.md."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "web_search_blocked_domains" {
+  description = "Domains that no search returns, such as example.com. Applied by AWS to every search; the model cannot see or change it."
+  type        = set(string)
+  default     = []
+  nullable    = false
+
+  validation {
+    condition = alltrue([
+      for domain in var.web_search_blocked_domains :
+      length(domain) <= 253 && can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$", domain))
+    ])
+    error_message = "Give lowercase domain names only, such as example.com: no https://, path, port, wildcard, or trailing dot. Write other alphabets in their xn-- form."
+  }
+
+  validation {
+    condition     = length(var.web_search_blocked_domains) <= (var.aws_region == "eu-west-1" ? 400 : 500)
+    error_message = "AWS takes at most 500 blocked domains, or 400 in eu-west-1."
+  }
+}
+
 variable "memory_max_count" {
   description = "Most memories per user. All of them are sent with each message."
   type        = number

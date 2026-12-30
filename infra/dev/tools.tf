@@ -3,6 +3,10 @@
 # for a request that turns a server on; so can the owner's check, npm run tools:check in src/api. Design and threat
 # review: docs/mcp-tools-design.md. Costs: docs/cost.md.
 #
+# #241: the same Gateway also holds AWS's Web Search connector, behind its own
+# switch (web_search_enabled, off by default). Chat does not use it yet. Design:
+# docs/web-search-design.md.
+#
 # Do not add log delivery or exception_level: both can expose what was asked.
 
 locals {
@@ -11,12 +15,23 @@ locals {
   tools_config     = jsondecode(file("${path.module}/../../config/tools.json"))
   tools_local      = fileexists(local.tools_local_file) ? jsondecode(file(local.tools_local_file)).servers : []
 
-  tools_count        = var.tools_enabled ? 1 : 0
+  # The Gateway and its role are needed by either switch.
+  tools_count        = var.tools_enabled || var.web_search_enabled ? 1 : 0
+  web_search_count   = var.web_search_enabled ? 1 : 0
   tools_servers      = { for server in concat(local.tools_config.servers, local.tools_local) : server.id => server if var.tools_enabled }
   tools_gateway_name = "openchat-dev-tools"
+
+  # AWS owns the search tool: the account in its ARN is the word "aws".
+  web_search_tool_arn = "arn:aws:bedrock-agentcore:${var.aws_region}:aws:tool/web-search.v1"
+  # Where AWS offers the connector version below.
+  web_search_regions = [
+    "us-east-1", "us-east-2", "us-west-2", "eu-central-1", "eu-west-1",
+    "ap-southeast-1", "ap-southeast-2", "ap-northeast-1",
+  ]
 }
 
-# What the Gateway acts as. It has no permissions: the servers need no sign-in.
+# What the Gateway acts as. The MCP servers need no sign-in, so its only
+# permission is for web search, when that is on.
 resource "aws_iam_role" "tools_gateway" {
   count = local.tools_count
 
@@ -80,6 +95,75 @@ resource "aws_bedrockagentcore_gateway_target" "tools" {
 }
 
 # ---------------------------------------------------------------------------
+# Web search (#241)
+# ---------------------------------------------------------------------------
+
+# Only the search itself. One AWS page also lists InvokeGateway for this role,
+# which is what a caller of the Gateway needs; see docs/web-search-design.md.
+resource "aws_iam_role_policy" "tools_gateway_web_search" {
+  count = local.web_search_count
+
+  name = "web-search"
+  role = aws_iam_role.tools_gateway[0].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "bedrock-agentcore:InvokeWebSearch"
+      Resource = local.web_search_tool_arn
+    }]
+  })
+}
+
+# The target's name is part of the tool's name: web-search___WebSearch.
+resource "aws_bedrockagentcore_gateway_target" "web_search" {
+  count = local.web_search_count
+
+  gateway_identifier = aws_bedrockagentcore_gateway.tools[0].gateway_id
+  name               = "web-search"
+
+  target_configuration {
+    mcp {
+      connector {
+        source {
+          connector_id = "web-search"
+          # Pinned, so that AWS changing its default changes nothing here.
+          version = "1.3.1"
+        }
+
+        configuration {
+          name = "WebSearch"
+          # Blocked domains apply to every search and are hidden from the model.
+          # AWS refuses an empty list, so there is none without domains.
+          parameter_values = length(var.web_search_blocked_domains) == 0 ? jsonencode({}) : jsonencode({
+            domainFilter = { exclude = sort(tolist(var.web_search_blocked_domains)) }
+          })
+        }
+      }
+    }
+  }
+
+  # The connector signs with the Gateway's own role.
+  credential_provider_configuration {
+    gateway_iam_role {}
+  }
+
+  depends_on = [aws_iam_role_policy.tools_gateway_web_search]
+
+  lifecycle {
+    precondition {
+      condition     = contains(local.web_search_regions, var.aws_region)
+      error_message = "AWS does not offer this Web Search connector in aws_region. Set web_search_enabled = false or use a supported Region."
+    }
+    precondition {
+      condition     = !contains(keys(local.tools_servers), "web-search")
+      error_message = "A tool server is named web-search, which web search uses. Rename it in config/tools.local.json."
+    }
+  }
+}
+
+# ---------------------------------------------------------------------------
 # What the chat function needs (#150)
 # ---------------------------------------------------------------------------
 
@@ -87,7 +171,7 @@ resource "aws_bedrockagentcore_gateway_target" "tools" {
 # a tool call. It is in the state, and in the function's settings. No secret
 # service, so no charge. Replacing it only voids approvals still waiting.
 resource "random_password" "tools_signing_key" {
-  count = local.tools_count
+  count = var.tools_enabled ? 1 : 0
 
   length  = 64
   special = false
