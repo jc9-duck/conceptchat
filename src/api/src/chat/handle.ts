@@ -10,6 +10,7 @@ import { idTokenOf, subjectOf } from '../session'
 import { toCall, toolSpecs } from '../tools/chat-tools'
 import { SEARCH_SERVER_ID, type Server } from '../tools/config'
 import type { GatewayRequest } from '../tools/gateway'
+import { searchNote } from '../tools/web-search'
 import { sign, verify } from './approval'
 import { findChoice, type Choice, type Refusal } from './catalog'
 import { readRequest } from './limits'
@@ -77,8 +78,8 @@ async function offeredChoice(
  * With `memory`, the reply starts with `{"type":"memory","count":n}`: how many
  * saved memories the model was given, with `unavailable` if any could not be.
  *
- * With web search on (docs/web-search-design.md), no memory is read, and a
- * search's `tool_result` carries its `sources`.
+ * With web search on (docs/web-search-design.md), no memory is read, the model
+ * is told the date and time, and a search's `tool_result` carries its `sources`.
  *
  * With tools (docs/mcp-tools-design.md): `tool_calls` comes before a `done`
  * whose stopReason is `tool_use`, and a request that continues the reply starts
@@ -204,7 +205,7 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
       abort.signal,
       choice,
       tools && { tools: toolSpecs(tools), steps: stepMessages(steps) },
-      systemText(memory?.texts ?? [], tools !== undefined),
+      [systemText(memory?.texts ?? [], tools !== undefined), ...(searching ? [searchNote(deps.now())] : [])].join('\n\n'),
       // Without memories it is only a note, and the reply matters more.
       !memory?.texts.length,
     )

@@ -45,6 +45,15 @@ It uses [`react-markdown`](https://github.com/remarkjs/react-markdown), which bu
 
 Where the deployer turned them on (#150), a **Tools** button under the message box lists the servers, for a model that passed the tool test. All are off for every new or opened conversation, and a notice says where content goes while one is on. Each call shows the server, the tool and the full arguments, with **Approve** and **Don't allow**; nothing runs without a click, and a new message leaves the call unrun. Results are closed, plain text. From the first call on, links in every reply of the conversation are written out and cannot be clicked, including later replies with tools off (#197): they get the earlier text as history, which can carry what a result told the model. A call that was denied, refused or failed counts too. A new chat starts clean. Tool calls are held in this tab, and saved only with the conversation.
 
+### Web search
+
+Where the deployer turned it on (#243, [design](../../docs/web-search-design.md#the-screen-step-3)), a **Web search** switch is under the message box for a model that passed the tool test, off for every new or opened conversation. While it is on a notice says what leaves this app, that web results may be wrong or hostile, and that memories are off; no memory flag or ID token is sent.
+
+- Each search shows its exact query, with **Approve** and **Don't allow**.
+- The sources are listed under the reply, always in view: the site first, then title, date and full address ([`Sources.tsx`](src/components/Sources.tsx)). Everything in them was written by strangers, so it is shown as text and nothing can be clicked. **Copy message** copies them too.
+- Links in a reply made with search on are written out, as after any tool call.
+- A saved conversation keeps the query and the source links and titles, not the results' text or dates.
+
 ### Layout
 
 The header holds only **Saved conversations**, **New chat**, the [profile picture](#profile-picture-202) and name, **Sign out**, and a small **?** beside the title. The model and effort menus, Zero Data Retention, and usage sit under the message box. On a narrow screen the header is one row, **Saved conversations** shows as **Saved**, the name is hidden and the picture stays, and the keyboard hint is left to screen readers. The API access check is shown only if it fails.
@@ -85,7 +94,7 @@ With a tool on, the approval request warns that what you approve can include mem
 
 The **Zero Data Retention** toggle is On for every new conversation ([ADR 0001](../../docs/adr/0001-zero-data-retention.md)). While it is On the browser sends no save or delete request, and it asks for the saved list only when you open it.
 
-- **Off** saves the conversation so far, then again after each reply, including a stopped or failed one. Empty replies are left out. With each reply it saves whether it completed, stopped, or failed (not why), its model, effort, and token counts ([format](../api/README.md#saved-format-schema-2-and-3)). A reply's tool calls and results are saved with it, and reopen as they were, with links written out; a call still waiting for approval is not. A reopened reply does not repeat the length-limit notice.
+- **Off** saves the conversation so far, then again after each reply, including a stopped or failed one. Empty replies are left out. With each reply it saves whether it completed, stopped, or failed (not why), its model, effort, and token counts ([format](../api/README.md#saved-format-schema-2-and-3)). A reply's tool calls and results are saved with it, and reopen as they were (a web search [without its results' text](#web-search)), with links written out; a call still waiting for approval is not. A reopened reply does not repeat the length-limit notice.
 - **On again** asks for confirmation, then deletes the saved copy. The toggle turns On only when the API confirms. Until then nothing more is saved, and the delete can be tried again.
 - **Saved conversations** lists them, to open, continue, or delete (with confirmation), on any device signed in to the same account.
 

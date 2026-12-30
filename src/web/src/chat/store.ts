@@ -15,7 +15,7 @@ import { choiceFor, offered, type Choice, type Model } from './catalog'
 import { NOTICES, streamReply } from './client'
 import { recentTurns, type Approval, type ChatMessage } from './history'
 import { fromParts, settle, toParts } from './saved-parts'
-import { asked, toolRun, type Decision, type ToolCall, type ToolRun, type ToolServer } from './tools'
+import { asked, SEARCH_ID, toolRun, type Decision, type ToolCall, type ToolRun, type ToolServer } from './tools'
 import type { Spend, Tokens } from './usage'
 
 /** What the picker may show, from the daily model check (#154). */
@@ -25,6 +25,7 @@ export interface Offer {
   /** The model that starts selected. */
   default?: string
   toolServers?: ToolServer[]
+  webSearch?: boolean
   /** 'unset': there is no API to ask. */
   list: 'loading' | 'ready' | 'failed' | 'unset'
 }
@@ -55,7 +56,7 @@ export interface Snapshot {
   id: string
   /** The model for the next reply. Kept across conversations; never saved. */
   choice: Choice
-  /** MCP servers on for this conversation. All off for each new one. */
+  /** MCP servers on for this conversation, and web search. All off for each new one. */
   tools: string[]
   messages: ChatMessage[]
   /**
@@ -75,6 +76,14 @@ export interface Snapshot {
   /** Why Zero Data Retention is On again. */
   notice: 'deleted' | 'deleted_elsewhere' | 'unavailable' | null
 }
+
+/** True if the chosen model can be given web search (#243). */
+export const canSearch = ({ offer, choice }: Pick<Snapshot, 'offer' | 'choice'>) =>
+  Boolean(offer.webSearch && offer.models.find((model) => model.id === choice.model)?.tools)
+
+/** True if the next message is sent with web search on. */
+export const searchOn = (state: Pick<Snapshot, 'offer' | 'choice' | 'tools'>) =>
+  canSearch(state) && state.tools.includes(SEARCH_ID)
 
 /** A request refused with one of these wrote nothing. After any other failure it may have. */
 const NOTHING_WRITTEN: readonly Code[] = [
@@ -207,6 +216,7 @@ export function createChatStore(options: {
     list: 'ready',
     default: found.default,
     toolServers: found.toolServers,
+    webSearch: found.webSearch,
   })
   const first: Offer = initial ? listed(initial) : { models: [], checkedAt: null, list: apiUrl ? 'loading' : 'unset' }
   const noMemories: Memories = { list: null, limits: null, error: null }
@@ -375,7 +385,11 @@ export function createChatStore(options: {
     let waiting: { calls: ToolCall[]; state: string } | null = null
     let results = 0
     let written = ''
-    const remember = memory ? await memoryToken() : undefined
+    // With search on, a query could carry a memory out, and so could a link in
+    // the reply to what a web page asked for (#243).
+    const searching = servers.includes(SEARCH_ID)
+    if (searching) update(replyId, (reply) => ({ ...reply, unlinked: true }))
+    const remember = memory && !searching ? await memoryToken() : undefined
     if (of !== epoch) return
     let given: number | undefined
     const notice = apiUrl

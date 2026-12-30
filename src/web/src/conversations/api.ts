@@ -33,11 +33,13 @@ export interface SavedToolPart {
   result: string
   truncated?: boolean
   refused?: string
+  /** On a web search only, whose `result` is empty (#242). */
+  sources?: { url: string; title: string }[]
 }
 
 export type SavedPart = { type: 'text'; text: string } | SavedToolPart
 
-/** Saved format schema 2 and 3 (src/api/src/conversations/format.ts, which checks it). */
+/** Saved format schema 2 to 4 (src/api/src/conversations/format.ts, which checks it). */
 export interface SavedMessage {
   id?: string
   role: 'user' | 'assistant'
@@ -81,16 +83,22 @@ const isMemory = (value: unknown): value is Memory => {
 
 export const textOf = (message: SavedMessage) => message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('')
 
+const isSource = (value: unknown) => {
+  const { url, title } = (value ?? {}) as { url?: unknown; title?: unknown }
+  return typeof url === 'string' && typeof title === 'string'
+}
+
 const isPart = (part: Partial<SavedToolPart> | { type?: string; text?: unknown } | null, role: unknown) => {
   if (part?.type === 'text') return typeof (part as { text?: unknown }).text === 'string'
   if (part?.type !== 'tool' || role !== 'assistant') return false
-  const { server, tool, input, status, result, refused } = part as Partial<SavedToolPart>
+  const { server, tool, input, status, result, refused, sources } = part as Partial<SavedToolPart>
   return (
     [server, tool, result].every((value) => typeof value === 'string') &&
     typeof input === 'object' &&
     input !== null &&
     (status === 'ran' || status === 'denied' || status === 'failed') &&
-    (refused === undefined || typeof refused === 'string')
+    (refused === undefined || typeof refused === 'string') &&
+    (sources === undefined || (Array.isArray(sources) && sources.every(isSource)))
   )
 }
 

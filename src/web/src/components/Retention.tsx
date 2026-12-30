@@ -106,7 +106,8 @@ export function Retention({ store, state }: { store: ChatStore; state: Snapshot 
           </a>
           , but it may store and review content flagged as possible child sexual abuse material. With a tool on, what the
           model asks for, which can include your words and your memories, is also sent to that tool's server once you
-          approve it. This setting does not cover what that server keeps. Memories you add are saved, encrypted, until
+          approve it. This setting does not cover what that server keeps. With web search on, each query you approve is
+          sent to AWS's web search service, and AWS does not say how long it keeps it. Memories you add are saved, encrypted, until
           you delete them, whether this is On or Off.
         </p>
       </details>
