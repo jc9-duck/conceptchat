@@ -1,26 +1,52 @@
-// #151: the deployed version, computed from Git. Prints one line of JSON,
-// {"version":"0.<minor>.0","commit":"<full SHA>","date":"YYYY-MM-DD"}, for
+// #151, #251: the deployed version, computed from Git. Prints one line of JSON,
+// {"version":"0.<minor>.<patch>","commit":"<full SHA>","date":"YYYY-MM-DD"}, for
 // deploy.sh to stamp into the build. Anything Git cannot answer is null.
 //
-// <minor> is the number of first-parent commits since the commit named in
-// version-baseline, which on main is one for each merged pull request.
+// Each first-parent commit since the commit named in version-baseline, on main
+// one for each merged pull request, moves the number. Up to PATCH_FROM each one
+// raised <minor>. After it, one raises <patch>, unless a commit it brings in has
+// the line "Release: minor", which raises <minor> and resets <patch>.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-export function computeVersion(cwd, baseline) {
+// 0.48.0, the last number counted as one minor for each merge.
+const PATCH_FROM = '2a37bb1ebbcd68951706fef396ecbbe1a151b66d'
+
+function versionNumber(git, baseline, patchFrom) {
+  // A shallow clone can lack the branch commits that carry the marker.
+  if (git('rev-parse', '--is-shallow-repository') === 'true') return null
+
+  // Newest first, so a commit's position is the number of commits since it.
+  // Position 0 of the baseline is the baseline itself, which has no number.
+  const line = git('rev-list', '--first-parent', 'HEAD').split('\n')
+  const sinceBaseline = line.indexOf(baseline)
+  if (sinceBaseline <= 0) return null
+
+  const later = line.slice(0, Math.max(line.indexOf(patchFrom), 0))
+  let minor = sinceBaseline - later.length
+  let patch = 0
+  for (const commit of later.reverse()) {
+    // The commit itself and, for a merge, everything it brings in.
+    if (/^Release: minor\s*$/m.test(git('log', '--format=%B', `${commit}^1..${commit}`))) {
+      minor += 1
+      patch = 0
+    } else {
+      patch += 1
+    }
+  }
+  return `0.${minor}.${patch}`
+}
+
+export function computeVersion(cwd, baseline, patchFrom = PATCH_FROM) {
   const git = (...args) =>
     execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 }).trim()
 
   try {
     const [commit, seconds] = git('log', '-1', '--format=%H %ct', 'HEAD').split(' ')
-    // Newest first, so the baseline's position is the number of commits since it.
-    // A shallow clone that stops short of the baseline does not list it, and a
-    // position of 0 is the baseline itself, which has no number.
-    const minor = git('rev-list', '--first-parent', 'HEAD').split('\n').indexOf(baseline)
     return {
-      version: minor > 0 ? `0.${minor}.0` : null,
+      version: versionNumber(git, baseline, patchFrom),
       commit,
       date: new Date(Number(seconds) * 1000).toISOString().slice(0, 10),
     }

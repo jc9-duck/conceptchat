@@ -27,10 +27,10 @@ const commit = (message) => git('commit', '--allow-empty', '-m', message)
 const head = () => git('rev-parse', 'HEAD')
 
 /** A pull request: several commits on a branch, merged with a merge commit. */
-function merge(branch) {
+function merge(branch, message = `${branch} 2`) {
   git('switch', '-c', branch)
   commit(`${branch} 1`)
-  commit(`${branch} 2`)
+  commit(message)
   git('switch', 'main')
   git('merge', '--no-ff', '-m', `Merge ${branch}`, branch)
   return head()
@@ -43,9 +43,16 @@ const baseline = head()
 const first = merge('first')
 const second = merge('second')
 
+// From here on a merge is a patch unless it says otherwise (#251).
+const fix = merge('fix')
+const feature = merge('feature', 'feature 2\n\nRelease: minor\n\nCo-Authored-By: Test <test@example.com>')
+const later = merge('later', 'docs: say what "Release: minor" does')
+commit('direct')
+const direct = head()
+
 const at = (revision) => {
   git('switch', '--detach', revision)
-  const result = computeVersion(repo, baseline)
+  const result = computeVersion(repo, baseline, second)
   git('switch', 'main')
   return result
 }
@@ -53,6 +60,16 @@ const at = (revision) => {
 test('two merges in a row give consecutive minor numbers, whatever each branch holds', () => {
   assert.equal(at(first).version, '0.1.0')
   assert.equal(at(second).version, '0.2.0')
+})
+
+test('after the change-over a merge raises the patch number', () => {
+  assert.equal(at(fix).version, '0.2.1')
+})
+
+test('a marked commit in a merge raises the minor number and resets the patch, once', () => {
+  assert.equal(at(feature).version, '0.3.0')
+  assert.equal(at(later).version, '0.3.1')
+  assert.equal(at(direct).version, '0.3.2')
 })
 
 test('the same commit always gives the same answer, with the commit date in UTC', () => {
@@ -68,7 +85,15 @@ test('the baseline itself and anything older have no number', () => {
 test('a shallow clone that does not reach the baseline has no number', () => {
   const shallow = join(root, 'shallow')
   execFileSync('git', ['clone', '-q', '--depth', '1', pathToFileURL(repo).href, shallow], { stdio: 'ignore' })
-  assert.deepEqual(computeVersion(shallow, baseline), { version: null, commit: second, date: '2026-12-28' })
+  assert.deepEqual(computeVersion(shallow, baseline), { version: null, commit: direct, date: '2026-12-28' })
+})
+
+test('a shallow clone that does reach the baseline has no number either', () => {
+  const shallow = join(root, 'deep-shallow')
+  // Every first-parent commit back to the baseline, and not the one before it.
+  const depth = String(Number(git('rev-list', '--first-parent', '--count', `${baseline}..HEAD`)) + 1)
+  execFileSync('git', ['clone', '-q', '--depth', depth, pathToFileURL(repo).href, shallow], { stdio: 'ignore' })
+  assert.equal(computeVersion(shallow, baseline, second).version, null)
 })
 
 test('a copy without Git history has no version, commit, or date', () => {

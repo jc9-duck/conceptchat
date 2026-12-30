@@ -193,13 +193,15 @@ bash infra/deploy.sh
 
 ### Deployed version (#151)
 
-The app shows `v0.<minor>.0 · <short commit>`, signed in or out, with the commit date on hover. It is the version **deployed**, not the latest one merged: merging deploys nothing, so the two differ until you run `deploy.sh`.
+The app shows `v0.<minor>.<patch> · <short commit>`, signed in or out, with the commit date on hover. It is the version **deployed**, not the latest one merged: merging deploys nothing, so the two differ until you run `deploy.sh`.
 
-- [`version.mjs`](version.mjs) computes `<minor>` as the number of first-parent commits since the commit in [`version-baseline`](version-baseline). On `main` that is one for each merged pull request, so nobody edits a version file. The pull request that added this is `0.1.0`. A deploy after several merges moves up by several.
-- The baseline is the `main` commit just before that pull request's merge. Leave it alone afterwards: changing it renumbers every build. Moving to `1.0.0` is a later, deliberate change to the script and baseline.
+- [`version.mjs`](version.mjs) computes the number from the first-parent commits since the commit in [`version-baseline`](version-baseline). On `main` that is one for each merged pull request, so nobody edits a version file. A deploy after several merges can move up by several.
+- **The rule (#251).** A new feature raises `<minor>` and resets `<patch>`, once per feature. Everything else (later parts of a feature, fixes, docs, tests, chores) raises `<patch>`, which is the default. To mark a feature, see [Version numbers](../CONTRIBUTING.md#version-numbers).
+- Up to `0.48.0` (commit `2a37bb1`, named in the script) each merge raised `<minor>`. Those numbers are kept, so the version never goes backwards.
+- The baseline is the `main` commit just before the merge of the pull request that added versions, which was `0.1.0`. Leave it and the `0.48.0` commit alone: changing either renumbers builds. Moving to `1.0.0` is a later, deliberate change to the script and baseline.
 - `deploy.sh` passes the version, commit, and commit date (UTC) to the build and publishes the same three values at `/version.json`, with `Cache-Control: no-store`. The managed cache policy can still hold a file at CloudFront for its 1-second minimum.
 - After the apply, or when there is nothing to apply, the script reads the live `/version.json` for about a minute and fails unless it matches. A failure means the site may not be running this commit; anything already applied stays applied. Run the script again, or read the file with `curl -sS "$site/version.json"` (`$site` is set [below](#checks-after-an-apply)).
-- A shallow clone that does not reach the baseline deploys with a warning and shows `Unknown version` with the commit. A build made any other way, including `npm run dev`, CI, and a downloaded copy, shows `Development build`.
+- A shallow clone deploys with a warning and shows `Unknown version` with the commit, because it can lack the commits that mark a feature. `git fetch --unshallow` fixes it. A build made any other way, including `npm run dev`, CI, and a downloaded copy, shows `Development build`.
 - Running `tofu` directly after a plain `npm run build` removes `/version.json` from the site.
 
 The values are public: they name a commit in this repository and nothing about your account. The page gets them at build time, so the Content Security Policy is unchanged. No new cost driver beyond one small S3 object. To roll back, revert on `main` and deploy; the number still goes up, because a revert is another merge.
