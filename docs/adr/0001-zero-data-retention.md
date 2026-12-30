@@ -15,7 +15,7 @@ OpenChat exists to show the difference between a consumer chat that keeps histor
 - *Rejected: the function role holds the access.* Separation would rest on code alone, and a bug or a forged event could reach another user (the confused deputy problem).
 - *Rejected: a role per user.* It adds roles without adding separation: the key and data policies already test `sub`.
 
-**One KMS key per user, and a user may bring one.** OpenTofu creates keys by default. A slot may instead name an existing key, including one in another account, which its owner can disable. Bringing your own key is optional. A change to how new users get a key is [proposed](../automatic-user-setup-design.md) (#234), and not decided.
+**One KMS key per user, and a user may bring one.** OpenTofu creates keys by default. A slot may instead name an existing key, including one in another account, which its owner can disable. Bringing your own key is optional. For new users the owner has chosen one key each, created by [automated onboarding](../automatic-user-setup-design.md) (#234). It is not built, and this ADR changes when it is.
 
 **Versioned storage with Object Lock in governance mode.** A save adds a version and never alters one. The bucket and table refuse writes and deletes from anyone but a signed-in user's session, administrators included. The owner can still delete every version, so that turning Zero Data Retention back on works.
 
