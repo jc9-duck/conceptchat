@@ -9,6 +9,7 @@ import { handleModels } from '../src/models/handle'
 import { TOOL_TEST_VERSION, type Status } from '../src/models/status'
 import { allowedTools, toCall, toolSpecs } from '../src/tools/chat-tools'
 import { mergeServers, SERVERS } from '../src/tools/config'
+import type { DomainCheck, Verdict } from '../src/tools/domain-check'
 import { gatewayClient } from '../src/tools/gateway'
 import { offeredServers, publishedDate, searchNote, searchOutput, searchServer, sourceUrl } from '../src/tools/web-search'
 import { passed } from './offered'
@@ -61,6 +62,7 @@ interface Setup {
   servers?: typeof servers
   /** Which count refuses a search: its place in the transaction, or a failure. */
   count?: 0 | 1 | 'fail'
+  checkDomains?: DomainCheck
 }
 
 async function run(setup: Setup) {
@@ -108,7 +110,7 @@ async function run(setup: Setup) {
       now: () => NOW,
       budgetMs: 100_000,
       memory: { sts: { send: memory }, clients: memory } as never,
-      tools: { request, servers: setup.servers ?? servers, signingKey: 'k'.repeat(64) },
+      tools: { request, servers: setup.servers ?? servers, signingKey: 'k'.repeat(64), checkDomains: setup.checkDomains },
     },
   )
   const lines = chunks.join('').split('\n').filter(Boolean).map((line) => JSON.parse(line))
@@ -541,4 +543,71 @@ test('the Gateway client reads more of a search than of another tool', async () 
     )
   await expect(client()('tools/call', {}, 1)).rejects.toThrow('over 50 bytes')
   await expect(client()('tools/call', {}, 1, 1_000)).resolves.toBeTruthy()
+})
+
+describe('the check of the sites (#245)', () => {
+  const at = (host: string) => ({ url: `https://${host}/very-private`, title: host, text: `very-private-snippet ${host}` })
+  const gateway = async () => reply([at('good.example'), at('bad.example'), at('unknown.example')])
+  const checkDomains = vi.fn<DomainCheck>(
+    async (hosts) =>
+      new Map(hosts.map((host): [string, Verdict] => [host, ({ 'good.example': 'passed', 'bad.example': 'blocked' } as const)[host as 'good.example'] ?? 'unchecked'])),
+  )
+
+  test('drops a blocked result before the model or the user, counts it, and marks only a pass', async () => {
+    const { body } = await asked()
+    const result = await run({ body, gateway, checkDomains })
+    expect(checkDomains).toHaveBeenLastCalledWith(['good.example', 'bad.example', 'unknown.example'])
+    expect(result.results[0]).toMatchObject({ status: 'ran', dropped: 1 })
+    expect(result.results[0]!.sources).toEqual([
+      { url: at('good.example').url, title: 'good.example', checked: true },
+      { url: at('unknown.example').url, title: 'unknown.example' },
+    ])
+    expect(JSON.stringify(result.lines)).not.toContain('bad.example')
+    expect(JSON.stringify(result.model.mock.calls[0]![0].input)).not.toContain('bad.example')
+  })
+
+  test('says so when every result is removed', () => {
+    const text = JSON.stringify({ results: [at('bad.example')] })
+    expect(searchOutput(text, 5, 8192, new Map([['bad.example', 'blocked']]))).toEqual({
+      text: 'Every result was removed by a safety check, so none are given.',
+      sources: [],
+      truncated: false,
+      dropped: 1,
+    })
+  })
+
+  test('marks nothing without a check', async () => {
+    const { body } = await asked()
+    const result = await run({ body, gateway })
+    expect(JSON.stringify(result.results)).not.toMatch(/checked|dropped/)
+  })
+
+  test('takes the mark and the count back only as it signed them', async () => {
+    const first = await asked()
+    // The model then asks to search again, so the first search is signed into the state.
+    const second = [
+      { contentBlockStart: { start: { toolUse: { toolUseId: 'call-1', name: SEARCH } }, contentBlockIndex: 1 } },
+      { contentBlockDelta: { delta: { toolUse: { input: JSON.stringify(query) } }, contentBlockIndex: 1 } },
+      stop('tool_use'),
+    ]
+    const searched = await run({ body: first.body, gateway, checkDomains, events: second })
+    const next = searched.lines.find((line) => line.type === 'tool_calls') as { calls: Call[]; state: string }
+    const found = searched.results[0]!
+    const result = { id: found.id, status: found.status, text: found.text, sources: found.sources, dropped: found.dropped }
+    const continued = (changed: object) =>
+      run({
+        body: {
+          ...on,
+          toolRun: {
+            steps: [{ text: '', calls: first.calls, results: [{ ...result, ...changed }] }, { text: '', calls: next.calls }],
+            decisions: { 'call-1': 'approve' },
+            state: next.state,
+          },
+        },
+      })
+    expect((await continued({})).status).toBe(200)
+    const marked = result.sources!.map((source) => ({ ...source, checked: true }))
+    expect((await continued({ sources: marked })).status).toBe(400)
+    expect((await continued({ dropped: undefined })).status).toBe(400)
+  })
 })

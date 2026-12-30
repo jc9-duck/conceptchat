@@ -372,6 +372,30 @@ variable "web_search_results" {
   }
 }
 
+variable "web_search_domain_filter" {
+  description = "Cloudflare DNS filter for the sites in search results: family (malware and adult), security (malware only), or off (no lookup, and no source can be clicked)."
+  type        = string
+  default     = "family"
+  nullable    = false
+
+  validation {
+    condition     = contains(["family", "security", "off"], var.web_search_domain_filter)
+    error_message = "Give family, security, or off."
+  }
+}
+
+variable "web_search_min_domain_age_days" {
+  description = "A result from a domain registered fewer days ago than this is removed. The date comes from the domain's registry over RDAP; 0 asks no registry."
+  type        = number
+  default     = 30
+  nullable    = false
+
+  validation {
+    condition     = var.web_search_min_domain_age_days >= 0 && floor(var.web_search_min_domain_age_days) == var.web_search_min_domain_age_days
+    error_message = "Give a whole number, 0 or more."
+  }
+}
+
 variable "memory_max_count" {
   description = "Most memories per user. All of them are sent with each message."
   type        = number

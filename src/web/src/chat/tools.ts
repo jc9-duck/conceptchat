@@ -23,6 +23,8 @@ export interface Source {
   url: string
   title: string
   publishedDate?: string
+  /** Its site passed every check, so it may be linked. Never saved. */
+  checked?: true
 }
 
 export interface ToolResult {
@@ -34,6 +36,8 @@ export interface ToolResult {
   sources?: Source[]
   /** Which search cap stopped it. */
   limit?: 'day' | 'month'
+  /** Results removed by the site check. */
+  dropped?: number
 }
 
 /** What the model wrote and asked for at one stop, and what came back. */
@@ -61,13 +65,14 @@ export const toolRun = (steps: ToolStep[], decisions: ToolRun['decisions'], stat
       : {
           text,
           calls,
-          // Sources and limit are signed too, so they go back as they came.
-          results: results.map(({ id, status, text, sources, limit }) => ({
+          // Sources, limit and dropped are signed too, so they go back as they came.
+          results: results.map(({ id, status, text, sources, limit, dropped }) => ({
             id,
             status,
             text,
             ...(sources && { sources }),
             ...(limit && { limit }),
+            ...(dropped && { dropped }),
           })),
         },
   ),
@@ -93,7 +98,7 @@ const isSource = (value: unknown) => {
 }
 
 export function readResult(value: Record<string, unknown>): ToolResult | null {
-  const { id, status, text, truncated, sources, limit } = value
+  const { id, status, text, truncated, sources, limit, dropped } = value
   if (!isText(id) || !isText(text)) return null
   if (status !== 'ran' && status !== 'denied' && status !== 'failed') return null
   return {
@@ -104,6 +109,7 @@ export function readResult(value: Record<string, unknown>): ToolResult | null {
     // Kept exactly as sent, as the calls are.
     ...(Array.isArray(sources) && sources.every(isSource) && { sources: sources as Source[] }),
     ...((limit === 'day' || limit === 'month') && { limit }),
+    ...(typeof dropped === 'number' && dropped > 0 && { dropped }),
   }
 }
 

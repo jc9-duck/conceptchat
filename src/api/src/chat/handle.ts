@@ -9,6 +9,7 @@ import { addedModels, readStatus } from '../models/status'
 import { idTokenOf, subjectOf } from '../session'
 import { toCall, toolSpecs } from '../tools/chat-tools'
 import { SEARCH_SERVER_ID, type Server } from '../tools/config'
+import type { DomainCheck } from '../tools/domain-check'
 import type { GatewayRequest } from '../tools/gateway'
 import { searchNote } from '../tools/web-search'
 import { sign, verify } from './approval'
@@ -36,7 +37,7 @@ export interface Deps {
   /** For reading the caller's memories with the caller's own session (#165). */
   memory?: MemoryDeps
   /** Present only while tools (#150) or web search (#242) are on. */
-  tools?: { request: GatewayRequest; servers: readonly Server[]; signingKey: string }
+  tools?: { request: GatewayRequest; servers: readonly Server[]; signingKey: string; checkDomains?: DomainCheck }
 }
 
 const STATUS: Record<Failure, number> = {
@@ -79,7 +80,8 @@ async function offeredChoice(
  * saved memories the model was given, with `unavailable` if any could not be.
  *
  * With web search on (docs/web-search-design.md), no memory is read, the model
- * is told the date and time, and a search's `tool_result` carries its `sources`.
+ * is told the date and time, and a search's `tool_result` carries its `sources`,
+ * after their sites are checked (#245).
  *
  * With tools (docs/mcp-tools-design.md): `tool_calls` comes before a `done`
  * whose stopReason is `tool_use`, and a request that continues the reply starts
@@ -184,6 +186,7 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
       const run = {
         request: toolsDeps!.request,
         tools: tools!,
+        checkDomains: toolsDeps!.checkDomains,
         leftMs: () => deps.budgetMs - (Date.now() - started),
         countSearch: () =>
           reserveSearch(

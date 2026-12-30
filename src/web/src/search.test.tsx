@@ -22,6 +22,7 @@ const SOURCES = [
   { url: 'https://weather.example.com/springfield?d=1', title: 'Springfield\u202e <img src=x>', publishedDate: '2026-12-29' },
   { url: 'https://accounts.example.com.evil.test/a', title: '[click](https://evil.test)' },
 ]
+const PASSED = SOURCES.map((source, index) => (index === 0 ? { ...source, checked: true } : source))
 const SNIPPET = 'Web search results.\n\n> private snippet ![i](https://evil.test/p.png)'
 const usage = { inputTokens: 10, outputTokens: 5 }
 
@@ -262,4 +263,50 @@ test('names the site an address really goes to', () => {
   expect(domainOf('https://ex\u0430mple.com/')).toBe('xn--exmple-4nf.com')
   expect(domainOf('javascript:alert(1)')).toBe('Unknown site')
   expect(domainOf('not an address')).toBe('Unknown site')
+})
+
+test('links only a source whose site was checked, and not once saved and reopened', async () => {
+  replies = [asks, [{ ...found[0]!, sources: PASSED, dropped: 2 }, ...found.slice(1)], says('Again')]
+  const user = await start()
+  await user.click(screen.getByRole('switch', { name: 'Zero Data Retention' }))
+  await ask(user, 'Weather?')
+  await user.click(await approve())
+  await done()
+  const links = within(messages()).getAllByRole('link')
+  expect(links).toHaveLength(1)
+  expect(links[0]).toHaveAttribute('href', SOURCES[0]!.url)
+  expect(links[0]).toHaveTextContent(SOURCES[0]!.url)
+  expect(links[0]).toHaveAttribute('rel', 'noopener noreferrer')
+  const items = messages().querySelectorAll('.sources li')
+  expect(items[0]).not.toHaveTextContent('Not checked')
+  expect(items[1]).toHaveTextContent('Not checked')
+  expect(messages()).toHaveTextContent('That does not mean it is safe.')
+  expect(messages()).toHaveTextContent('2 results were removed by the site check.')
+  expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
+
+  await waitFor(() => expect(stored).toHaveLength(2))
+  expect(JSON.stringify(stored)).not.toMatch(/checked|dropped/)
+  await user.click(screen.getByRole('button', { name: 'New chat' }))
+  await user.click(screen.getByRole('button', { name: 'Saved conversations' }))
+  await user.click(await screen.findByRole('button', { name: 'Open Saved one' }))
+  await within(messages()).findByText(/Sunny/)
+  expect(within(messages()).queryByRole('link')).not.toBeInTheDocument()
+  expect(messages().querySelectorAll('.source-unchecked')).toHaveLength(2)
+})
+
+test('sends the mark and the count back as they came', async () => {
+  const second = { ...call, id: 'c2' }
+  replies = [
+    asks,
+    [{ ...found[0]!, sources: PASSED, dropped: 1 }, { type: 'tool_calls', calls: [second], state: 'signed-2' }, { type: 'done', stopReason: 'tool_use', usage }],
+    says('Done.'),
+  ]
+  const user = await start()
+  await ask(user, 'Weather?')
+  await user.click(await approve())
+  await waitFor(() => expect(chats()).toHaveLength(2))
+  await user.click(await approve())
+  await done()
+  const { steps } = sent(2).toolRun as { steps: { results?: object[] }[] }
+  expect(steps[0]!.results).toEqual([{ id: 'c1', status: 'ran', text: SNIPPET, sources: PASSED, dropped: 1 }])
 })

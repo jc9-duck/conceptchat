@@ -1090,6 +1090,22 @@ p {
 }
 
 .source-date,
-.source-address {
+.source-address,
+.source-unchecked {
   color: var(--muted);
+}
+
+a.source-address {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.sources-note {
+  margin: 0.25rem 0;
+  color: var(--muted);
+}
+
+.source-unchecked {
+  display: block;
+  font-style: italic;
 }

@@ -45,6 +45,9 @@ hosted_zone_id   = "your-hosted-zone-id"
 # web_search_daily_limit_per_user = 50
 # web_search_monthly_limit        = 4000
 # web_search_results              = 5
+# The check of the sites in the results (#245). See "Web search" in infra/README.md.
+# web_search_domain_filter        = "family" # or "security", or "off"
+# web_search_min_domain_age_days  = 30       # 0 asks no registry
 
 # Saved conversations (#139). Your sub is in the response of GET /me. A slot
 # without a sub gets a key that nobody can use yet.

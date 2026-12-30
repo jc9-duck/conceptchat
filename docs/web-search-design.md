@@ -1,6 +1,6 @@
 # Web search (#46): design
 
-**Status: built and deployed.** The Gateway target ([#241](https://github.com/jc9-duck/openchat/issues/241)), the chat function's side of [the contract](#the-contract) ([#242](https://github.com/jc9-duck/openchat/issues/242)) and [the screen](#the-screen) ([#243](https://github.com/jc9-duck/openchat/issues/243)) were deployed to the owner's copy on 2026-12-30 (version 0.48.2) with `web_search_enabled` on, and a second plan showed no changes. The owner's `search:check` made one search through the Gateway. The owner also searched from the app while signed in (a weather question) and it worked. The other live checks are open on [#244](https://github.com/jc9-duck/openchat/issues/244).
+**Status: built and deployed.** The Gateway target ([#241](https://github.com/jc9-duck/openchat/issues/241)), the chat function's side of [the contract](#the-contract) ([#242](https://github.com/jc9-duck/openchat/issues/242)) and [the screen](#the-screen) ([#243](https://github.com/jc9-duck/openchat/issues/243)) were deployed to the owner's copy on 2026-12-30 (version 0.48.2) with `web_search_enabled` on, and a second plan showed no changes. The owner's `search:check` made one search through the Gateway. The owner also searched from the app while signed in (a weather question) and it worked. The other live checks are open on [#244](https://github.com/jc9-duck/openchat/issues/244). The [check of the sites](#the-check-of-the-sites-245) ([#245](https://github.com/jc9-duck/openchat/issues/245)) is in the code and **not deployed yet**.
 
 AWS facts were read from AWS's documentation on 2026-12-30, and some were then [seen live](#seen-live-on-2026-12-30). What could not be confirmed is under [Unverified](#unverified).
 
@@ -9,7 +9,8 @@ AWS facts were read from AWS's documentation on 2026-12-30, and some were then [
 - AWS's own **AgentCore Web Search**, as a connector target on the [tools Gateway](mcp-tools-design.md). No API key.
 - A user turns it on for one conversation and **approves every query** before it is sent.
 - **Search is not covered by Zero Data Retention**, and the screen says so.
-- Snippets only; no page is fetched. Sources and links in replies cannot be clicked.
+- Snippets only; no page is fetched.
+- The sites of the results are [checked](#the-check-of-the-sites-245): a blocked one is dropped, and a source can be clicked only if every check passed. Links in replies cannot be clicked.
 - No memories while search is on.
 - 50 searches a day per user and 4,000 a month for the app, both configurable.
 - AWS gives 5,000 searches a month free, then USD 7 per 1,000.
@@ -75,6 +76,54 @@ From the owner's one search ([#241](https://github.com/jc9-duck/openchat/issues/
 
 One search is not a range: other queries may behave differently.
 
+## The check of the sites (#245)
+
+The chat function checks the host name of every result **before the model or the user sees it** ([`domain-check.ts`](../src/api/src/tools/domain-check.ts)). Only names from search results are looked up, never one the model wrote. A pass means **not known bad**, never safe.
+
+| Check | How | Blocked when |
+| --- | --- | --- |
+| Reputation | Cloudflare's filtering DNS over HTTPS: `family.cloudflare-dns.com` (default) or `security.cloudflare-dns.com` | It answers `0.0.0.0`, or with a Blocked, Censored or Filtered error code (15 to 17) |
+| Age | The registration date from the domain's own registry over RDAP | Registered fewer than `web_search_min_domain_age_days` (30) ago |
+
+| Outcome | The result | The source on screen |
+| --- | --- | --- |
+| **Blocked** by either check | Dropped from the model's text and the source list, and counted: "1 result was removed by the site check." | Not shown |
+| **Passed** both | Kept, `checked: true` | The address can be clicked |
+| **Unchecked**: a check failed, timed out, or could not tell | Kept, neither passed nor blocked | "Not checked", not clickable |
+
+| Setting (`infra/dev`) | Default | Meaning |
+| --- | --- | --- |
+| `web_search_domain_filter` | `family` | `family` blocks malware, phishing and adult content; `security` only malware and phishing; `off` looks nothing up, and then **no source can be clicked** |
+| `web_search_min_domain_age_days` | `30` | `0` asks no registry, and the age check counts as passed |
+
+`web_search_blocked_domains` still works on top: AWS applies it before results arrive.
+
+- **All of a search's names at once**, at most 10, with a time limit of 1.5 s for DNS and 2.5 s for the registry (and 2.5 s more the first time, for IANA's list). A check that does not answer never fails the search.
+- **Verdicts are kept 10 minutes** in the warm function's memory, at most 500. Unchecked is not kept. There is no table and nothing billed while idle.
+- **The registry** is found in [IANA's list](https://data.iana.org/rdap/dns.json) ([RFC 9224](https://www.rfc-editor.org/rfc/rfc9224)), read once a day by a warm function, and asked directly. It asks for the longest name that can be a registered domain first (`news.example.co.uk` asks `example.co.uk` before `co.uk`), so no list of suffixes is needed.
+- **Nothing is logged** but the codes `search_check_failed: dns` and `search_check_failed: rdap`.
+
+**`checked` is never saved.** It is part of the signed state, so a browser cannot add it to a reply that continues. A saved conversation keeps only each link and title, and the conversations function refuses anything more, so a **reopened reply has no clickable source**. The count of removed results is not saved either.
+
+### Piracy
+
+**Cloudflare does not promise it.** Its [setup page](https://developers.cloudflare.com/1.1.1.1/setup/) says the family filter blocks malware, phishing and adult content, and does not name piracy. The family filter did block `thepiratebay.org` and `thepiratebay.asia` when tried on 2026-12-30, and the malware-only filter allowed the first. That is two names, not a rule: add piracy sites that get through to `web_search_blocked_domains`.
+
+### Cloudflare's terms
+
+Read on 2026-12-30. The [1.1.1.1 terms page](https://developers.cloudflare.com/1.1.1.1/terms-of-use/) says using 1.1.1.1, Families included, means agreeing to the [website and online services terms](https://www.cloudflare.com/website-terms/). Those name both. No ban on commercial use or on use by a program was found, and no rate limit is published. They forbid damaging or overburdening the service and going beyond or around its limits. This app sends at most 10 queries a search, within its search caps. The [privacy page](https://developers.cloudflare.com/1.1.1.1/privacy/public-dns-resolver/) says query logs, which include the name asked, are deleted within 25 hours, aggregated counts per domain may be kept indefinitely, and APNIC receives query names without the asker's IP address. Cloudflare's service-specific terms were not read.
+
+### Registry coverage, limits and terms
+
+- **Many country domains have no RDAP server in IANA's list**, among them `.de`, `.io`, `.co`, `.ru`, `.cn`, `.jp`, `.eu`, `.us`, `.me`, `.it`, `.es`, `.ch` and `.se`, so their sources are **never clickable** while the age check is on. `.com`, `.net`, `.org`, `.info`, `.uk`, `.fr`, `.nl`, `.au`, `.ca`, `.in`, `.br`, `.xyz`, `.app`, `.dev` and `.gov` have one (read 2026-12-30). `.edu` has none.
+- **The terms are a judgement call for the deployer.** [Verisign's](https://www.verisign.com/domain-names/registration-data-access-protocol/terms-service/index.xhtml) (`.com`, `.net`) forbid "high volume, automated, electronic processes" that query its systems, except to register or change domains. [Google Registry's](https://www.registry.google/policies/rdap-terms/) (`.app`, `.dev`) also forbid high volume, automated access. Neither gives a number. This app asks a few names per approved search and keeps no registry data, which the project reads as low volume. Set `web_search_min_domain_age_days = 0` to ask no registry.
+- No registry's numeric rate limit was found. A refusal leaves the source unchecked. The terms of the other registries, the `.org` and `.uk` ones among them, were not read.
+- [rdap.org](https://about.rdap.org/), which redirects to the right registry, was not used: one person runs it, it limits a client to 10 requests in 10 seconds, and it would be one more party that sees the names.
+
+### What was tried
+
+From the owner's Mac on 2026-12-30, not from Lambda: the family filter blocked `malware.testcategory.com` and `nudity.testcategory.com` and passed `example.com`; the security filter let the adult test name through; DNS answered in about 0.1 s, and registries in 0.05 s (`.com`) to 1 s (`.br`, `.in`). The owner can repeat it: [infra/README.md](../infra/README.md#web-search-241).
+
 ## The contract
 
 The chat function and the web app are built to this. Change this file in the PR that changes it.
@@ -86,8 +135,10 @@ The chat function and the web app are built to this. Change this file in the PR 
 | `web_search_daily_limit_per_user` | 50 | Searches per user per UTC day. 0 allows none |
 | `web_search_monthly_limit` | 4000 | Searches per UTC month, everyone together. 0 allows none |
 | `web_search_results` | 5 | Results asked for, 1 to 10 |
+| `web_search_domain_filter` | `family` | [The check of the sites](#the-check-of-the-sites-245): `family`, `security` or `off` |
+| `web_search_min_domain_age_days` | 30 | The same. `0` asks no registry |
 
-The chat function gets these as `WEB_SEARCH_DAILY_LIMIT`, `WEB_SEARCH_MONTHLY_LIMIT` and `WEB_SEARCH_RESULTS`, and `WEB_SEARCH_ENABLED` (`true` or absent). A limit that is missing or unreadable allows no search. The Gateway address, the signing key, the `InvokeGateway` permission and the larger request burst come with **either** switch. With `tools_enabled` off and search on, the MCP servers in `config/` are not offered (`TOOLS_ENABLED`).
+The chat function gets these as `WEB_SEARCH_DAILY_LIMIT`, `WEB_SEARCH_MONTHLY_LIMIT`, `WEB_SEARCH_RESULTS`, `WEB_SEARCH_DOMAIN_FILTER` and `WEB_SEARCH_MIN_DOMAIN_AGE_DAYS`, and `WEB_SEARCH_ENABLED` (`true` or absent). A limit that is missing or unreadable allows no search. The Gateway address, the signing key, the `InvokeGateway` permission and the larger request burst come with **either** switch. With `tools_enabled` off and search on, the MCP servers in `config/` are not offered (`TOOLS_ENABLED`).
 
 The [model check](../config/README.md#which-models-get-tools) tests tool use with either switch, so that search has models to work with. Where neither was on before, models get `tools: true` only after a check: deploy with `--check-models`.
 
@@ -133,10 +184,10 @@ Unchanged: every batch of calls is shown, signed, valid for 10 minutes, with no 
 The function parses the JSON in the reply's text parts. It takes `text`, `url`, `title` and `publishedDate`, and ignores the rest. Every one of them may be absent or wrong. Then:
 
 1. **Drop a result that cannot be cited:** no `url`, not `http` or `https`, with a user name or password in it, or over 1,000 characters. Its text is not used. The address is kept **as the URL parser writes it**, so look-alike letters show as `xn--`, and it holds no space, line break or hidden character.
-2. Keep one of each exact address. Near-duplicates are different addresses and are all kept. Take at most `web_search_results`.
+2. Keep one of each exact address. Near-duplicates are different addresses and are all kept. Take at most `web_search_results`. Then [check their sites](#the-check-of-the-sites-245) and drop the blocked ones; no others are fetched in their place.
 3. Strip control, formatting and blank characters from the title and text. A title is one line of at most 200 characters, and `""` if there is none.
 4. A date becomes `YYYY-MM-DD`, the day as AWS wrote it, from either the written form seen live or an ISO form. **Any other value is left out**; a date never fails a search.
-5. Build the **source list**, in our code, from what is left: `{ url, title, publishedDate? }`. The model has no part in it.
+5. Build the **source list**, in our code, from what is left: `{ url, title, publishedDate?, checked? }`. The model has no part in it.
 6. Build the text for the model: a fixed line saying this is untrusted web content, then each result numbered with title, address, date and snippet. Each line of a snippet starts with `> `, so that a page cannot pose as another result. **Snippets share the space left after every heading**, so a source address is never cut. If the headings do not fit, whole results are dropped from the end, from the text and the source list together, and the result is marked `truncated`. **So every result the model reads is in the source list.**
 
 | What | Limit |
@@ -152,7 +203,7 @@ A search that returns no usable result is `ran` with a fixed line saying so and 
 
 ### Stream
 
-As today, with `sources` on the `tool_result` of **every search that ran**, empty if there is nothing to cite, and absent otherwise. A search stopped by a cap has `limit`:
+As today, with `sources` on the `tool_result` of **every search that ran**, empty if there is nothing to cite, and absent otherwise. A source whose site passed has `checked: true`; a search that had results removed has `dropped`, the number. A search stopped by a cap has `limit`:
 
 ```jsonc
 { "type": "tool_result", "id": "…", "status": "ran", "text": "…", "truncated": true,
@@ -161,7 +212,7 @@ As today, with `sources` on the `tool_result` of **every search that ran**, empt
   "limit": "day" }
 ```
 
-The browser sends `sources` and `limit` back in `toolRun.steps[].results[]`, unchanged. They are inside the signed state, so a removed or altered source fails like any altered result (`400 invalid_request`). The web app sends them.
+The browser sends `sources`, `dropped` and `limit` back in `toolRun.steps[].results[]`, unchanged. They are inside the signed state, so a removed or altered source, or an added `checked`, fails like any altered result (`400 invalid_request`). The web app sends them.
 
 ### Caps
 
@@ -189,10 +240,10 @@ Never log a query, a result, a source or an error message from the Gateway. A fi
 ### The screen
 
 - A **Web search** switch under the message box, off for every new or opened conversation, shown only when `GET /models` says `webSearch` and the chosen model has tools.
-- While it is on: "Web search is not covered by Zero Data Retention. Your search query is sent to AWS's web search service, and AWS does not say how long it keeps it. This app still does not store your conversation." And: "Web results may be wrong or hostile. Memories are off while search is on."
+- While it is on: "Web search is not covered by Zero Data Retention. Your search query is sent to AWS's web search service, and AWS does not say how long it keeps it. This app still does not store your conversation." And: "Web results may be wrong or hostile. Memories are off while search is on." And: "The website names in the results may be sent to Cloudflare and to domain registries, to check them."
 - The browser sends no `memory` flag and no ID token for a chat with search on, and the **Memory** button reads "off while searching".
 - Each waiting search shows the exact query as text, not inside JSON, with Approve and Don't allow. Hidden characters are written out.
-- **Sources are always visible under the reply that used them**, grouped by search and numbered as the model saw them: the site first (the host as the browser reads the address), then the title, date and full address. All of it is text. Nothing is cut short, and nothing can be clicked.
+- **Sources are always visible under the reply that used them**, grouped by search and numbered as the model saw them: the site first (the host as the browser reads the address), then the title, date and full address. All of it is text, and nothing is cut short. An address can be clicked, opening in a new tab with no referrer, only if its source is `checked`; any other says "Not checked". A line above them says that a link can be clicked only if automated checks found nothing against its site, and that this does not mean it is safe.
 - **Copy message** copies the reply's sources with it (site, title, date and address, never snippets), because AWS requires citations in any output that uses a result.
 - A reached search cap is said on the call, not only inside its result.
 - Links written by the model are written out, not clickable, **in every reply made while search is on**, and, as after any tool call (#197), from the first call in every later reply. Whether search was on is not saved: a **reopened** reply that made no call, and follows none, is shown like any other. Its model was given no web content and no memory.
@@ -200,32 +251,41 @@ Never log a query, a result, a source or an error message from the Gateway. A fi
 ### What is saved
 
 - **Zero Data Retention on:** nothing. The reply and its sources go together.
-- **Off:** a search is a tool part with `server: "web-search"`, `tool: "WebSearch"`, `input: { query }`, `status`, `result: ""`, and `sources: [{ url, title }]`, with no `truncated` or `limit`. **No snippet is saved**: the conversations function refuses a search part with a non-empty `result`, without a `sources` list (empty unless it ran), or with anything else inside a source, `publishedDate` included. So the web app drops the date when it saves. This is saved schema 4, written only for a conversation with a search; older schemas stay readable and are not rewritten.
+- **Off:** a search is a tool part with `server: "web-search"`, `tool: "WebSearch"`, `input: { query }`, `status`, `result: ""`, and `sources: [{ url, title }]`, with no `truncated`, `limit`, `dropped` or `checked`. **No snippet is saved**: the conversations function refuses a search part with a non-empty `result`, without a `sources` list (empty unless it ran), or with anything else inside a source, `publishedDate` included. So the web app drops the date when it saves. This is saved schema 4, written only for a conversation with a search; older schemas stay readable and are not rewritten.
 - A reopened reply shows the query and the same sources, and says that the results' text was not kept.
-- Saved sources come from the browser, like other tool records: shown, never clickable, never sent to a model, never used for permissions or limits.
+- Saved sources come from the browser, like other tool records: shown, never clickable, marked "Not checked", never sent to a model, never used for permissions or limits.
 - The model's answer is saved as today. It can quote a snippet; that is not bulk storage.
 
 ## Threat review
 
-Proportionate to a proof of concept, not an independent audit. The controls in the chat function, the saved format and the screen have automated tests. Apart from one search from the app, they have not been tried live. The [threat model](threat-model.md#web-search) has what is built.
+Proportionate to a proof of concept, not an independent audit. The check of the sites is tested with stand-ins for Cloudflare and the registries. The controls in the chat function, the saved format and the screen have automated tests. Apart from one search from the app, they have not been tried live. The [threat model](threat-model.md#web-search) has what is built.
 
 | Threat | Control | What remains |
 | --- | --- | --- |
 | **The query carries private words** to the search service: the user's, a pasted document's, or ones an injected instruction chose | Off by default, with a notice; the exact query is approved; 200 characters; no memory read while search is on | A user may approve without reading. Earlier replies in the conversation may already contain memory text |
 | **Prompt injection:** a web page tells the model to do something. Anyone can publish a page | Results are only tool results; a fixed warning to the model; every further call needs approval; no page fetching; only tools that read | The answer can be wrong or slanted, and injected text can stay in the model's reply, which later turns resend |
-| Data leaves through a link | No link in a source or in a reply can be clicked while search is on or after a call; the page's Content Security Policy blocks images from other sites | A user can copy an address by hand |
+| Data leaves through a link | No link in a reply can be clicked while search is on or after a call, and a source only if its site passed; the page's Content Security Policy blocks images from other sites | A user can copy an address by hand |
 | A made-up or wrong citation | The source list is built by code from the results | The model can still attribute a claim to the wrong source |
-| A hostile or look-alike domain | Domain shown, `xn--` form for other alphabets; the deployer's blocked list | No reputation check until [#245](https://github.com/jc9-duck/openchat/issues/245) |
+| A hostile or look-alike domain | Domain shown, `xn--` form for other alphabets; the deployer's blocked list; the [check of the sites](#the-check-of-the-sites-245) | A pass is only "not known bad". See [what the check misses](#what-the-check-misses) |
+| **Result domains reach third parties** | Names from results only, never the query or the path; nothing logged | Cloudflare and the registries learn which sites a search returned, from the function's address, not the user's |
 | Cost or abuse | Approval, 5 calls a reply, both search caps, the chat cap, AWS's rate limit | **Anyone in the account allowed to call the Gateway can search outside the caps**, the owner's check included |
 | Another tool on the Gateway used to search | The chat function calls only reviewed tool names | IAM cannot allow one tool and not another on a Gateway |
 | Queries or results in logs | Fixed codes only; no log delivery, no debug messages. CloudTrail data events are off by default, and for the direct API do not record the query | A later change could turn logging on |
 | Breaking AWS's terms | Citations shown and kept with the reply; no snippets stored | With Zero Data Retention on, nothing is retained once the conversation is gone. This reads "retain" as "keep with the output", which AWS does not spell out |
+
+### What the check misses
+
+- A bad site that Cloudflare has not listed, or an old or hijacked domain. Age says nothing about content.
+- **Pages on a shared host** (`someone.github.io`, `name.uk.com`) pass or fail on what the DNS filter says of the name, and on the **host's** age.
+- A clickable page can redirect anywhere, and can change after it was checked. No page is fetched.
+- A verdict in an open tab does not expire.
 
 **IAM.** One action on one AWS-owned ARN, added to a role that trusts only AgentCore for this account and Gateway name. No key or secret. **Reliability.** A managed service with no failover here; a failed search fails that call only, and turning the switch off removes the target.
 
 ## Privacy
 
 - AWS says queries are served inside AWS and are not sent to a third-party search engine.
+- **The host names in the results leave AWS** for [the check](#the-check-of-the-sites-245): to Cloudflare, and the registered domain to its registry. Not the query, the path, or anything about the user. IANA's list is downloaded without naming any domain.
 - **Retention and use of queries for training are not stated** on any AgentCore page read. The screen therefore says AWS does not say how long it keeps them.
 - AWS's [AI services opt-out policy list](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_ai-opt-out_all.html) names neither AgentCore nor Web Search, so it is not known to apply.
 - Amazon Bedrock has its own `Web Search` tool whose page says it does not keep queries. **That is a different product**, and nothing here relies on it.
@@ -240,7 +300,9 @@ Proportionate to a proof of concept, not an independent audit. The controls in t
 | Gateway calls | USD 0.005 per 1,000 | About USD 0.02 |
 | Model tokens | As today | Search results fit the tool result limits already counted in the [worst month](cost.md#worst-month-at-the-cap). The tool's definition is 496 bytes and the date note 217; the [effect](cost.md#what-these-figures-leave-out) is about USD 0.25 a month at most |
 
-With two users, 50 a day each is at most 3,100 a month, under the 4,000. The cap counts searches the app makes, not those of the owner's check or anything else in the account. Set a [zero-spend budget](../infra/README.md#new-aws-account) to hear about charges; a budget only warns.
+With two users, 50 a day each is at most 3,100 a month, under the 4,000. The cap counts searches the app makes, not those of the owner's check or anything else in the account. The check of the sites adds no charge of its own: no resource, and a little function time.
+
+Set a [zero-spend budget](../infra/README.md#new-aws-account) to hear about charges; a budget only warns.
 
 ## The owner's check
 
@@ -250,6 +312,7 @@ With two users, 50 a day each is at most 3,100 a month, under the 4,000. The cap
 
 Not checked yet:
 
+- The check of the sites from Lambda: whether Cloudflare and the registries answer it, how long it takes, and whether they limit AWS's shared addresses.
 - That a blocked domain is in fact left out: none has been configured. A clean run proves it only if the domain was returned before it was blocked. Whether blocking a domain also blocks its subdomains is documented for the per-request filter, not for the target's list.
 - In the app, beyond one successful search by the owner: refusal, Zero Data Retention on and off, both caps, and hostile text in a result.
 - Whether the offered models follow the date note: prefer the newest result and say how old it is.

@@ -5,6 +5,7 @@ import { STSClient } from '@aws-sdk/client-sts'
 import type { APIGatewayProxyEvent, Context } from 'aws-lambda'
 import type { Writable } from 'node:stream'
 import { handleChat } from './chat/handle'
+import { domainChecker } from './tools/domain-check'
 import { gatewayClient } from './tools/gateway'
 import { LAMBDA_SERVERS } from './tools/servers'
 import { offeredServers } from './tools/web-search'
@@ -43,6 +44,7 @@ const tools =
   gatewayUrl && signingKey
     ? {
         signingKey,
+        checkDomains: domainChecker(process.env),
         servers: offeredServers(process.env, LAMBDA_SERVERS),
         request: gatewayClient(
           gatewayUrl,

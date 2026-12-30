@@ -742,7 +742,7 @@ It lists what the Gateway offers, compares that with the file, and calls the all
 
 ## Web search (#241)
 
-`web_search_enabled = true` adds AWS's Web Search connector to the tools Gateway as the target `web-search`, and lets the Gateway's role invoke that one tool. It creates the Gateway and role if `tools_enabled` is off. The chat function then accepts search, with each query approved by the user, and the web app shows a **Web search** switch for models that passed the tool test ([design](../docs/web-search-design.md)). The app and the chat function are updated by the same `deploy.sh`. `web_search_daily_limit_per_user` (50), `web_search_monthly_limit` (4000) and `web_search_results` (5) set the caps and the size of a search; deploy after changing one. `web_search_blocked_domains` lists domains no search returns. `aws_region` must be one AWS offers it in; the default is. Searches: 5,000 a month free, then USD 7 per 1,000 ([cost](../docs/cost.md)).
+`web_search_enabled = true` adds AWS's Web Search connector to the tools Gateway as the target `web-search`, and lets the Gateway's role invoke that one tool. It creates the Gateway and role if `tools_enabled` is off. The chat function then accepts search, with each query approved by the user, and the web app shows a **Web search** switch for models that passed the tool test ([design](../docs/web-search-design.md)). The app and the chat function are updated by the same `deploy.sh`. `web_search_daily_limit_per_user` (50), `web_search_monthly_limit` (4000) and `web_search_results` (5) set the caps and the size of a search; deploy after changing one. `web_search_blocked_domains` lists domains no search returns. `web_search_domain_filter` (`family`, `security` or `off`) and `web_search_min_domain_age_days` (30; 0 asks no registry) set the [check of the sites in results](../docs/web-search-design.md#the-check-of-the-sites-245) (#245); read its note on registry terms. `aws_region` must be one AWS offers it in; the default is. Searches: 5,000 a month free, then USD 7 per 1,000 ([cost](../docs/cost.md)).
 
 **Record (2026-12-30, owner's deployment):** the target was applied and `search:check` passed with `InvokeWebSearch` alone ([#241](https://github.com/jc9-duck/openchat/issues/241)). The chat function and screen were then deployed (version 0.48.2), and a second plan showed no changes. The owner searched from the app while signed in and it worked; the other [live checks](https://github.com/jc9-duck/openchat/issues/244) are open. Blocked domains have not been tried.
 
@@ -776,9 +776,26 @@ It lists what the Gateway offers, compares that with the file, and calls the all
 
 5. To check blocking: add one domain that the first run returned to `web_search_blocked_domains`, deploy again, and run the check with that domain after the address. It fails if the domain still appears. Then restore your list.
 
-6. In the app (the full list of checks is on [#244](https://github.com/jc9-duck/openchat/issues/244)), pick a model that offers **Web search**, turn it on, ask about today's weather somewhere, and check: the notice shows; the query is shown before anything is sent; the sources show their sites and cannot be clicked; the reply says how old the information is. Then turn Zero Data Retention off, reload, open the saved conversation, and check the query and sources are there and search is off.
+6. In the app (the full list of checks is on [#244](https://github.com/jc9-duck/openchat/issues/244)), pick a model that offers **Web search**, turn it on, ask about today's weather somewhere, and check: the notice shows; the query is shown before anything is sent; the sources show their sites, and only those without "Not checked" can be clicked; the reply says how old the information is. Then turn Zero Data Retention off, reload, open the saved conversation, and check the query and sources are there and search is off.
 
 Your own identity needs `bedrock-agentcore:InvokeGateway`. If the search is refused for the Gateway's role, see [why one permission is left out](../docs/web-search-design.md#the-gateway-target). If the target fails to create, read its status reason in the AgentCore console. `npm run tools:check` lists the search tool as "not allowed", which is expected.
+
+### Checking the site check (#245)
+
+**From your machine** (no AWS, no search, free). It looks up three harmless test names with the chat function's own code, and fails unless `example.com` passes and Cloudflare's malware and adult test names are blocked:
+
+```bash
+cd src/api
+npm ci
+npm run domains:check
+```
+
+Add names to check your own: `npm run domains:check -- example.org`. They are sent to Cloudflare and their registries.
+
+**After a deploy, from Lambda** (two searches from your allowance):
+
+1. In the app, search for something well known, such as "IANA example domain". A `.com` or `.org` source has a clickable address. That shows the function reached Cloudflare and the registry. If every source says **Not checked**, look for `search_check_failed` in the chat function's log.
+2. Set `web_search_min_domain_age_days = 100000`, deploy, and search again: the app says how many results were removed, and none with a known age is shown. Restore the value and deploy.
 
 **Turning it off:** set `web_search_enabled = false` and deploy. The target and permission are removed, and the Gateway too if tools are off.
 

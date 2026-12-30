@@ -597,6 +597,7 @@ describe('schema 4, web searches (#242)', () => {
     ['no source list, which would lose the sources silently', { sources: undefined }],
     ['another tool name', { tool: 'Other' }],
     ['a snippet inside a source', { sources: [{ ...sources[0], text: 'snippet' }] }],
+    ['a mark that the site was checked, which only a live reply may carry', { sources: [{ ...sources[0], checked: true }] }],
     ['a source that is not a web address', { sources: [{ url: 'javascript:alert(1)', title: '' }] }],
     ['a source with a password', { sources: [{ url: 'https://a:b@example.com/', title: '' }] }],
     ['a source with no title field', { sources: [{ url: 'https://example.com/' }] }],
