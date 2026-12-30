@@ -89,6 +89,8 @@ The **Zero Data Retention** toggle is On for every new conversation ([ADR 0001](
 - **On again** asks for confirmation, then deletes the saved copy. The toggle turns On only when the API confirms. Until then nothing more is saved, and the delete can be tried again.
 - **Saved conversations** lists them, to open, continue, or delete (with confirmation), on any device signed in to the same account.
 
+An account with no saving key finds that out when the app reads its memories. The toggle then stays On and is disabled, and the status says saving isn't available for the account (#232). Any other failure leaves it usable; if the first save is refused for this reason, it turns On again and says nothing was saved.
+
 The status beside the toggle says **Saved** or **deleted** only after the API confirms it. A lost reply reads as unconfirmed. After a conflict the app reads the saved copy and builds on it only if it holds nothing that is not on screen; otherwise it offers to load it and overwrites nothing. A conversation deleted on another device is not saved again by itself. Leaving or reloading with unsaved messages asks first.
 
 **Memories you add are saved, even when this is On.** stays in view under the toggle, On or Off, unless memory isn't available for the account (#220). The section below it says what is kept even when it is On. Its Bedrock statement follows AWS's [abuse detection](https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html) and [data retention](https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html) pages as read on 2026-12-27. **Check them again when the model changes.** The account's Bedrock retention mode was not read.
