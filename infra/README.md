@@ -738,7 +738,9 @@ It lists what the Gateway offers, compares that with the file, and calls the all
 
 ## Web search (#241)
 
-`web_search_enabled = true` adds AWS's Web Search connector to the tools Gateway as the target `web-search`, and lets the Gateway's role invoke that one tool. It creates the Gateway and role if `tools_enabled` is off. **The app does not search yet** ([design](../docs/web-search-design.md)). `web_search_blocked_domains` lists domains no search returns. `aws_region` must be one AWS offers it in; the default is. Searches: 5,000 a month free, then USD 7 per 1,000 ([cost](../docs/cost.md)). **Not applied yet.**
+`web_search_enabled = true` adds AWS's Web Search connector to the tools Gateway as the target `web-search`, and lets the Gateway's role invoke that one tool. It creates the Gateway and role if `tools_enabled` is off. The chat function then accepts search, with each query approved by the user; **the web app has no switch for it yet** (#243, [design](../docs/web-search-design.md)). `web_search_daily_limit_per_user` (50), `web_search_monthly_limit` (4000) and `web_search_results` (5) set the caps and the size of a search; deploy after changing one. `web_search_blocked_domains` lists domains no search returns. `aws_region` must be one AWS offers it in; the default is. Searches: 5,000 a month free, then USD 7 per 1,000 ([cost](../docs/cost.md)). The target was applied and checked on 2026-12-30.
+
+**The first deploy with the chat side (#242)** adds settings to the chat, model list and model check functions and permission for chat to call the Gateway. With `tools_enabled` already on, nothing should be destroyed or replaced. With it off, it also adds the signing key, and models get tools only after a check: use `bash infra/deploy.sh --check-models`.
 
 1. Add `web_search_enabled = true` to `infra/dev/terraform.tfvars`.
 2. From an up-to-date `main`:
@@ -768,7 +770,7 @@ It lists what the Gateway offers, compares that with the file, and calls the all
 
 5. To check blocking: add one domain that the first run returned to `web_search_blocked_domains`, deploy again, and run the check with that domain after the address. It fails if the domain still appears. Then restore your list.
 
-Your own identity needs `bedrock-agentcore:InvokeGateway`. If the search is refused for the Gateway's role, see [why one permission is left out](../docs/web-search-design.md#what-step-1-adds). If the target fails to create, read its status reason in the AgentCore console. `npm run tools:check` lists the search tool as "not allowed", which is expected.
+Your own identity needs `bedrock-agentcore:InvokeGateway`. If the search is refused for the Gateway's role, see [why one permission is left out](../docs/web-search-design.md#the-gateway-target-step-1). If the target fails to create, read its status reason in the AgentCore console. `npm run tools:check` lists the search tool as "not allowed", which is expected.
 
 **Turning it off:** set `web_search_enabled = false` and deploy. The target and permission are removed, and the Gateway too if tools are off.
 

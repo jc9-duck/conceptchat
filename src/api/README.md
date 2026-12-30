@@ -72,9 +72,13 @@ With `tools_enabled`, `POST /chat` also accepts `tools` (server IDs turned on) a
 
 The code is in [`chat/tool-loop.ts`](src/chat/tool-loop.ts). Only tools in [`config/`](../../config/README.md#tools) can be reached; at most 5 calls a reply; nothing runs without the user's decision; and each request is counted before anything runs. Arguments and results are never logged.
 
+### Web search
+
+With `web_search_enabled`, `tools` may also hold `web-search`, and no memory is read for that request. A search's `tool_result` carries `sources`, built by [`web-search.ts`](src/tools/web-search.ts) from the results, or `limit` when a search cap is reached ([contract](../../docs/web-search-design.md#the-contract)). Each search is counted per user per day and for everyone per month before it is sent. Queries, results, and AWS's error text are never logged.
+
 ## Model check
 
-[`model-check.ts`](src/model-check.ts) is not behind the API. With tools on it also tests tool use ([which models get tools](../../config/README.md#which-models-get-tools)). Scheduler and `deploy.sh --check-models` run it ([rules](../../config/README.md#daily-check)). `GET /models` answers, for any signed-in user:
+[`model-check.ts`](src/model-check.ts) is not behind the API. With tools or web search on it also tests tool use ([which models get tools](../../config/README.md#which-models-get-tools)). Scheduler and `deploy.sh --check-models` run it ([rules](../../config/README.md#daily-check)). `GET /models` answers, for any signed-in user:
 
 ```json
 { "checkedAt": "2026-12-28T09:00:00.000Z", "default": "openai.gpt-oss-20b-1:0",
@@ -82,7 +86,7 @@ The code is in [`chat/tool-loop.ts`](src/chat/tool-loop.ts). Only tools in [`con
   "released": { "openai.gpt-oss-20b-1:0": "2025-08-05T00:00:00.000Z" } }
 ```
 
-With tools on, a model that passed the tool test also has `"tools": true`, and the body has `toolServers`, each with `id` and `name`.
+With tools or web search on, a model that passed the tool test also has `"tools": true`. With tools on the body has `toolServers`, each with `id` and `name`; with web search on it has `"webSearch": true`, and search is not among the servers.
 
 `default` is the [default model](../../config/README.md#the-default-model), or null when none is offered. `added` is every model on offer; `efforts` is left out for a model with no levels. `priceMissed` (1 or 2) is present only while the price list has no price for a model, and `price` is then the [last known one](../../config/README.md#a-price-missing-from-the-list). `released` is when models arrived on Bedrock, for ordering. `checkedAt` is null before the first check, and `added` is then empty. It answers 503 if the result cannot be read, and the app then says the list could not be loaded.
 
@@ -128,7 +132,7 @@ Send the access token in `Authorization` and the ID token in `X-Id-Token`. The f
 
 The first message is the user's. Anything not listed here is refused.
 
-### Saved format (schema 2 and 3)
+### Saved format (schema 2, 3 and 4)
 
 | Field | Rule |
 | --- | --- |
@@ -149,6 +153,8 @@ A **tool part** (#150) is one call and what came of it: `{ "type": "tool", "serv
 | `result` | Text, may be empty, at most 8 KB as JSON; 25 KB for all of a reply's results |
 | `refused` | At most 1,000 characters |
 
+A **web search** (#242) is a tool part with `server` `web-search` and `tool` `WebSearch`. Its `result` must be `""`, so that no snippet is stored, and it must have `sources`: up to 10 of `{ "url", "title" }`, `http` or `https` with no user name, at most 1,000 and 200 characters, 8 KB together, counted in the 25 KB. No other tool part may have `sources`.
+
 At most 5 tool parts in a reply. **A tool part is what the browser says**, like `reply`: shown as plain text, never used for permissions or limits, and never sent to a model again.
 
 The heaviest reply (five calls at these limits and 8,000 characters of text) is about 43 KB, so the default request size holds **nine**; a save over it is refused whole and the earlier copy stays.
@@ -156,12 +162,14 @@ The heaviest reply (five calls at these limits and 8,000 characters of text) is 
 - **`reply` is what the browser says**, so it is display data only. No cap or bill reads it.
 - **`model` must be in an [approved family](../../config/README.md#which-models-are-offered).** This is wider than what chat accepts, so that a reply outlives its model: this function does not read the model list, and an invented ID inside a family passes. Nothing calls it.
 - **Schema 1** (`{ "role", "content" }`) objects are still read, returned as one text part each. Opening does not rewrite them; the next save adds a schema 2 version. `PUT` also still takes `content` in place of `parts`, for a tab loaded before this format.
-- **Schema 3 is written only for a conversation with a tool part**; all others are still schema 2.
+- **Schema 3 is written only for a conversation with a tool part, and schema 4 only for one with a web search**; all others are still schema 2.
 - An object with any other schema number is not returned (`500 failed`).
 
 **Rolling back** to the version before delete markers (#214): see [ADR 0001](../../docs/adr/0001-zero-data-retention.md#consequences). Saved conversations are unaffected.
 
 **Rolling back** to the version before memory (#165): it refuses to save a conversation whose replies record `memories`.
+
+**Rolling back** to the version before schema 4: conversations with a web search stay listed and can be deleted, but cannot be opened until it is deployed again.
 
 **Rolling back** to the version before schema 3: only conversations that used a tool are affected. They stay listed and can be deleted, but cannot be opened until schema 3 is deployed again. A tab still running the newer app gets `400` on saving such a conversation.
 

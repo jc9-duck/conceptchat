@@ -21,14 +21,14 @@ locals {
       # One chat every 10 seconds. The spending cap is the count in chat.tf.
       chat_rate_limit = 0.1
       # Approving tool calls sends one request after another (#150).
-      chat_burst = var.tools_enabled ? 8 : 3
+      chat_burst = local.tools_count > 0 ? 8 : 3
     }
     local = {
       label           = local.local_dev_url
       rate_limit      = 1
       burst           = 5
       chat_rate_limit = 0.05
-      chat_burst      = var.tools_enabled ? 6 : 2
+      chat_burst      = local.tools_count > 0 ? 6 : 2
     }
   } : {}
 
@@ -57,12 +57,13 @@ locals {
       stream        = false
       memory        = 256
       timeout       = 10
-      environment = {
+      environment = merge({
         CLIENT_ID    = aws_cognito_user_pool_client.web[0].id
         STATUS_TABLE = aws_dynamodb_table.model_status[0].name
         # Lists the servers a user may turn on (#150).
         TOOLS_ENABLED = tostring(var.tools_enabled)
-      }
+        # Says that web search is on (#242).
+      }, var.web_search_enabled ? { WEB_SEARCH_ENABLED = "true" } : {})
     }
     chat = {
       method        = "POST"
@@ -72,7 +73,9 @@ locals {
       # Long enough to write a whole 4,096-token reply (#158). The browser's
       # idle limit (src/web/src/chat/client.ts) is set just above it.
       timeout = 180
-      environment = merge(local.user_data_environment, {
+      environment = merge(local.user_data_environment, local.web_search_chat_environment, {
+        # Whether the MCP servers may be turned on: the Gateway may be there for search alone.
+        TOOLS_ENABLED = tostring(var.tools_enabled)
         # The read-only memory session names the table by ARN (#165).
         TABLE_ARN         = aws_dynamodb_table.conversations[0].arn
         CLIENT_ID         = aws_cognito_user_pool_client.web[0].id

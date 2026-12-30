@@ -28,6 +28,8 @@ export async function handleModels(event: APIGatewayProxyEvent, deps: Deps) {
       default: defaultOf(added, status?.released) ?? null,
       added,
       released: status?.released ?? {},
+      // Web search (#242) is not in toolServers: a web app without its notice must not offer it.
+      ...(deps.env.WEB_SEARCH_ENABLED === 'true' && { webSearch: true }),
       // Which servers a user may turn on. Names only, never addresses.
       ...(deps.env.TOOLS_ENABLED === 'true' && { toolServers: LAMBDA_SERVERS.map(({ id, name }) => ({ id, name })) }),
     })

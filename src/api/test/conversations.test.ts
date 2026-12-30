@@ -458,7 +458,7 @@ describe('schema 2 (#59)', () => {
   })
 
   test('refuses to show a schema it does not know', async () => {
-    await savedAsSchema1(old, 4)
+    await savedAsSchema1(old, 5)
     expect(await call('GET')).toEqual({ status: 500, body: { code: 'failed' } })
   })
 
@@ -559,6 +559,59 @@ describe('schema 3, tool parts (#150)', () => {
 })
 
 // The policies themselves are only proven live; these catch an accidental edit.
+describe('schema 4, web searches (#242)', () => {
+  const sources = [
+    { url: 'https://docs.aws.amazon.com/gateway.html', title: 'Gateways' },
+    { url: 'http://xn--exmple-cua.com/%E2%80%AE', title: '' },
+  ]
+  const search = (change: object = {}) => ({
+    type: 'tool',
+    server: 'web-search',
+    tool: 'WebSearch',
+    input: { query: 'very-private-query' },
+    status: 'ran',
+    result: '',
+    sources,
+    ...change,
+  })
+  const replyWith = (...parts: object[]) => [messages[0], { role: 'assistant', parts }]
+  const save = (list: unknown[]) => call('PUT', { body: { version: 0, messages: list }, env: { MAX_BYTES: '400000' } })
+  const stored = () => JSON.parse(aws.objects.get(`users/alice/${ID}.json`)!.at(-1)!.body) as { schema: number }
+
+  test('keeps the query and the links, in every state of a search', async () => {
+    const list = replyWith(
+      search({ truncated: true }),
+      search({ status: 'failed', sources: [] }),
+      search({ status: 'denied', sources: [] }),
+      // Refused arguments are kept as the model sent them.
+      search({ status: 'failed', sources: [], input: { query: 'a', filters: {} }, refused: 'input has an argument' }),
+      ...text('Done.'),
+    )
+    expect((await save(list)).status).toBe(200)
+    expect(stored().schema).toBe(4)
+    expect((await call('GET')).body.messages).toEqual(list)
+  })
+
+  test.each([
+    ['a snippet', { result: 'what the page said' }],
+    ['no source list, which would lose the sources silently', { sources: undefined }],
+    ['another tool name', { tool: 'Other' }],
+    ['a snippet inside a source', { sources: [{ ...sources[0], text: 'snippet' }] }],
+    ['a source that is not a web address', { sources: [{ url: 'javascript:alert(1)', title: '' }] }],
+    ['a source with a password', { sources: [{ url: 'https://a:b@example.com/', title: '' }] }],
+    ['a source with no title field', { sources: [{ url: 'https://example.com/' }] }],
+    ['a long title', { sources: [{ url: 'https://example.com/', title: 'a'.repeat(201) }] }],
+    ['too many sources', { sources: Array.from({ length: 11 }, () => sources[0]) }],
+    ['sources over the size of one result', { sources: Array.from({ length: 10 }, () => ({ url: `https://example.com/${'a'.repeat(900)}`, title: '' })) }],
+  ])('refuses a search with %s', async (_, change) => {
+    expect((await save(replyWith(search(change)))).status).toBe(400)
+  })
+
+  test('refuses sources on any other tool', async () => {
+    expect((await save(replyWith(search({ server: 'aws-docs', tool: 'aws___read_documentation' })))).status).toBe(400)
+  })
+})
+
 describe('infrastructure', () => {
   const read = (file: string) => readFileSync(new URL(`../../../infra/dev/${file}`, import.meta.url), 'utf8')
   const tf = read('conversations.tf')

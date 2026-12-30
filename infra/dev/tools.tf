@@ -4,8 +4,8 @@
 # review: docs/mcp-tools-design.md. Costs: docs/cost.md.
 #
 # #241: the same Gateway also holds AWS's Web Search connector, behind its own
-# switch (web_search_enabled, off by default). Chat does not use it yet. Design:
-# docs/web-search-design.md.
+# switch (web_search_enabled, off by default). Chat searches with it, once the
+# user approves each query (#242). Design: docs/web-search-design.md.
 #
 # Do not add log delivery or exception_level: both can expose what was asked.
 
@@ -92,6 +92,14 @@ resource "aws_bedrockagentcore_gateway_target" "tools" {
       }
     }
   }
+
+  # The API's code keeps this id for web search, whether or not search is on.
+  lifecycle {
+    precondition {
+      condition     = each.key != "web-search"
+      error_message = "A tool server is named web-search, which web search uses. Rename it in config/tools.local.json."
+    }
+  }
 }
 
 # ---------------------------------------------------------------------------
@@ -156,10 +164,6 @@ resource "aws_bedrockagentcore_gateway_target" "web_search" {
       condition     = contains(local.web_search_regions, var.aws_region)
       error_message = "AWS does not offer this Web Search connector in aws_region. Set web_search_enabled = false or use a supported Region."
     }
-    precondition {
-      condition     = !contains(keys(local.tools_servers), "web-search")
-      error_message = "A tool server is named web-search, which web search uses. Rename it in config/tools.local.json."
-    }
   }
 }
 
@@ -171,16 +175,27 @@ resource "aws_bedrockagentcore_gateway_target" "web_search" {
 # a tool call. It is in the state, and in the function's settings. No secret
 # service, so no charge. Replacing it only voids approvals still waiting.
 resource "random_password" "tools_signing_key" {
-  count = var.tools_enabled ? 1 : 0
+  count = local.tools_count
 
   length  = 64
   special = false
 }
 
 locals {
-  tools_chat_count = var.tools_enabled && var.enable_cognito ? 1 : 0
+  # Either switch: chat calls the Gateway for both.
+  tools_chat_count = var.enable_cognito ? local.tools_count : 0
 
-  # Empty while tools are off.
+  # What a user may turn on (#242). Each switch brings only its own.
+  web_search_chat_environment = {
+    for name, value in {
+      WEB_SEARCH_ENABLED       = "true"
+      WEB_SEARCH_DAILY_LIMIT   = tostring(var.web_search_daily_limit_per_user)
+      WEB_SEARCH_MONTHLY_LIMIT = tostring(var.web_search_monthly_limit)
+      WEB_SEARCH_RESULTS       = tostring(var.web_search_results)
+    } : name => value if var.web_search_enabled
+  }
+
+  # Empty while both are off.
   tools_chat_environment = {
     for i in range(local.tools_chat_count) : "TOOLS_GATEWAY_URL" => aws_bedrockagentcore_gateway.tools[i].gateway_url
   }

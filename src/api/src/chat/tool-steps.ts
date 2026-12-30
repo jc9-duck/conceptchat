@@ -19,11 +19,33 @@ export interface Call {
   refused?: string
 }
 
+/** A web page a search used (#242). Built by our code from the results, never by the model. */
+export interface Source {
+  url: string
+  /** Empty if the result had none. */
+  title: string
+  /** YYYY-MM-DD, if the result's date could be read. */
+  publishedDate?: string
+}
+
+/** Limits on a source list. A search asks for at most this many results. */
+export const MAX_SOURCES = 10
+export const MAX_SOURCE_URL_CHARS = 1_000
+export const MAX_TITLE_CHARS = 200
+
 export interface Result {
   id: string
   status: 'ran' | 'denied' | 'failed'
   text: string
+  /** On a search that ran. Empty if it gave nothing to cite. */
+  sources?: Source[]
+  /** Why a search was not run: which cap is reached. */
+  limit?: 'day' | 'month'
 }
+
+/** What one result takes of the room for results: its text, and its sources if any. */
+export const resultBytes = ({ text, sources }: Pick<Result, 'text' | 'sources'>) =>
+  jsonBytes(text) + (sources ? jsonBytes(sources) : 0)
 
 /** One answer from the model that asked for tools. The last one has no results yet. */
 export interface Step {
@@ -56,12 +78,30 @@ function readCall(value: unknown): Call | null {
   return { id, server, tool, input, ...(refused !== undefined && { refused }) }
 }
 
+function readSource(value: unknown): Source | null {
+  if (!isRecord(value) || !hasOnly(value, ['url', 'title', 'publishedDate'])) return null
+  const { url, title, publishedDate } = value
+  if (typeof url !== 'string' || url.length > MAX_SOURCE_URL_CHARS) return null
+  if (typeof title !== 'string' || title.length > MAX_TITLE_CHARS) return null
+  if (publishedDate !== undefined && (typeof publishedDate !== 'string' || publishedDate.length > 10)) return null
+  return { url, title, ...(publishedDate !== undefined && { publishedDate }) }
+}
+
 function readResult(value: unknown): Result | null {
-  if (!isRecord(value) || !hasOnly(value, ['id', 'status', 'text'])) return null
-  const { id, status, text } = value
+  if (!isRecord(value) || !hasOnly(value, ['id', 'status', 'text', 'sources', 'limit'])) return null
+  const { id, status, text, sources, limit } = value
   if (!isId(id) || (status !== 'ran' && status !== 'denied' && status !== 'failed')) return null
-  if (typeof text !== 'string' || jsonBytes(text) > MAX_RESULT_BYTES) return null
-  return { id, status, text }
+  if (typeof text !== 'string') return null
+  if (limit !== undefined && limit !== 'day' && limit !== 'month') return null
+  let list: Source[] | undefined
+  if (sources !== undefined) {
+    if (!Array.isArray(sources) || sources.length > MAX_SOURCES) return null
+    const items = sources.map(readSource)
+    if (!items.every((item) => item !== null)) return null
+    list = items as Source[]
+  }
+  if (resultBytes({ text, sources: list }) > MAX_RESULT_BYTES) return null
+  return { id, status, text, ...(list && { sources: list }), ...(limit !== undefined && { limit }) }
 }
 
 function readList<T>(value: unknown, read: (item: unknown) => T | null): T[] | null {

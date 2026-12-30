@@ -171,7 +171,7 @@ With the toggle on, this app does not store the conversation: no messages, title
 
 Off unless the deployer sets `tools_enabled` (#150). A user turns a server on for one conversation, and **each call waits for their approval**. The committed list has one server, AWS's public documentation server, with two read-only tools. The [design](mcp-tools-design.md) and the [threat review](mcp-tools-review.md) have more; neither is an independent review.
 
-The chat function calls an AgentCore Gateway with its IAM role. The Gateway's own role trusts only AgentCore for this account and Gateway name, holds no server credentials, and has no permissions unless [web search](#web-search-infrastructure-only) is on (`tools.tf`).
+The chat function calls an AgentCore Gateway with its IAM role. The Gateway's own role trusts only AgentCore for this account and Gateway name, holds no server credentials, and has no permissions unless [web search](#web-search) is on (`tools.tf`).
 
 | Threat | What stops it today | What does not | Tested |
 | --- | --- | --- | --- |
@@ -186,9 +186,20 @@ The chat function calls an AgentCore Gateway with its IAM role. The Gateway's ow
 | Arguments or results end up in logs | The chat function logs a fixed code only; Gateway log delivery and debug messages are not configured | A later change could turn either on | **Code** (#196) |
 | Saved tool records are used as proof | Saved only with Zero Data Retention off, and never while waiting; shape and size checked; shown as plain text; not sent to a model again (`format.ts`, `tool-saving.test.tsx`) | They come from the browser, so a user can write what they like into their own | **Code** (#196) |
 
-## Web search (infrastructure only)
+## Web search
 
-Off unless the deployer sets `web_search_enabled` (#241). It adds AWS's Web Search connector to the tools Gateway and lets the Gateway's role invoke that one tool. **The app does not search yet**, so no user text reaches it. Today the only searcher is the owner's check, but anyone in the account allowed to call the Gateway can search, outside any cap. The review of search in chat, with the controls still to be built, is in the [design](web-search-design.md#threat-review); this page takes it over when they are.
+Off unless the deployer sets `web_search_enabled` (#241, #242). The chat function then accepts it from a user who turns it on, and **each search waits for their approval**. **The web app has no switch yet** (#243), so no one reaches it through the app; a signed-in user could call the API directly. It is **not covered by Zero Data Retention**: AWS does not say how long it keeps a query. The [design](web-search-design.md#threat-review) has the full review.
+
+| Threat | What stops it today | What does not | Tested |
+| --- | --- | --- | --- |
+| The query carries private words to the search service | Each query is shown exactly and approved; 200 characters; hidden characters refused; **no memory is read while search is on** (`handle.ts`, `web-search.ts`, `web-search.test.ts`) | A user may approve without reading. Earlier replies may already contain memory text. The notice on screen is not built | **Code** |
+| **A web page tells the model what to do** | Results reach the model only as a tool result, after a fixed warning, with snippet lines quoted; every further search or tool call needs approval; no page is fetched | The answer can be wrong or slanted, and injected text in a reply is resent by later turns | **Code** |
+| A made-up, hostile or look-alike source | The source list is built by code from the results; only `http` and `https` with no user name; addresses as the URL parser writes them (`xn--`); hidden characters stripped | No reputation check (#245). The model can attribute a claim to the wrong source. Showing the domain is the screen's job, not built | **Code** |
+| A source is lost or swapped | Sources are part of the signed state; snippets are cut, never addresses; a result dropped for room is dropped from the model's text too | The browser holds what is saved, so a user can edit their own saved sources | **Code** |
+| Cost or abuse | 50 searches a day per user and 4,000 a month, counted before sending, replays included; 5 calls a reply; the chat cap (`usage.ts`) | **Anyone in the account allowed to call the Gateway can search outside the caps** | **Code** |
+| Queries or results in logs | Fixed codes only; no AWS error text passed on; no Gateway log delivery | A later change could turn logging on | **Code** |
+| Snippets are kept, against AWS's terms | The saved format refuses a search with any result text or snippet (`format.ts`) | The model's answer can quote a page, and is saved as usual | **Code** |
+| Another Gateway tool used to search | Chat calls only the tools in its own list, and only the ones its switches turn on | IAM cannot allow one tool and not another on a Gateway | **Code** |
 
 ## Memory
 

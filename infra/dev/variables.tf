@@ -306,7 +306,7 @@ variable "tools_enabled" {
 }
 
 # ---------------------------------------------------------------------------
-# #241: web search. The chat app does not use it yet.
+# #241 and #242: web search.
 # ---------------------------------------------------------------------------
 
 variable "web_search_enabled" {
@@ -333,6 +333,42 @@ variable "web_search_blocked_domains" {
   validation {
     condition     = length(var.web_search_blocked_domains) <= (var.aws_region == "eu-west-1" ? 400 : 500)
     error_message = "AWS takes at most 500 blocked domains, or 400 in eu-west-1."
+  }
+}
+
+variable "web_search_daily_limit_per_user" {
+  description = "Most web searches per user per UTC day. 0 allows none."
+  type        = number
+  default     = 50
+  nullable    = false
+
+  validation {
+    condition     = var.web_search_daily_limit_per_user >= 0 && floor(var.web_search_daily_limit_per_user) == var.web_search_daily_limit_per_user
+    error_message = "Give a whole number, 0 or more."
+  }
+}
+
+variable "web_search_monthly_limit" {
+  description = "Most web searches per UTC calendar month, for all users together. 0 allows none. AWS's first 5,000 a month are free; see docs/cost.md before raising it."
+  type        = number
+  default     = 4000
+  nullable    = false
+
+  validation {
+    condition     = var.web_search_monthly_limit >= 0 && floor(var.web_search_monthly_limit) == var.web_search_monthly_limit
+    error_message = "Give a whole number, 0 or more."
+  }
+}
+
+variable "web_search_results" {
+  description = "Results asked for in each web search."
+  type        = number
+  default     = 5
+  nullable    = false
+
+  validation {
+    condition     = var.web_search_results >= 1 && var.web_search_results <= 10 && floor(var.web_search_results) == var.web_search_results
+    error_message = "Give a whole number from 1 to 10."
   }
 }
 

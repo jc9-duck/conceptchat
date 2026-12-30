@@ -6,6 +6,8 @@
 
 `tools.json` lists the MCP servers and the only tools that may be called on them (#150). For each tool: the description and input schema the model will see, and arguments added to every call, such as 3 search results. The Gateway (`infra/dev/tools.tf`) makes one target for each server, and `npm run tools:check` compares the file with what the Gateway offers. The chat function enforces the same list: only these tools reach the model or are run, with arguments that fit the schema. A user turns a server on for one conversation, with the **Tools** button, shown when the chosen model can use tools.
 
+[Web search](../docs/web-search-design.md) is not listed in these files: it is defined in the API's code, and its server id, `web-search`, is reserved.
+
 ### Your own servers
 
 `config/tools.local.json` holds servers for your deployment only; Git ignores it. From `src/api`, after `npm ci`:
@@ -43,7 +45,7 @@ The largest request is counted as 121,582 input tokens, at most one for each byt
 | 20 memories of 500 characters (the defaults), with the instruction around them | 30,591 |
 | The definitions of the tools in `tools.json` | 879 |
 
-`discovery.ts` works this out from the code's own limits, so adding a tool to `tools.json` raises it. It is counted **with tools on or off**: with them off, chat refuses tools and real requests are smaller, but the setting does not change which models are offered.
+[Web search](../docs/web-search-design.md)'s definition is not counted: no memory is sent while it is on, so such a request is smaller than this one. `discovery.ts` works this out from the code's own limits, so adding a tool to `tools.json` raises it. It is counted **with tools on or off**: with them off, chat refuses tools and real requests are smaller, but the setting does not change which models are offered.
 
 **The limit is not the most a chat can cost.** It does not count:
 
@@ -115,7 +117,7 @@ A function runs the probe once a day (EventBridge Scheduler) and when you run `b
 
 ### Which models get tools
 
-With `tools_enabled`, the check also tests tool use (#150): the model asks for a made-up tool, answers from its result, and leaves it alone on a plain question, sent as chat will send it (reasoning left out, the result as text). Nothing is executed. A level is tested once, after it passes the check above; a model gets tools only if **every offered level** passes. A first failure is tried again on the next check before it is saved as "no". A throttle or timeout saves nothing. The tests run in the time the ordinary check leaves, so a slow run finishes them another day. To test everything again, raise `TOOL_TEST_VERSION` in [`status.ts`](../src/api/src/models/status.ts). `GET /models` reports `"tools": true`, and chat refuses tools for any other model.
+With `tools_enabled` or `web_search_enabled`, the check also tests tool use (#150, #242): the model asks for a made-up tool, answers from its result, and leaves it alone on a plain question, sent as chat will send it (reasoning left out, the result as text). Nothing is executed. A level is tested once, after it passes the check above; a model gets tools only if **every offered level** passes. A first failure is tried again on the next check before it is saved as "no". A throttle or timeout saves nothing. The tests run in the time the ordinary check leaves, so a slow run finishes them another day. To test everything again, raise `TOOL_TEST_VERSION` in [`status.ts`](../src/api/src/models/status.ts). `GET /models` reports `"tools": true`, and chat refuses tools for any other model.
 
 Only the failing level is hidden; a model goes when none of its levels is left. A model no longer listed goes at once. If Bedrock or the price list cannot be read, or they leave no candidate at all, the models already found are asked again and none is added. A check in which nothing passed counts against no level.
 

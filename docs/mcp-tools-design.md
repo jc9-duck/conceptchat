@@ -71,6 +71,8 @@ The daily model check gains a tool test: the probe's three steps (ask for a made
 
 ## Request and stream
 
+[Web search](web-search-design.md#the-contract) (#242) uses the same request and approval, as the server `web-search`, and adds `sources` and `limit` to a result.
+
 Without the new fields, a request and its stream are exactly as today.
 
 ### Request

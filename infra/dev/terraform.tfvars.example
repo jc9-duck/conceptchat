@@ -38,10 +38,13 @@ hosted_zone_id   = "your-hosted-zone-id"
 # Tools from MCP servers (#150). See "Tools Gateway" in infra/README.md.
 # tools_enabled = true
 
-# Web search (#241). The app does not use it yet. See "Web search" in
-# infra/README.md.
-# web_search_enabled         = true
-# web_search_blocked_domains = ["example.com"]
+# Web search (#241). The app has no switch for it yet (#243). See "Web search"
+# in infra/README.md.
+# web_search_enabled              = true
+# web_search_blocked_domains      = ["example.com"]
+# web_search_daily_limit_per_user = 50
+# web_search_monthly_limit        = 4000
+# web_search_results              = 5
 
 # Saved conversations (#139). Your sub is in the response of GET /me. A slot
 # without a sub gets a key that nobody can use yet.

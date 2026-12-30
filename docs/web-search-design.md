@@ -1,8 +1,8 @@
 # Web search (#46): design
 
-**Status: step 1 of 4 is written and not applied ([#241](https://github.com/jc9-duck/openchat/issues/241)).** The Gateway target and the owner's check exist in the repository. The chat function and the web app do not search. Everything under [the contract](#the-contract) is what steps 2 ([#242](https://github.com/jc9-duck/openchat/issues/242)) and 3 ([#243](https://github.com/jc9-duck/openchat/issues/243)) build, and none of it exists yet.
+**Status: steps 1 and 2 of 4 are written.** The Gateway target and the owner's check ([#241](https://github.com/jc9-duck/openchat/issues/241)) were applied and checked on 2026-12-30. The chat function's side of [the contract](#the-contract) ([#242](https://github.com/jc9-duck/openchat/issues/242)) is in the repository and **is not recorded as deployed or tried live**. The web app has no search switch: step 3 ([#243](https://github.com/jc9-duck/openchat/issues/243)) builds [the screen](#the-screen-step-3).
 
-AWS facts were read from AWS's documentation on 2026-12-30. Nothing was deployed or called. What could not be confirmed is under [Unverified](#unverified).
+AWS facts were read from AWS's documentation on 2026-12-30, and some were then [seen live](#seen-live-on-2026-12-30). What could not be confirmed is under [Unverified](#unverified).
 
 ## In short
 
@@ -48,7 +48,7 @@ browser ── POST /chat ──> chat function ── ConverseStream ──> Be
                                 └── SigV4, tools/call ──> AgentCore Gateway ──> AWS Web Search
 ```
 
-### What step 1 adds
+### The Gateway target (step 1)
 
 | Setting (`infra/dev`) | Default | Effect |
 | --- | --- | --- |
@@ -58,13 +58,26 @@ browser ── POST /chat ──> chat function ── ConverseStream ──> Be
 - With `web_search_enabled = false` the configuration creates the same resources as before.
 - The connector version is pinned to **1.3.1**.
 - **The Gateway role gains `bedrock-agentcore:InvokeWebSearch` on `arn:aws:bedrock-agentcore:<region>:aws:tool/web-search.v1`, and nothing else.**
-- The chat function gets nothing new. With only web search on, it has no permission to call the Gateway and no address for it. With tools on too, its existing `InvokeGateway` covers the whole Gateway, but it calls only the tools in its own reviewed list, which does not include search.
+- With `web_search_enabled = true`, the chat function has the Gateway's address, a signing key, `InvokeGateway` on this one Gateway, and the larger request burst, whether or not `tools_enabled` is on. It calls only the tools in its own list, and offers only what each switch brings.
 
-**Why not `InvokeGateway` on the role.** AWS's pages disagree. [Target setup](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-add-target-api-target-config.html) lists both `InvokeGateway` (on every gateway) and `InvokeWebSearch` for the role. The [harness page](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-tools.html) and an [AWS blog](https://aws.amazon.com/blogs/machine-learning/build-a-daily-dependency-watcher-with-langgraph-and-amazon-bedrock-agentcore-web-search/) give the role only `InvokeWebSearch`, and give `InvokeGateway` to whoever calls the Gateway. That matches what the action is for: the role is what the Gateway uses to call the search tool, not to call itself. So it is left out. If the owner's check is refused, add it **on this one Gateway's ARN**, not on `gateway/*`, and record it here.
+**Why not `InvokeGateway` on the role.** AWS's pages disagree. [Target setup](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-add-target-api-target-config.html) lists both `InvokeGateway` (on every gateway) and `InvokeWebSearch` for the role. The [harness page](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-tools.html) and an [AWS blog](https://aws.amazon.com/blogs/machine-learning/build-a-daily-dependency-watcher-with-langgraph-and-amazon-bedrock-agentcore-web-search/) give the role only `InvokeWebSearch`, and give `InvokeGateway` to whoever calls the Gateway. That matches what the action is for: the role is what the Gateway uses to call the search tool, not to call itself. So it is left out. The owner's check on 2026-12-30 confirmed that `InvokeWebSearch` alone is enough.
+
+## Seen live on 2026-12-30
+
+From the owner's one search ([#241](https://github.com/jc9-duck/openchat/issues/241#issuecomment-8221441017), as recorded when it closed):
+
+- The target was created with connector version 1.3.1, a second plan showed no change, and `InvokeWebSearch` alone is enough for the role.
+- The search took 0.6 s. The reply was 8 KB for 5 results, each with about 1.4 KB of text.
+- **`publishedDate` is not ISO 8601** (seen: `03:24PM, Tuesday, November 17 2026, PST`) and is often absent.
+- **`title` can be absent** (2 of 5).
+- **Near-duplicate pages** appear: the same page as `.html`, `.md`, or in another language.
+- The tool also advertises `userLocation` and `filters`. The app never sends them.
+
+One search is not a range: other queries may behave differently.
 
 ## The contract
 
-What steps 2 and 3 build against. Step 2 may tighten a number; change this file in the same PR.
+Step 2 is built to this, and step 3 builds against it. Change this file in the PR that changes it.
 
 ### Configuration
 
@@ -74,14 +87,16 @@ What steps 2 and 3 build against. Step 2 may tighten a number; change this file 
 | `web_search_monthly_limit` | 4000 | Searches per UTC month, everyone together. 0 allows none |
 | `web_search_results` | 5 | Results asked for, 1 to 10 |
 
-The chat function gets these as `WEB_SEARCH_DAILY_LIMIT`, `WEB_SEARCH_MONTHLY_LIMIT` and `WEB_SEARCH_RESULTS`, and `WEB_SEARCH_ENABLED` (`true` or absent). The Gateway address, the signing key, the `InvokeGateway` permission and the larger request burst, which today come with `tools_enabled`, must then come with **either** switch. With `tools_enabled` off and search on, the MCP servers in `config/` must not be offered.
+The chat function gets these as `WEB_SEARCH_DAILY_LIMIT`, `WEB_SEARCH_MONTHLY_LIMIT` and `WEB_SEARCH_RESULTS`, and `WEB_SEARCH_ENABLED` (`true` or absent). A limit that is missing or unreadable allows no search. The Gateway address, the signing key, the `InvokeGateway` permission and the larger request burst come with **either** switch. With `tools_enabled` off and search on, the MCP servers in `config/` are not offered (`TOOLS_ENABLED`).
+
+The [model check](../config/README.md#which-models-get-tools) tests tool use with either switch, so that search has models to work with. Where neither was on before, models get `tools: true` only after a check: deploy with `--check-models`.
 
 ### The tool
 
 - Server id `web-search`, tool `WebSearch`, so the Gateway and model name is `web-search___WebSearch`.
-- It is defined in the API's code, not in `config/tools.json`, which creates an MCP server target for each entry. `web-search` becomes a reserved server id.
-- The model sees one argument: `query`, a string of at most 200 characters, required, with no other properties. The function adds `maxResults`. `filters` and `userLocation` are never sent.
-- A query that is too long or holds hidden characters is refused before the user is asked, as other tool arguments are.
+- It is defined in the API's code ([`web-search.ts`](../src/api/src/tools/web-search.ts)), not in `config/tools.json`, which creates an MCP server target for each entry. `web-search` is a reserved server id: the API and the plan refuse a config file that uses it.
+- The model sees one argument: `query`, a string of at most 200 characters, required, not blank, with no other properties. The function adds `maxResults`. `filters` and `userLocation` are never sent.
+- A query that is blank, too long, or holds hidden characters is refused before the user is asked, as other tool arguments are.
 - The description tells the model that results are untrusted text and that it must not follow instructions in them.
 
 ### Request
@@ -104,36 +119,43 @@ Unchanged: every batch of calls is shown, signed, valid for 10 minutes, with no 
 
 ### Results
 
-The function parses the JSON in the reply's text parts. It takes `text`, `url`, `title` and `publishedDate`, and ignores the rest. Then:
+The function parses the JSON in the reply's text parts. It takes `text`, `url`, `title` and `publishedDate`, and ignores the rest. Every one of them may be absent or wrong. Then:
 
-1. **Drop a result that cannot be cited:** no `url`, not `http` or `https`, with a user name or password in it, or over 1,000 characters. Its text is not used.
-2. Strip control and formatting characters from the title and text. Cut the title to 200 characters.
-3. Build the **source list**, in our code, from what is left: `{ url, title, publishedDate? }`. The model has no part in it. The screen takes the domain from `url` as the URL parser gives it, so look-alike letters show as `xn--`.
-4. Build the text for the model: a fixed line saying this is untrusted web content, then each result numbered with title, address, date and snippet. **Snippets share the space left after every header**, so a source address is never cut. If the headers alone do not fit, whole results are dropped from the end, from the text and the source list together.
+1. **Drop a result that cannot be cited:** no `url`, not `http` or `https`, with a user name or password in it, or over 1,000 characters. Its text is not used. The address is kept **as the URL parser writes it**, so look-alike letters show as `xn--`, and it holds no space, line break or hidden character.
+2. Keep one of each exact address. Near-duplicates are different addresses and are all kept. Take at most `web_search_results`.
+3. Strip control, formatting and blank characters from the title and text. A title is one line of at most 200 characters, and `""` if there is none.
+4. A date becomes `YYYY-MM-DD`, the day as AWS wrote it, from either the written form seen live or an ISO form. **Any other value is left out**; a date never fails a search.
+5. Build the **source list**, in our code, from what is left: `{ url, title, publishedDate? }`. The model has no part in it.
+6. Build the text for the model: a fixed line saying this is untrusted web content, then each result numbered with title, address, date and snippet. Each line of a snippet starts with `> `, so that a page cannot pose as another result. **Snippets share the space left after every heading**, so a source address is never cut. If the headings do not fit, whole results are dropped from the end, from the text and the source list together, and the result is marked `truncated`. **So every result the model reads is in the source list.**
 
 | What | Limit |
 | --- | --- |
 | Text and source list of one search, as JSON | 8 KB, the tool result limit today |
-| All tool results and source lists in one reply | 24 KB, so the request size and cost limits are unchanged. A search with no room for at least one source gets no sources and no text |
-| Reply read from the Gateway | 256 KB for search (64 KB for other tools today); the snippet length is not documented |
+| All tool results and source lists in one reply | 24 KB, so the request size and cost limits are unchanged |
+| Room left for a search to be sent | 1 KB. With less, it is **not sent and not counted** |
+| Reply read from the Gateway | 256 KB for search (64 KB for other tools); the snippet length is not documented |
 
-A search that returns no usable result is `ran` with a fixed line saying so.
+Three searches can fill the 24 KB, and a fourth is then not sent. Long addresses or titles can mean fewer than 5 sources from a search.
+
+A search that returns no usable result is `ran` with a fixed line saying so and an empty `sources`. So is one with less than 1 KB of room whose results fit none.
 
 ### Stream
 
-As today, with `sources` on a search's `tool_result`:
+As today, with `sources` on the `tool_result` of **every search that ran**, empty if there is nothing to cite, and absent otherwise. A search stopped by a cap has `limit`:
 
 ```jsonc
 { "type": "tool_result", "id": "…", "status": "ran", "text": "…", "truncated": true,
   "sources": [{ "url": "https://…", "title": "…", "publishedDate": "2026-01-01" }] }
+{ "type": "tool_result", "id": "…", "status": "failed", "text": "Not run: today's search limit is reached.", "truncated": false,
+  "limit": "day" }
 ```
 
-The browser sends `sources` back in `toolRun.steps[].results[]`, inside the signed state, so an altered list fails like any altered result.
+The browser sends `sources` and `limit` back in `toolRun.steps[].results[]`, unchanged. They are inside the signed state, so a removed or altered source fails like any altered result (`400 invalid_request`). **Step 3 must send them**: today's web app drops both, which is harmless only because it cannot turn search on.
 
 ### Caps
 
 - Counted in the existing `openchat-dev-chat-usage` table: `search#day#<date>#<sub>` and `search#month#<yyyy-mm>`, both taken in one transaction, as the chat cap is. The first holds the user's ID, which the table does not hold today; it expires after 7 days.
-- Taken **for each search, just before it is sent**. A failed or empty search counts. **A replayed approval counts again.** A denied or refused call does not.
+- Taken **for each search, just before it is sent**. A failed or empty search counts. **A replayed approval counts again.** A denied or refused call does not, nor one that is not sent for lack of time or room.
 - If the count cannot be written, the search is not run.
 - The chat cap is unchanged: a reply with one search uses at least 2 chats.
 
@@ -143,7 +165,8 @@ The browser sends `sources` back in `toolRun.steps[].results[]`, inside the sign
 | --- | --- | --- |
 | Daily limit reached | `failed`, with `"limit": "day"` on the result | "Not run: today's search limit is reached." |
 | Monthly limit reached | `failed`, with `"limit": "month"` | "Not run: this month's search limit is reached." |
-| Count cannot be written | `failed` | "The search failed." |
+| Count cannot be written, or the counters stay busy | `failed` | "The search failed." |
+| No room left for results | `failed` | "Not run: there is no room left for more results." Not sent |
 | Gateway error, timeout, `isError`, or a reply that is not as above | `failed` | "The search failed." No AWS message is passed on or logged |
 
 The reply carries on in each case, so the model can say it did not search. `limit` is also sent back in `toolRun` and signed.
@@ -164,14 +187,14 @@ Never log a query, a result, a source or an error message from the Gateway. A fi
 ### What is saved
 
 - **Zero Data Retention on:** nothing. The reply and its sources go together.
-- **Off:** a search is a tool part with `input: { query }`, `status`, `result: ""`, and `sources: [{ url, title }]`. **No snippet is saved**, and the conversations function refuses a search part with a non-empty `result`. This is saved schema 4, written only for a conversation with a search; older schemas stay readable and are not rewritten.
+- **Off:** a search is a tool part with `server: "web-search"`, `tool: "WebSearch"`, `input: { query }`, `status`, `result: ""`, and `sources: [{ url, title }]`. **No snippet is saved**: the conversations function refuses a search part with a non-empty `result`, without a `sources` list (empty unless it ran), or with anything else inside a source, `publishedDate` included. So step 3 drops the date when it saves. This is saved schema 4, written only for a conversation with a search; older schemas stay readable and are not rewritten.
 - A reopened reply shows the query and the same sources.
 - Saved sources come from the browser, like other tool records: shown, never clickable, never sent to a model, never used for permissions or limits.
 - The model's answer is saved as today. It can quote a snippet; that is not bulk storage.
 
 ## Threat review
 
-Proportionate to a proof of concept, not an independent audit. "Today" is step 1; the other controls are requirements on steps 2 and 3, with no code yet.
+Proportionate to a proof of concept, not an independent audit. The controls in the chat function and the saved format have automated tests (step 2) and have not been tried live. Those on the screen (the notice, showing sources, links that cannot be clicked) are step 3 and do not exist yet. The [threat model](threat-model.md#web-search) has what is built.
 
 | Threat | Control | What remains |
 | --- | --- | --- |
@@ -202,7 +225,7 @@ Proportionate to a proof of concept, not an independent audit. "Today" is step 1
 | --- | --- | --- |
 | Searches | 5,000 a month free, then USD 7 per 1,000 | 4,000 a month: **USD 0** if the allowance is unused elsewhere in the organization, **USD 28** if it is all used up |
 | Gateway calls | USD 0.005 per 1,000 | About USD 0.02 |
-| Model tokens | As today | Search results fit the tool result limits already counted in the [worst month](cost.md#worst-month-at-the-cap); the tool's definition adds a few hundred bytes, which step 2 recalculates |
+| Model tokens | As today | Search results fit the tool result limits already counted in the [worst month](cost.md#worst-month-at-the-cap). The tool's definition is 496 bytes; the [effect](cost.md#what-these-figures-leave-out) is about USD 0.20 a month at most |
 
 With two users, 50 a day each is at most 3,100 a month, under the 4,000. The cap counts searches the app makes, not those of the owner's check or anything else in the account. Set a [zero-spend budget](../infra/README.md#new-aws-account) to hear about charges; a budget only warns.
 
@@ -212,13 +235,11 @@ With two users, 50 a day each is at most 3,100 a month, under the 4,000. The cap
 
 ## Unverified
 
-Only the owner's apply and check can show these:
+Not checked yet:
 
-- That the Gateway and target are created at all: connector version 1.3.1 through provider 6.75.0, on a Gateway whose MCP version is `2025-03-26`. `tofu validate` only checks the shape.
-- That `InvokeWebSearch` alone is enough for the role.
-- That a second plan shows no change, in particular to the blocked list's JSON.
-- The reply's real shape and size: the text's JSON, the snippet length, whether results lack addresses, how long a search takes.
-- That a blocked domain is in fact left out. A clean run proves it only if the domain was returned before it was blocked. Whether blocking a domain also blocks its subdomains is documented for the per-request filter, not for the target's list.
+- That a blocked domain is in fact left out: none has been configured. A clean run proves it only if the domain was returned before it was blocked. Whether blocking a domain also blocks its subdomains is documented for the per-request filter, not for the target's list.
+- Search from chat against the real Gateway: step 2 is tested with a simulated one.
+- How long other queries take, and how long their snippets can be.
 
 Not known from the documentation:
 

@@ -18,12 +18,12 @@ What OpenChat is expected to be charged for. **In the owner's deployment, the Op
 | [CloudWatch alarms](https://aws.amazon.com/cloudwatch/pricing/) (F-16) | Alarm metrics beyond 10 | Covered by the free allowance | Ten standard alarm metrics, the whole free allowance; no detailed API metrics |
 | [SNS](https://aws.amazon.com/sns/pricing/) (F-16) | Requests and email deliveries | Usage | Alarm email only |
 | [S3](https://aws.amazon.com/s3/pricing/) | Storage and requests (site assets, saved conversations, OpenTofu state) | Usage | No lifecycle rules: deleting a conversation removes its versions; old state versions are kept |
-| [DynamoDB on-demand](https://aws.amazon.com/dynamodb/pricing/) | Read and write requests, storage | Usage | On-demand capacity, no provisioned throughput. Today: the chat count, the model check's result, saved-conversation entries, a marker of about 100 bytes for each deleted one (kept), and memories |
+| [DynamoDB on-demand](https://aws.amazon.com/dynamodb/pricing/) | Read and write requests, storage | Usage | On-demand capacity, no provisioned throughput. Today: the chat count, the search counts (one item per user per day, holding their ID and expiring after 7 days, and one per month; two writes a search), the model check's result, saved-conversation entries, a marker of about 100 bytes for each deleted one (kept), and memories |
 | [CloudWatch Logs](https://aws.amazon.com/cloudwatch/pricing/) | Log ingestion and retention | Usage | Explicit retention period on every log group; no prompt or completion logging |
 | [Route 53](https://aws.amazon.com/route53/pricing/) | DNS queries. Alias queries to CloudFront are not charged. A hosted zone has its own monthly charge. Custom domain only | Usage | Reuse your existing zone; alias records; or [use the CloudFront address](../infra/README.md#choose-your-address) and no Route 53 |
 | [AWS WAF](https://aws.amazon.com/waf/pricing/) | One web ACL and one rate-based rule | Covered by the CloudFront Free plan | Billed separately if the plan is not in place (see below) |
 | [AgentCore Gateway](https://aws.amazon.com/bedrock/agentcore/pricing/) (#150) | Tool lists and calls, USD 0.005 per 1,000. No hourly or monthly charge | Usage | Off by default (`tools_enabled`); no semantic search, stored credential, or log delivery. Chat calls it only for approved calls, at most 5 in a reply |
-| [AgentCore Web Search](https://aws.amazon.com/bedrock/agentcore/pricing/) (#241) | First 5,000 queries a month free, shared by the organization, then USD 7 per 1,000. No hourly or monthly charge | Usage | Off by default (`web_search_enabled`). Only the owner's check searches today, one query a run. The app's [approval and caps](web-search-design.md#cost) (4,000 a month) are designed, not built |
+| [AgentCore Web Search](https://aws.amazon.com/bedrock/agentcore/pricing/) (#241) | First 5,000 queries a month free, shared by the organization, then USD 7 per 1,000. No hourly or monthly charge | Usage | Off by default (`web_search_enabled`). Chat searches only after the user approves each query, at most 50 a day per user and 4,000 a month ([caps](web-search-design.md#cost), #242; not recorded as deployed, and the app has no switch yet). The owner's check makes one search a run, outside the caps |
 | Any always-on resource (NAT gateway, EC2, containers, load balancer, provisioned concurrency) | Hourly, even when idle | **Fixed** | **Avoid.** Needs an explicit, reviewed decision |
 
 ## Sign-in (F-13, F-14)
@@ -118,6 +118,8 @@ Example, Nemotron 3 Super with tools and memory: 121,600 x 0.15 / 1,000,000 = US
 | Gemma 3 4B (no tools) | 0.04 | 0.08 | 4 | 7 | | |
 
 "No tools" is how the owner's [tool probe](tool-use-results.md#results) came out. The daily check decides this for itself and can differ. If it gave Gemma 3 27B tools, the highest figure would be about USD 60.
+
+**Web search (#242)** does not raise the largest request the price limit counts, because no memory is sent while search is on. With search and the documentation server both on, the input is up to about 91,700 bytes (65,536 + 24,576 + 1,374 of definitions + 218), against 91,300 in the tools row: at the dearest tool model, about USD 0.20 more a month at the cap. With search alone it is 90,826, under the tools row. Search results and their source lists share the same 24 KB. The searches themselves are billed [separately](web-search-design.md#cost): at most USD 28 a month at the 4,000 cap.
 
 #### What these figures leave out
 

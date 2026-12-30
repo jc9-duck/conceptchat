@@ -8,7 +8,7 @@ import { defaultOf } from '../models/default'
 import { addedModels, readStatus } from '../models/status'
 import { idTokenOf, subjectOf } from '../session'
 import { toCall, toolSpecs } from '../tools/chat-tools'
-import type { Server } from '../tools/config'
+import { SEARCH_SERVER_ID, type Server } from '../tools/config'
 import type { GatewayRequest } from '../tools/gateway'
 import { sign, verify } from './approval'
 import { findChoice, type Choice, type Refusal } from './catalog'
@@ -16,7 +16,7 @@ import { readRequest } from './limits'
 import { startReply, toFailure, type Failure, type ModelEvent } from './model'
 import { allowedTools, runCalls, stepMessages } from './tool-loop'
 import { MAX_CALLS, type Step } from './tool-steps'
-import { reserveChat } from './usage'
+import { reserveChat, reserveSearch } from './usage'
 
 export interface Reply {
   write(chunk: string): void
@@ -34,7 +34,7 @@ export interface Deps {
   budgetMs: number
   /** For reading the caller's memories with the caller's own session (#165). */
   memory?: MemoryDeps
-  /** Present only while tools are on (#150). */
+  /** Present only while tools (#150) or web search (#242) are on. */
   tools?: { request: GatewayRequest; servers: readonly Server[]; signingKey: string }
 }
 
@@ -76,6 +76,9 @@ async function offeredChoice(
  *
  * With `memory`, the reply starts with `{"type":"memory","count":n}`: how many
  * saved memories the model was given, with `unavailable` if any could not be.
+ *
+ * With web search on (docs/web-search-design.md), no memory is read, and a
+ * search's `tool_result` carries its `sources`.
  *
  * With tools (docs/mcp-tools-design.md): `tool_calls` comes before a `done`
  * whose stopReason is `tool_use`, and a request that continues the reply starts
@@ -125,11 +128,17 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
     const { choice, usesTools } = found
 
     const { servers, turns, toolRun } = request
+    // Memories are not sent while search is on (#242): a query could carry them out.
+    const searching = servers.includes(SEARCH_SERVER_ID)
+    const useMemory = request.memory && !searching
     // The token only unlocks the records of the person it names: the caller's own.
-    const idToken = request.memory ? idTokenOf(event.headers) : undefined
-    if (request.memory && (!idToken || subjectOf(idToken) !== identity.sub)) return refuse(401, 'unauthorized')
+    const idToken = useMemory ? idTokenOf(event.headers) : undefined
+    if (useMemory && (!idToken || subjectOf(idToken) !== identity.sub)) return refuse(401, 'unauthorized')
     const toolsDeps = servers.length ? deps.tools : undefined
     if (servers.length && (!toolsDeps || !usesTools)) return refuse(400, 'tools_unavailable')
+    if (searching && !toolsDeps!.servers.some((server) => server.id === SEARCH_SERVER_ID)) {
+      return refuse(400, 'tools_unavailable')
+    }
     if (!servers.every((id) => toolsDeps!.servers.some((server) => server.id === id))) {
       return refuse(400, 'invalid_request')
     }
@@ -175,6 +184,13 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
         request: toolsDeps!.request,
         tools: tools!,
         leftMs: () => deps.budgetMs - (Date.now() - started),
+        countSearch: () =>
+          reserveSearch(
+            deps.dynamo,
+            { table, daily: Number(deps.env.WEB_SEARCH_DAILY_LIMIT), monthly: Number(deps.env.WEB_SEARCH_MONTHLY_LIMIT) },
+            identity.sub,
+            deps.now(),
+          ),
       }
       reply = open(200, 'application/x-ndjson')
       if (told) send(told)
