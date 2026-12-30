@@ -84,6 +84,8 @@ The code is in [`chat/tool-loop.ts`](src/chat/tool-loop.ts). Only tools in [`con
 
 With `web_search_enabled`, `tools` may also hold `web-search`, no memory is read for that request, and the model is told the current date and time (UTC) in the system text ([why](../../docs/web-search-design.md#the-date-and-time)). A search's `tool_result` carries `sources`, built by [`web-search.ts`](src/tools/web-search.ts) from the results, or `limit` when a search cap is reached ([contract](../../docs/web-search-design.md#the-contract)). Each search is counted per user per day and for everyone per month before it is sent. Queries, results, and AWS's error text are never logged.
 
+Before that, [`domain-check.ts`](src/tools/domain-check.ts) checks the results' sites ([design](../../docs/web-search-design.md#the-check-of-the-sites-245)): a blocked result is dropped and counted in `dropped`, and a source that passed has `checked: true`. `npm run domains:check` runs the same check from your machine, with no AWS.
+
 ## Model check
 
 [`model-check.ts`](src/model-check.ts) is not behind the API. With tools or web search on it also tests tool use ([which models get tools](../../config/README.md#which-models-get-tools)). Scheduler and `deploy.sh --check-models` run it ([rules](../../config/README.md#daily-check)). `GET /models` answers, for any signed-in user:

@@ -40,7 +40,7 @@ A first deploy of everything into an empty AWS account, in one pass, has not bee
 - Expensive models are left out to keep the demo's cost down.
 - Zero Data Retention is on for every new conversation, so the app does not save that conversation. A memory you add is saved either way. It still keeps some [records](docs/adr/0001-zero-data-retention.md), and Amazon Bedrock processes every message.
 - Tools, where offered, are off until you turn them on, and each call waits for your approval. What an approved call sends, which can include your words, goes to that tool's server, outside this app, which has its own retention rules.
-- Web search, where offered, is off until you turn it on, and you approve each query. **It is not covered by Zero Data Retention:** the query goes to AWS's web search service, and AWS does not say how long it keeps it. Results are written by strangers and can be wrong or hostile. Your memories are not used while search is on.
+- Web search, where offered, is off until you turn it on, and you approve each query. **It is not covered by Zero Data Retention:** the query goes to AWS's web search service, and AWS does not say how long it keeps it. Results are written by strangers and can be wrong or hostile. The website names in them are checked with Cloudflare and domain registries; a link you can click is one nothing was found against, which is not the same as safe. Your memories are not used while search is on.
 - Everyone shares a daily and a monthly chat limit, and each approval of a tool call or search uses one more chat. Searches have their own limits too.
 - Models can be wrong.
 
@@ -87,7 +87,7 @@ The first release is intentionally bounded: responsive text chat for two approve
 | [Discovery of open-weight models](config/README.md#which-models-are-offered), with no hand-picked list (#162, #171), grouped by publisher | Deployed |
 | Markdown rendering, copy, and last-reply regeneration | Deployed |
 | [Tools from MCP servers](docs/mcp-tools-design.md) with approval of each call (#150), off unless the deployer sets [`tools_enabled`](infra/README.md#tools-gateway-150) | Deployed with the AWS Knowledge server; tool calls made in the app. Saving tool calls has not been tested live. [Live checks](https://github.com/jc9-duck/openchat/issues/196) are open |
-| [Web search](docs/web-search-design.md) with approval of each query (#46), off unless the deployer sets [`web_search_enabled`](infra/README.md#web-search-241) | Deployed on 2026-12-30 (version 0.48.2) and on in the owner's copy. The owner's `search:check` made one search through the Gateway. The owner also searched from the app while signed in; the other [live checks](https://github.com/jc9-duck/openchat/issues/244) are open |
+| [Web search](docs/web-search-design.md) with approval of each query (#46), off unless the deployer sets [`web_search_enabled`](infra/README.md#web-search-241) | Deployed on 2026-12-30 (version 0.48.2) and on in the owner's copy. The owner's `search:check` made one search through the Gateway. The owner also searched from the app while signed in; the other [live checks](https://github.com/jc9-duck/openchat/issues/244) are open. The [check of result sites](docs/web-search-design.md#the-check-of-the-sites-245) (#245) is not deployed yet |
 | [Usage records without content](docs/data-kept.md), with cost per conversation (#254) | Built; not recorded as deployed or tried |
 | [Generated conversation titles](https://github.com/jc9-duck/openchat/issues/56), deployment from GitHub Actions | Planned |
 
@@ -105,7 +105,7 @@ This is not a click-by-click guide, because these screens change. Follow each pr
 
 ## Architecture
 
-![As-built architecture. The browser loads the app through CloudFront and WAF from a private S3 bucket, signs in with Google through Cognito, loads the user's profile picture from Google, and calls API Gateway. A chat Lambda counts each chat and each search, records its usage without content, calls Amazon Bedrock, reads the user's memories, and, after the user approves a call, reaches the AWS Knowledge MCP server or the AWS Web Search tool through an AgentCore Gateway. A conversations Lambda stores saved chats and memories in DynamoDB and S3 under a KMS key for each user, using a role the user's own ID token unlocks. A daily model check decides which models are offered.](docs/architecture/implemented.svg)
+![As-built architecture. The browser loads the app through CloudFront and WAF from a private S3 bucket, signs in with Google through Cognito, loads the user's profile picture from Google, and calls API Gateway. A chat Lambda counts each chat and each search, records its usage without content, calls Amazon Bedrock, reads the user's memories, and, after the user approves a call, reaches the AWS Knowledge MCP server or the AWS Web Search tool through an AgentCore Gateway, and checks the sites in search results with Cloudflare and domain registries. A conversations Lambda stores saved chats and memories in DynamoDB and S3 under a KMS key for each user, using a role the user's own ID token unlocks. A daily model check decides which models are offered.](docs/architecture/implemented.svg)
 
 This is what the code creates; [current status](#current-status) says what is deployed. See [the diagram's text version and source](docs/architecture/README.md).
 
@@ -138,6 +138,7 @@ Models run on Amazon Bedrock inside AWS. These send something beyond your own re
 | Sign-in | Google (and Apple, if you turn it on) | Signing in |
 | The browser's request for the profile picture | Google | Using the app |
 | A web search query | AWS's Web Search service. AWS says it is not sent to a third-party search engine or routed outside AWS; how long AWS keeps it is not stated | Search is on and you approve the query |
+| The website names in search results | Cloudflare's filtering DNS, and each domain's registry (RDAP), unless the deployer turns the [checks](docs/web-search-design.md#the-check-of-the-sites-245) off | A search you approved returns results |
 | A tool call's arguments | The tool's server: the AWS Knowledge MCP server, or one the deployer added | Tools are on and you approve the call |
 
 Arguments and queries can include your words. Zero Data Retention covers only what this app stores ([what it still keeps](docs/adr/0001-zero-data-retention.md#consequences)).

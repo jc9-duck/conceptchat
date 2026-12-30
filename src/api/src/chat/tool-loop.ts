@@ -5,8 +5,9 @@
 import type { Message } from '@aws-sdk/client-bedrock-runtime'
 import { allowedTools, cut, inputProblem, runTool, type Allowed } from '../tools/chat-tools'
 import { gatewayName, SEARCH_SERVER_ID } from '../tools/config'
+import type { DomainCheck } from '../tools/domain-check'
 import type { GatewayRequest } from '../tools/gateway'
-import { MAX_SEARCH_RESPONSE_BYTES, MIN_SEARCH_ROOM, searchOutput } from '../tools/web-search'
+import { MAX_SEARCH_RESPONSE_BYTES, MIN_SEARCH_ROOM, searchHosts, searchOutput } from '../tools/web-search'
 import { MAX_RESULT_BYTES, MAX_RESULTS_BYTES, resultBytes, type Call, type Result, type Step, type ToolRun } from './tool-steps'
 import type { Reservation } from './usage'
 
@@ -48,12 +49,14 @@ export interface RunDeps {
   leftMs(): number
   /** Counts one search against its caps. Without it no search is run. */
   countSearch?: () => Promise<Reservation>
+  /** Checks the sites of a search's results. Without it, no source is marked checked. */
+  checkDomains?: DomainCheck
   /** Told just before a call is sent, so that usage records it (#254). */
   sent?: (search: boolean) => void
 }
 
 /** What became of one call. `sized` means the text and sources already fit. */
-type Outcome = Pick<Result, 'status' | 'text' | 'sources' | 'limit'> & { sized?: { truncated: boolean } }
+type Outcome = Pick<Result, 'status' | 'text' | 'sources' | 'limit' | 'dropped'> & { sized?: { truncated: boolean } }
 
 const SEARCH_FAILED: Outcome = { status: 'failed', text: 'The search failed.' }
 
@@ -62,7 +65,7 @@ const SEARCH_FAILED: Outcome = { status: 'failed', text: 'The search failed.' }
  * query, the results, or an error is logged: a fixed code only.
  */
 async function runSearch(
-  { request, countSearch, sent }: RunDeps,
+  { request, countSearch, checkDomains, sent }: RunDeps,
   allowed: Allowed,
   input: Call['input'],
   seconds: number,
@@ -94,7 +97,10 @@ async function runSearch(
     sent?.(true)
     const { ok, text } = await runTool(request, allowed, input, seconds, MAX_SEARCH_RESPONSE_BYTES)
     // An error's text is AWS's: it goes nowhere.
-    const output = ok ? searchOutput(text, Number(allowed.tool.fixedArguments?.maxResults), room) : null
+    const count = Number(allowed.tool.fixedArguments?.maxResults)
+    // Before the model or the user sees a result. Host names from results only.
+    const verdicts = ok ? await checkDomains?.(searchHosts(text, count)) : undefined
+    const output = ok ? searchOutput(text, count, room, verdicts) : null
     if (!output) {
       console.warn('search_failed: reply')
       return SEARCH_FAILED

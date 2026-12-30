@@ -26,6 +26,8 @@ export interface Source {
   title: string
   /** YYYY-MM-DD, if the result's date could be read. */
   publishedDate?: string
+  /** Its site passed every check (#245): the screen may link it. Never saved. */
+  checked?: true
 }
 
 /** Limits on a source list. A search asks for at most this many results. */
@@ -41,6 +43,8 @@ export interface Result {
   sources?: Source[]
   /** Why a search was not run: which cap is reached. */
   limit?: 'day' | 'month'
+  /** How many search results were removed by the site check (#245). */
+  dropped?: number
 }
 
 /** What one result takes of the room for results: its text, and its sources if any. */
@@ -79,17 +83,21 @@ function readCall(value: unknown): Call | null {
 }
 
 function readSource(value: unknown): Source | null {
-  if (!isRecord(value) || !hasOnly(value, ['url', 'title', 'publishedDate'])) return null
-  const { url, title, publishedDate } = value
+  if (!isRecord(value) || !hasOnly(value, ['url', 'title', 'publishedDate', 'checked'])) return null
+  const { url, title, publishedDate, checked } = value
+  if (checked !== undefined && checked !== true) return null
   if (typeof url !== 'string' || url.length > MAX_SOURCE_URL_CHARS) return null
   if (typeof title !== 'string' || title.length > MAX_TITLE_CHARS) return null
   if (publishedDate !== undefined && (typeof publishedDate !== 'string' || publishedDate.length > 10)) return null
-  return { url, title, ...(publishedDate !== undefined && { publishedDate }) }
+  return { url, title, ...(publishedDate !== undefined && { publishedDate }), ...(checked && { checked }) }
 }
 
 function readResult(value: unknown): Result | null {
-  if (!isRecord(value) || !hasOnly(value, ['id', 'status', 'text', 'sources', 'limit'])) return null
-  const { id, status, text, sources, limit } = value
+  if (!isRecord(value) || !hasOnly(value, ['id', 'status', 'text', 'sources', 'limit', 'dropped'])) return null
+  const { id, status, text, sources, limit, dropped } = value
+  if (dropped !== undefined && !(Number.isInteger(dropped) && Number(dropped) >= 1 && Number(dropped) <= MAX_SOURCES)) {
+    return null
+  }
   if (!isId(id) || (status !== 'ran' && status !== 'denied' && status !== 'failed')) return null
   if (typeof text !== 'string') return null
   if (limit !== undefined && limit !== 'day' && limit !== 'month') return null
@@ -101,7 +109,14 @@ function readResult(value: unknown): Result | null {
     list = items as Source[]
   }
   if (resultBytes({ text, sources: list }) > MAX_RESULT_BYTES) return null
-  return { id, status, text, ...(list && { sources: list }), ...(limit !== undefined && { limit }) }
+  return {
+    id,
+    status,
+    text,
+    ...(list && { sources: list }),
+    ...(limit !== undefined && { limit }),
+    ...(dropped !== undefined && { dropped: Number(dropped) }),
+  }
 }
 
 function readList<T>(value: unknown, read: (item: unknown) => T | null): T[] | null {

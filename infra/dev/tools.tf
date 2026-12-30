@@ -192,6 +192,9 @@ locals {
       WEB_SEARCH_DAILY_LIMIT   = tostring(var.web_search_daily_limit_per_user)
       WEB_SEARCH_MONTHLY_LIMIT = tostring(var.web_search_monthly_limit)
       WEB_SEARCH_RESULTS       = tostring(var.web_search_results)
+      # #245: the check of the sites in the results.
+      WEB_SEARCH_DOMAIN_FILTER       = var.web_search_domain_filter
+      WEB_SEARCH_MIN_DOMAIN_AGE_DAYS = tostring(var.web_search_min_domain_age_days)
     } : name => value if var.web_search_enabled
   }
 

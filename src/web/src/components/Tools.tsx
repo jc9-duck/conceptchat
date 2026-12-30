@@ -128,6 +128,11 @@ export function ToolCards({
             )}
             {approval && decided && <p className="message-status">{decided === 'approve' ? 'Approved.' : 'Not allowed.'}</p>}
             {result && call.refused === undefined && <Outcome search={search} result={result} />}
+            {result?.dropped !== undefined && (
+              <p className="message-status">
+                {result.dropped === 1 ? '1 result was' : `${result.dropped} results were`} removed by the site check.
+              </p>
+            )}
           </li>
         )
       })}

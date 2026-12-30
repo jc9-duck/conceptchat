@@ -2,7 +2,7 @@
 
 What could go wrong with OpenChat, what stops it, and what does not (#37).
 
-Written on 2026-12-28 and reviewed again on 2026-12-29, from the code and OpenTofu on `main` at commit `793e295`, not from the plan. The rows on links after a tool call were updated with the #197 fix, the rows on private vulnerability reporting with #212, and web search was added with #46 (code at `005e2ec`). It is a proof of concept's own review, not an independent audit (#168) or an IAM review (#38). Nothing was run against AWS to write it: "live" results below come from the repository's records. The usage record rows were added with #254.
+Written on 2026-12-28 and reviewed again on 2026-12-29, from the code and OpenTofu on `main` at commit `793e295`, not from the plan. The rows on links after a tool call were updated with the #197 fix, the rows on private vulnerability reporting with #212, web search was added with #46 (code at `005e2ec`), and the check of result sites with #245. It is a proof of concept's own review, not an independent audit (#168) or an IAM review (#38). Nothing was run against AWS to write it: "live" results below come from the repository's records. The usage record rows were added with #254.
 
 The repository is public, so this page leaves out detail that would help someone attack a running copy. Report vulnerabilities as [SECURITY.md](../SECURITY.md) says.
 
@@ -30,7 +30,7 @@ The gaps with the worst outcome if they go wrong, and where each is tracked. The
 | A compromised dependency would run with the owner's AWS rights during a deploy | #177, #6 |
 | An unreviewed change can reach `main`, and an agent's limits are partly only instructions | #7 |
 | The cap counts chats, not money; one user can use all of it; the worst month is over the budget (up to about USD 55 with today's models); the cap has not been tried live | #160, #36, #178 |
-| Web search's controls have mostly not been tried live; queries leave outside Zero Data Retention, web pages can mislead the model, and anyone in the account allowed to call the Gateway can search outside the caps | #244, #245 |
+| Web search's controls have mostly not been tried live; queries leave outside Zero Data Retention, web pages can mislead the model, and anyone in the account allowed to call the Gateway can search outside the caps. A clickable source is only "not known bad" | #244 |
 | Text from a tool can mislead the model; most tool controls have not been tried live | #197, #196 |
 | Memory's tamper and delete controls have not been tried live | #209 |
 | Zero Data Retention depends on account settings that nothing enforces | #176 |
@@ -64,6 +64,7 @@ Lines a request crosses:
 - Lambda to Bedrock, DynamoDB, S3, KMS and STS.
 - With tools on: the chat function to AgentCore Gateway, and the Gateway to a tool server **outside the AWS account**.
 - With web search on: the chat function to the same Gateway, and the Gateway to AWS's web search service, **outside this account**. The results are pages written by anyone.
+- After a search: the chat function to Cloudflare's filtering DNS and to domain registries (RDAP), **outside AWS**, with the host names from the results.
 - The owner's computer to AWS (deployment), and to a server's address when adding it (`npm run tools:add`).
 
 ## Sign-in and the allowlist
@@ -208,8 +209,11 @@ Off unless the deployer sets `web_search_enabled` (#241, #242). The chat functio
 | --- | --- | --- | --- |
 | The query carries private words to the search service | A notice while search is on; each query is shown exactly and approved; 200 characters; hidden characters refused; **no memory is read while search is on** (`handle.ts`, `web-search.ts`, `store.ts`, `web-search.test.ts`, `search.test.tsx`) | A user may approve without reading. Earlier replies may already contain memory text | **Code** |
 | **A web page tells the model what to do** | Results reach the model only as a tool result, after a fixed warning, with snippet lines quoted; every further search or tool call needs approval; no page is fetched | The answer can be wrong or slanted, and injected text in a reply is resent by later turns | **Code** |
-| A made-up, hostile or look-alike source | The source list is built by code from the results; only `http` and `https` with no user name; addresses as the URL parser writes them (`xn--`); hidden characters stripped. The screen shows the site first, as the browser reads it, isolated from the title's text direction (`Sources.tsx`) | No reputation check (#245). A look-alike in the same alphabet still has to be noticed by the reader. The model can attribute a claim to the wrong source | **Code** |
-| **A link carries data out, or leads somewhere hostile** | No source can be clicked, and no link in a reply made with search on or after a call; images are never loaded; the Content Security Policy is unchanged (`Sources.tsx`, `Markdown.tsx`, `search.test.tsx`) | A user can copy an address by hand. A reopened reply that made no call and follows none has clickable links | **Code** |
+| A made-up, hostile or look-alike source | The source list is built by code from the results; only `http` and `https` with no user name; addresses as the URL parser writes them (`xn--`); hidden characters stripped. The screen shows the site first, as the browser reads it, isolated from the title's text direction (`Sources.tsx`) | A look-alike in the same alphabet still has to be noticed by the reader. The model can attribute a claim to the wrong source | **Code** |
+| **A link carries data out, or leads somewhere hostile** | A source can be clicked only if its site passed every check, and no link in a reply made with search on or after a call; images are never loaded; the Content Security Policy is unchanged (`Sources.tsx`, `Markdown.tsx`, `search.test.tsx`) | A user can copy an address by hand. A reopened reply that made no call and follows none has clickable links | **Code** |
+| **A result leads to a malware, phishing, adult or new site** | Before the model or the user sees it, the chat function drops a result whose site Cloudflare's filter blocks (Cloudflare does not promise to block [piracy](web-search-design.md#piracy)) or that was registered under 30 days ago. A source is clickable only if both checks passed; a failure or time-out leaves it "Not checked" (`domain-check.ts`, `web-search.ts`, `domain-check.test.ts`) | **A pass means "not known bad".** Unlisted and hijacked sites, pages on shared hosts, redirects and later changes get through | **Code** |
+| **Result domains go to third parties** | Host names from results only, never a name the model wrote, the query or a path; nothing logged but fixed codes | Cloudflare and the registries learn which sites a search returned. Their own retention applies | **Code** |
+| A browser marks a source checked | `checked` is signed with the rest, and is never saved: the saved format refuses it | A user can change what their own tab shows | **Code** |
 | A source is lost or swapped | Sources are part of the signed state; snippets are cut, never addresses; a result dropped for room is dropped from the model's text too | The browser holds what is saved, so a user can edit their own saved sources | **Code** |
 | Cost or abuse | 50 searches a day per user and 4,000 a month, counted before sending, replays included; 5 calls a reply; the chat cap (`usage.ts`) | **Anyone in the account allowed to call the Gateway can search outside the caps** | **Code** |
 | Queries or results in logs | Fixed codes only; no AWS error text passed on; no Gateway log delivery | A later change could turn logging on | **Code** |
@@ -251,7 +255,6 @@ The chat function now receives the ID token when a user has memory in use. It na
 | #209 | Memory's live checks |
 | #210 | Decide on the chat function's reach for memory |
 | #244 | Web search's live checks |
-| #245 | A reputation check for sources |
 
 ## Keeping this current
 

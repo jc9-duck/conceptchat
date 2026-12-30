@@ -50,9 +50,9 @@ Where the deployer turned them on (#150), a **Tools** button under the message b
 Where the deployer turned it on (#243, [design](../../docs/web-search-design.md#the-screen)), a **Web search** switch is under the message box for a model that passed the tool test, off for every new or opened conversation. While it is on a notice says what leaves this app, that web results may be wrong or hostile, and that memories are off; no memory flag or ID token is sent.
 
 - Each search shows its exact query, with **Approve** and **Don't allow**.
-- The sources are listed under the reply, always in view: the site first, then title, date and full address ([`Sources.tsx`](src/components/Sources.tsx)). Everything in them was written by strangers, so it is shown as text and nothing can be clicked. **Copy message** copies them too.
+- The sources are listed under the reply, always in view: the site first, then title, date and full address ([`Sources.tsx`](src/components/Sources.tsx)). Everything in them was written by strangers, so it is shown as text. An address is a link only if the API marked its source `checked` ([the check](../../docs/web-search-design.md#the-check-of-the-sites-245)); otherwise it says **Not checked**. A call says how many results were removed. **Copy message** copies the sources too.
 - Links in a reply made with search on are written out, as after any tool call.
-- A saved conversation keeps the query and the source links and titles, not the results' text or dates.
+- A saved conversation keeps the query and the source links and titles, not the results' text or dates, nor what was checked: reopened, no source can be clicked.
 
 ### Layout
 
