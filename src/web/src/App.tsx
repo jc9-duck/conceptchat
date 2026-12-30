@@ -16,6 +16,7 @@ import { ToolMenu, ToolNotice } from './components/Tools'
 import { ConversationUsage } from './components/Usage'
 import { Welcome } from './components/Welcome'
 import { welcomeHidden } from './components/welcomeChoice'
+import { Diagnostics } from './diagnostics/Diagnostics'
 import { Version } from './Version'
 
 export function App({
@@ -160,6 +161,7 @@ export function App({
                   <Retention store={store} state={state} />
                   <ConversationUsage state={state} />
                   {apiUrl && <ApiStatus apiUrl={apiUrl} getAccessToken={account.getAccessToken} />}
+                  <Diagnostics />
                 </>
               }
             />

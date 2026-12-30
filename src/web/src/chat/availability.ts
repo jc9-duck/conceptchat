@@ -1,5 +1,6 @@
 // GET /models: the models the daily check passed (#154, #171). Any failure
 // gives null, and the app says the list could not be loaded.
+import { codeFor, recordFailure } from '../diagnostics/log'
 import type { Added } from './catalog'
 import type { ToolServer } from './tools'
 
@@ -24,16 +25,21 @@ const isAdded = (entry: unknown): entry is Added => {
 }
 
 export async function fetchAvailability(apiUrl: string, token: string): Promise<Availability | null> {
+  let response: Response | undefined
+  const fail = () => {
+    recordFailure('GET', '/models', codeFor(response), response)
+    return null
+  }
   try {
-    const response = await fetch(`${apiUrl}/models`, {
+    response = await fetch(`${apiUrl}/models`, {
       headers: { authorization: `Bearer ${token}` },
       cache: 'no-store',
       credentials: 'omit',
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
-    if (!response.ok) return null
+    if (!response.ok) return fail()
     const { checkedAt, added, released, toolServers, default: preferred } = ((await response.json()) ?? {}) as Record<string, unknown>
-    if (!Array.isArray(added) || !added.every(isAdded)) return null
+    if (!Array.isArray(added) || !added.every(isAdded)) return fail()
     const when = typeof checkedAt === 'string' && !Number.isNaN(Date.parse(checkedAt)) ? checkedAt : null
     const dates = Object.entries((released ?? {}) as object).filter(([, value]) => typeof value === 'string')
     const servers = (Array.isArray(toolServers) ? toolServers : []).filter(
@@ -47,6 +53,6 @@ export async function fetchAvailability(apiUrl: string, token: string): Promise<
       released: Object.fromEntries(dates) as Record<string, string>,
     }
   } catch {
-    return null
+    return fail()
   }
 }
