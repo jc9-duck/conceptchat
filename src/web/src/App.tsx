@@ -12,6 +12,7 @@ import { ModelStatus } from './components/ModelStatus'
 import { Retention } from './components/Retention'
 import { SavedList } from './components/SavedList'
 import { SearchNotice, SearchSwitch } from './components/Search'
+import { ThemeButton } from './components/ThemeButton'
 import { Thread } from './components/Thread'
 import { ToolMenu, ToolNotice } from './components/Tools'
 import { ConversationUsage } from './components/Usage'
@@ -118,6 +119,7 @@ export function App({
             <button type="button" className="button" onClick={account.onSignOut}>
               Sign out
             </button>
+            <ThemeButton />
           </div>
         </header>
         <div className={listOpen || memory ? 'body body-with-list' : 'body'}>
