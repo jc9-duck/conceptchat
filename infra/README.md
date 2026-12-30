@@ -1,6 +1,6 @@
 # OpenTofu configuration
 
-**Status of the owner's deployment:** applied, last recorded with [memory](#memory-165) on 2026-12-29, except where a section says otherwise: the [profile picture](#profile-picture-202) change is not recorded as applied. Dated records below say what was checked. A new copy starts at [Deploy your own copy](#deploy-your-own-copy).
+**Status of the owner's deployment:** applied, last recorded with [web search](#web-search-241) on 2026-12-30 (version 0.48.2), except where a section says otherwise: the [profile picture](#profile-picture-202) change is not recorded as applied. Dated records below say what was checked. A new copy starts at [Deploy your own copy](#deploy-your-own-copy).
 
 | Directory | Purpose | State key |
 | --- | --- | --- |
@@ -36,6 +36,8 @@ Nothing here is tied to the original owner's domain or AWS account. Work from yo
 9. Open the address from `tofu -chdir=infra/dev output -raw site_url`, sign in, and pick a model. If none is offered, see [If no model is offered](#if-no-model-is-offered).
 10. [Subscribe to the alarms](#alarms-and-notification).
 11. To let someone save conversations **or use memory**, [map each user to a key](#map-the-users-to-keys) and deploy again. Two KMS keys are created, and [billed](../docs/cost.md#saved-conversations-139), with Cognito whether or not anyone is mapped.
+
+Tools and web search are off by default: see [Tools Gateway](#tools-gateway-150) and [Web search](#web-search-241) to turn them on.
 
 To take it all down, see [Remove everything](#remove-everything). A first deployment of everything into an empty account, in one pass, has not been tried, and neither have the account setup steps below.
 
@@ -82,7 +84,7 @@ Skip what you already have. These steps follow AWS's documentation as read on 20
    aws configure sso
    ```
 
-**Permissions.** `AdministratorAccess` is what this guide assumes. A narrower set has not been worked out. The deploy and its checks manage S3, CloudFront, WAF, `pricingplanmanager`, ACM, Route 53, Cognito, Lambda, CloudWatch and its logs, IAM (roles, policies, an OIDC provider), API Gateway, SNS, DynamoDB, KMS, EventBridge Scheduler, Bedrock, and, with tools on, Bedrock AgentCore. This is the identity you deploy with; the app's own roles are much narrower.
+**Permissions.** `AdministratorAccess` is what this guide assumes. A narrower set has not been worked out. The deploy and its checks manage S3, CloudFront, WAF, `pricingplanmanager`, ACM, Route 53, Cognito, Lambda, CloudWatch and its logs, IAM (roles, policies, an OIDC provider), API Gateway, SNS, DynamoDB, KMS, EventBridge Scheduler, Bedrock, and, with tools or web search on, Bedrock AgentCore. This is the identity you deploy with; the app's own roles are much narrower.
 
 **Set a budget.** Nothing here creates one. In the Billing and Cost Management console, choose **Budgets**, then [create](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-create.html) a monthly cost budget with your email address. It only warns, after a delay, and does not stop spending ([cost inventory](../docs/cost.md#budgets-are-not-a-spending-cap)). If your new user is refused the page, sign in as the root user and [activate IAM access](https://docs.aws.amazon.com/cost-management/latest/userguide/control-access-billing.html) to billing.
 
@@ -572,7 +574,7 @@ Not verified: sign-in from a local dev server, the browser console on the live p
 ### Security and reliability decisions
 
 - **Identity.** Access tokens only, `client_id` checked in the function, tenant from `sub`. No authorizer result cache and no API cache.
-- **Least privilege.** The health and identity roles may only write to their own log groups; the chat role may also invoke the [approved model families](../config/README.md), read the model check's result, update the count table, and, with tools on, call the one Gateway; the model list role may also read the model check's result; the conversations function may only write its logs ([its data access](#saved-conversations-139) comes from the user). Only its routes on these two APIs may invoke each route's function.
+- **Least privilege.** The health and identity roles may only write to their own log groups; the chat role may also invoke the [approved model families](../config/README.md), read the model check's result, update the count table, and, with tools or web search on, call the one Gateway; the model list role may also read the model check's result; the conversations function may only write its logs ([its data access](#saved-conversations-139) comes from the user). Only its routes on these two APIs may invoke each route's function.
 - **Throttling.** Per method (every method except `POST /chat`, which is [lower](#settings)): 2 requests a second (burst 10) live, 1 (burst 5) local. It bounds cost and load for everyone together, so heavy abuse of `/health` or the API can also throttle real use. There is no WAF on the API.
 - **Logging.** Access logs hold request ID, time, method, route, status, size, latency, and error type, for 14 days. No addresses, headers, query strings, or bodies. Execution logging and data tracing are off.
 - **Endpoints.** The default `execute-api` addresses are public; there is no custom API domain.
@@ -741,7 +743,7 @@ Whether a brand new account's Bedrock and Lambda quotas are enough has not been 
 
 ## Tools Gateway (#150)
 
-`tools_enabled = true` creates an AgentCore Gateway to the MCP servers in [`config/tools.json`](../config/tools.json), and a role with no permissions (unless [web search](#web-search-241) is on). It also gives the chat function permission to call it, a random signing key for approvals, and a larger request burst. The chat function calls it only for a request that turns a server on, with the **Tools** button. The key is in the OpenTofu state. Read the [threat review](../docs/mcp-tools-review.md) first.
+`tools_enabled = true` creates an AgentCore Gateway to the MCP servers in [`config/tools.json`](../config/tools.json), and a role with no permissions (unless [web search](#web-search-241) is on). It also gives the chat function permission to call it, a random signing key for approvals, and a larger request burst (web search brings these too). The chat function calls it only for a request that turns a server on, with the **Tools** button, or search on, with the **Web search** switch. The key is in the OpenTofu state. Read the [threat review](../docs/mcp-tools-review.md) first.
 
 1. Add `tools_enabled = true` to `infra/dev/terraform.tfvars`.
 2. From an up-to-date `main`, run `bash infra/deploy.sh`. The plan should add one role, one Gateway, and one target for each server, including [your own](../config/README.md#your-own-servers). If the Gateway fails because it cannot assume the new role, run it again.
@@ -756,7 +758,7 @@ It lists what the Gateway offers, compares that with the file, and calls the all
 
 **Trying it in the app:** run `bash infra/deploy.sh`, pick a model that passed the tool test (the default has), open **Tools**, turn on a server, and ask something it can look up, such as "Search the AWS docs: what is an AgentCore Gateway?". Approve the call and check that a result and an answer appear.
 
-**Adding it to the app's cost and limits:** approvals send one request after another, so the chat burst is 8 (live) and 6 (local) while tools are on. Tool tests add to the daily model check ([cost](../docs/cost.md#chat-f-29-f-30)). Live checks: [#196](https://github.com/jc9-duck/openchat/issues/196).
+**Adding it to the app's cost and limits:** approvals send one request after another, so the chat burst is 8 (live) and 6 (local) while tools or web search are on. Tool tests add to the daily model check ([cost](../docs/cost.md#chat-f-29-f-30)). Live checks: [#196](https://github.com/jc9-duck/openchat/issues/196).
 
 **Turning it off:** set `tools_enabled = false` and apply; the targets, permission and key are removed, and the Gateway and role too unless web search is on. Nothing is stored in them.
 
@@ -764,7 +766,9 @@ It lists what the Gateway offers, compares that with the file, and calls the all
 
 ## Web search (#241)
 
-`web_search_enabled = true` adds AWS's Web Search connector to the tools Gateway as the target `web-search`, and lets the Gateway's role invoke that one tool. It creates the Gateway and role if `tools_enabled` is off. The chat function then accepts search, with each query approved by the user, and the web app shows a **Web search** switch for models that passed the tool test ([design](../docs/web-search-design.md)). The app and the chat function are updated by the same `deploy.sh`. `web_search_daily_limit_per_user` (50), `web_search_monthly_limit` (4000) and `web_search_results` (5) set the caps and the size of a search; deploy after changing one. `web_search_blocked_domains` lists domains no search returns. `aws_region` must be one AWS offers it in; the default is. Searches: 5,000 a month free, then USD 7 per 1,000 ([cost](../docs/cost.md)). The target was applied and checked on 2026-12-30.
+`web_search_enabled = true` adds AWS's Web Search connector to the tools Gateway as the target `web-search`, and lets the Gateway's role invoke that one tool. It creates the Gateway and role if `tools_enabled` is off. The chat function then accepts search, with each query approved by the user, and the web app shows a **Web search** switch for models that passed the tool test ([design](../docs/web-search-design.md)). The app and the chat function are updated by the same `deploy.sh`. `web_search_daily_limit_per_user` (50), `web_search_monthly_limit` (4000) and `web_search_results` (5) set the caps and the size of a search; deploy after changing one. `web_search_blocked_domains` lists domains no search returns. `aws_region` must be one AWS offers it in; the default is. Searches: 5,000 a month free, then USD 7 per 1,000 ([cost](../docs/cost.md)).
+
+**Record (2026-12-30, owner's deployment):** the target was applied and `search:check` passed with `InvokeWebSearch` alone ([#241](https://github.com/jc9-duck/openchat/issues/241)). The chat function and screen were then deployed (version 0.48.2), and a second plan showed no changes. The owner searched from the app while signed in and it worked; the other [live checks](https://github.com/jc9-duck/openchat/issues/244) are open. Blocked domains have not been tried.
 
 **The first deploy with the chat side (#242)** adds settings to the chat, model list and model check functions and permission for chat to call the Gateway. With `tools_enabled` already on, nothing should be destroyed or replaced. With it off, it also adds the signing key, and models get tools only after a check: use `bash infra/deploy.sh --check-models`.
 
@@ -796,9 +800,9 @@ It lists what the Gateway offers, compares that with the file, and calls the all
 
 5. To check blocking: add one domain that the first run returned to `web_search_blocked_domains`, deploy again, and run the check with that domain after the address. It fails if the domain still appears. Then restore your list.
 
-6. In the app, pick a model that offers **Web search**, turn it on, ask about today's weather somewhere, and check: the notice shows; the query is shown before anything is sent; the sources show their sites and cannot be clicked; the reply says how old the information is. Then turn Zero Data Retention off, reload, open the saved conversation, and check the query and sources are there and search is off.
+6. In the app (the full list of checks is on [#244](https://github.com/jc9-duck/openchat/issues/244)), pick a model that offers **Web search**, turn it on, ask about today's weather somewhere, and check: the notice shows; the query is shown before anything is sent; the sources show their sites and cannot be clicked; the reply says how old the information is. Then turn Zero Data Retention off, reload, open the saved conversation, and check the query and sources are there and search is off.
 
-Your own identity needs `bedrock-agentcore:InvokeGateway`. If the search is refused for the Gateway's role, see [why one permission is left out](../docs/web-search-design.md#the-gateway-target-step-1). If the target fails to create, read its status reason in the AgentCore console. `npm run tools:check` lists the search tool as "not allowed", which is expected.
+Your own identity needs `bedrock-agentcore:InvokeGateway`. If the search is refused for the Gateway's role, see [why one permission is left out](../docs/web-search-design.md#the-gateway-target). If the target fails to create, read its status reason in the AgentCore console. `npm run tools:check` lists the search tool as "not allowed", which is expected.
 
 **Turning it off:** set `web_search_enabled = false` and deploy. The target and permission are removed, and the Gateway too if tools are off.
 

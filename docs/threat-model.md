@@ -2,9 +2,7 @@
 
 What could go wrong with OpenChat, what stops it, and what does not (#37).
 
-Written on 2026-12-28 and reviewed again on 2026-12-29, from the code and OpenTofu on `main` at commit `793e295`, not from the plan. The rows on links after a tool call were updated with the #197 fix, and the rows on private vulnerability reporting with #212. It is a proof of concept's own review, not an independent audit (#168) or an IAM review (#38). Nothing was run against AWS to write it: "live" results below come from the repository's records.
-
-The usage record rows were added with #254.
+Written on 2026-12-28 and reviewed again on 2026-12-29, from the code and OpenTofu on `main` at commit `793e295`, not from the plan. The rows on links after a tool call were updated with the #197 fix, the rows on private vulnerability reporting with #212, and web search was added with #46 (code at `005e2ec`). It is a proof of concept's own review, not an independent audit (#168) or an IAM review (#38). Nothing was run against AWS to write it: "live" results below come from the repository's records. The usage record rows were added with #254.
 
 The repository is public, so this page leaves out detail that would help someone attack a running copy. Report vulnerabilities as [SECURITY.md](../SECURITY.md) says.
 
@@ -18,7 +16,7 @@ The repository is public, so this page leaves out detail that would help someone
 
 A test with simulated AWS shows what the code asks for, not what AWS enforces. The checks on the OpenTofu files (`conversations.test.ts`, "infrastructure") only match text.
 
-Deployed is not the same as tested. The [README](../README.md#current-status) records tools and memory as deployed, and no record says that the profile picture (#202) or the note that chat cannot save a memory (#206) is. Unticked items in #145, #178, #196 and #209 are not counted as live.
+Deployed is not the same as tested. The [README](../README.md#current-status) records tools, memory and web search as deployed, and no record says that the profile picture (#202) or the note that chat cannot save a memory (#206) is. Unticked items in #145, #178, #196, #209 and #244 are not counted as live. For web search, what is live is the owner's scripted search through the Gateway and one search from the app (weather prompt), both on 2026-12-30. That shows search working, not the controls in the tables, which stay marked **Code**.
 
 ## Highest risks
 
@@ -32,6 +30,7 @@ The gaps with the worst outcome if they go wrong, and where each is tracked. The
 | A compromised dependency would run with the owner's AWS rights during a deploy | #177, #6 |
 | An unreviewed change can reach `main`, and an agent's limits are partly only instructions | #7 |
 | The cap counts chats, not money; one user can use all of it; the worst month is over the budget (up to about USD 55 with today's models); the cap has not been tried live | #160, #36, #178 |
+| Web search's controls have mostly not been tried live; queries leave outside Zero Data Retention, web pages can mislead the model, and anyone in the account allowed to call the Gateway can search outside the caps | #244, #245 |
 | Text from a tool can mislead the model; most tool controls have not been tried live | #197, #196 |
 | Memory's tamper and delete controls have not been tried live | #209 |
 | Zero Data Retention depends on account settings that nothing enforces | #176 |
@@ -42,7 +41,7 @@ The gaps with the worst outcome if they go wrong, and where each is tracked. The
 - Saved conversations and memories.
 - Sessions: access, ID and refresh tokens, and the temporary AWS credentials they unlock.
 - Money: every model call is billed.
-- What a tool call sends out, and the two signing keys for tool approvals and memories.
+- What a tool call or web search sends out, and the two signing keys for tool approvals and memories.
 - The AWS account, the OpenTofu state (it holds the Google client secret, the allowed addresses and the signing keys), and the code that gets deployed.
 
 ## Who is trusted, and where the lines are
@@ -51,7 +50,7 @@ The gaps with the worst outcome if they go wrong, and where each is tracked. The
 | --- | --- | --- |
 | A stranger on the internet | Nothing | Everything |
 | An approved user (one or two people) | Their own chats, saved data and tool approvals, within the caps | Another user's data; unlimited spending |
-| Model output, tool results, and anything pasted into a chat | Nothing | Running code, loading content, choosing actions on their own |
+| Model output, tool results, web search results, and anything pasted into a chat | Nothing | Running code, loading content, choosing actions on their own |
 | The browser | Holding its own user's tokens | Naming a user, key, model setting or limit |
 | The Lambda functions | Seeing plaintext while handling a request | Reaching saved data without the user's own token |
 | The AWS account owner | Everything, in the end: they can change policies and code | |
@@ -64,6 +63,7 @@ Lines a request crosses:
 - Browser to `lh3.googleusercontent.com`, for the profile picture.
 - Lambda to Bedrock, DynamoDB, S3, KMS and STS.
 - With tools on: the chat function to AgentCore Gateway, and the Gateway to a tool server **outside the AWS account**.
+- With web search on: the chat function to the same Gateway, and the Gateway to AWS's web search service, **outside this account**. The results are pages written by anyone.
 - The owner's computer to AWS (deployment), and to a server's address when adding it (`npm run tools:add`).
 
 ## Sign-in and the allowlist
@@ -85,7 +85,7 @@ Lines a request crosses:
 | Naming another user in a request | Identity comes only from verified claims; unexpected fields are refused (`claims.ts`, `limits.ts`) | | **Code** |
 | Another website calling the API in a user's browser | Each API allows one origin; tokens are sent as headers, not cookies (`http.ts`, `api.tf`) | CORS does not limit non-browser clients; tokens do | Foreign origin **Live** on 2026-12-25; `X-Id-Token` on `/chat` is newer |
 | Leaking detail in errors or logs | Fixed codes only; access logs hold no headers, bodies or addresses (`handle.ts`, `api.tf`, `chat.test.ts`) | | Access log **Live**; function logs are Code |
-| Flooding the API | Per-method throttles (`api.tf`); chat's burst is 8 (live) and 6 (local) with tools on | They are shared by everyone, so heavy traffic can affect real use, and they are [not a spending cap](cost.md#budgets-are-not-a-spending-cap). No WAF on the API (#36, #160) | **No** |
+| Flooding the API | Per-method throttles (`api.tf`); chat's burst is 8 (live) and 6 (local) with tools or web search on | They are shared by everyone, so heavy traffic can affect real use, and they are [not a spending cap](cost.md#budgets-are-not-a-spending-cap). No WAF on the API (#36, #160) | **No** |
 
 ## Chat and its caps (denial of wallet)
 
@@ -126,7 +126,7 @@ There is one KMS key per user, for saved conversations and memories. This demons
 
 ## Zero Data Retention
 
-With the toggle on, this app does not store the conversation: no messages, titles or tool calls. **It still stores any [memory](#memory) the user adds**, and an approved tool call still sends its arguments to the tool's server.
+With the toggle on, this app does not store the conversation: no messages, titles or tool calls. **It still stores any [memory](#memory) the user adds**, and an approved tool call still sends its arguments to the tool's server, and an approved search its query to AWS's web search service.
 
 | Threat | What stops it today | What does not | Tested |
 | --- | --- | --- | --- |
@@ -134,7 +134,7 @@ With the toggle on, this app does not store the conversation: no messages, title
 | Content lands in the usage record (#254) | The record takes a fixed set of fields; the only one from the browser is a conversation ID in UUID form (`audit/record.ts`, `limits.ts`, `audit.test.ts`) | A change could add a field; tests cover today's | **Code** |
 | Content lands in logs | Fixed codes only; no error messages from Bedrock are logged | A change could add a log line; tests cover only today's paths | **Code** (#178) |
 | Bedrock keeps content | No invocation logging is configured by this project; offered families are not on AWS's abuse-retention list (read 2026-12-28) | Neither account setting is enforced. AWS may store and review suspected child sexual abuse material whatever the setting (#176) | Logging checked once by hand, 2026-12-26 |
-| People read more into the name | The app and ADR say what is still kept: sign-in record, request metadata, firewall request samples, chat counts, usage records ([the list](data-kept.md), linked from the switch), memories (also said at the switch, #220), and what a tool server keeps; the ADR also names CloudTrail key use | The browser still holds the conversation while the tab is open | **No** |
+| People read more into the name | The app and ADR say what is still kept: sign-in record, request metadata, firewall request samples, chat counts, usage records ([the list](data-kept.md), linked from the switch), memories (also said at the switch, #220), and what a tool server or web search keeps (said while search is on); the ADR also lists the search counts, which hold the user's ID for 7 days; the ADR also names CloudTrail key use | The browser still holds the conversation while the tab is open | **No** |
 
 ## Usage records
 
@@ -250,6 +250,8 @@ The chat function now receives the ID token when a user has memory in use. It na
 | #197 | Gaps left after tools: server terms, untested paths |
 | #209 | Memory's live checks |
 | #210 | Decide on the chat function's reach for memory |
+| #244 | Web search's live checks |
+| #245 | A reputation check for sources |
 
 ## Keeping this current
 

@@ -1,6 +1,6 @@
 # Cost inventory
 
-What OpenChat is expected to be charged for. **In the owner's deployment, the OpenTofu state bucket, static frontend, Cognito sign-in, the base API, chat (F-29, F-30), saved conversations (#139), the model check, the tools Gateway (#150), and memory (#165) have been applied.** No costs have been measured per service: every figure here is an expectation. It lists cost drivers from the approved plan; check the linked AWS pricing pages for current rates and free-tier terms. Update it in the same PR as any change that adds a cost driver.
+What OpenChat is expected to be charged for. **In the owner's deployment, the OpenTofu state bucket, static frontend, Cognito sign-in, the base API, chat (F-29, F-30), saved conversations (#139), the model check, the tools Gateway (#150), memory (#165), and web search (#46, 2026-12-30) have been applied.** No costs have been measured per service: every figure here is an expectation. It lists cost drivers from the approved plan; check the linked AWS pricing pages for current rates and free-tier terms. Update it in the same PR as any change that adds a cost driver.
 
 ## Inventory
 
@@ -22,8 +22,8 @@ What OpenChat is expected to be charged for. **In the owner's deployment, the Op
 | [CloudWatch Logs](https://aws.amazon.com/cloudwatch/pricing/) | Log ingestion and retention | Usage | Explicit retention period on every log group; no prompt or completion logging |
 | [Route 53](https://aws.amazon.com/route53/pricing/) | DNS queries. Alias queries to CloudFront are not charged. A hosted zone has its own monthly charge. Custom domain only | Usage | Reuse your existing zone; alias records; or [use the CloudFront address](../infra/README.md#choose-your-address) and no Route 53 |
 | [AWS WAF](https://aws.amazon.com/waf/pricing/) | One web ACL and one rate-based rule | Covered by the CloudFront Free plan | Billed separately if the plan is not in place (see below) |
-| [AgentCore Gateway](https://aws.amazon.com/bedrock/agentcore/pricing/) (#150) | Tool lists and calls, USD 0.005 per 1,000. No hourly or monthly charge | Usage | Off by default (`tools_enabled`); no semantic search, stored credential, or log delivery. Chat calls it only for approved calls, at most 5 in a reply |
-| [AgentCore Web Search](https://aws.amazon.com/bedrock/agentcore/pricing/) (#241) | First 5,000 queries a month free, shared by the organization, then USD 7 per 1,000. No hourly or monthly charge | Usage | Off by default (`web_search_enabled`). Chat searches only after the user approves each query, at most 50 a day per user and 4,000 a month ([caps](web-search-design.md#cost), #242; chat and screen (#243) are not recorded as deployed). The owner's check makes one search a run, outside the caps |
+| [AgentCore Gateway](https://aws.amazon.com/bedrock/agentcore/pricing/) (#150) | Tool lists and calls, USD 0.005 per 1,000. No hourly or monthly charge | Usage | Off by default (`tools_enabled`, or `web_search_enabled`); no semantic search, stored credential, or log delivery. Chat calls it only for approved calls and searches, at most 5 in a reply |
+| [AgentCore Web Search](https://aws.amazon.com/bedrock/agentcore/pricing/) (#241) | First 5,000 queries a month free, shared by the organization, then USD 7 per 1,000. No hourly or monthly charge | Usage | Off by default (`web_search_enabled`). Chat searches only after the user approves each query, at most 50 a day per user and 4,000 a month ([caps](web-search-design.md#cost)). The owner's check makes one search a run, outside the caps |
 | Any always-on resource (NAT gateway, EC2, containers, load balancer, provisioned concurrency) | Hourly, even when idle | **Fixed** | **Avoid.** Needs an explicit, reviewed decision |
 
 ## Sign-in (F-13, F-14)
@@ -128,6 +128,7 @@ Example, Nemotron 3 Super with tools and memory: 121,600 x 0.15 / 1,000,000 = US
 - **Higher memory settings.** At the most OpenTofu accepts (50 memories of 1,000 characters) memory is about 151,000 bytes, five times the default.
 - **Your own tool servers** (`config/tools.local.json`). Their definitions are input on every message with that server on, and nothing limits their total size.
 - **Tokens a model adds itself**, such as its chat template or tool instructions. These are not bytes the app sends and were not measured.
+- Web searches: at most USD 28 a month at the 4,000 [search cap](web-search-design.md#cost), and USD 0 while the free 5,000 is unused elsewhere in the organization.
 - Gateway calls (about USD 0.05 a month at the cap), API Gateway, DynamoDB, KMS, logs, and the [model check](#model-check-154-162). Lambda and DynamoDB rates are small beside the model charges; only the Lambda time rate was re-read on 2026-12-29.
 
 #### The limits
@@ -142,7 +143,7 @@ Example, Nemotron 3 Super with tools and memory: 121,600 x 0.15 / 1,000,000 = US
 
 **Without the cap**, the throttles alone would allow about 390,000 chats a month: roughly USD 4,000 if every one were the largest plain chat, or USD 11,000 with tools and memory. Throttling is not a cap; the count is.
 
-**What the cap does not cover:** API requests that never reach the model (see [Abuse](#base-api-f-16-f-17)), and any other use of Bedrock in the account. The `chat-volume` alarm fires at 30 chat requests in an hour. Running the [probe](../config/README.md#probe) is outside the cap: one or two small calls for each model and effort level, expected under USD 0.01 in all. The owner's [tool-use probe](tool-use-results.md#calls-and-cost) (#150) is outside it too: 3 calls for each model and effort level, a few cents at most expected. So is the [model check](#model-check-154-162).
+**What the cap does not cover:** API requests that never reach the model (see [Abuse](#base-api-f-16-f-17)), and any other use of Bedrock in the account. The `chat-volume` alarm fires at 30 chat requests in an hour. Running the [probe](../config/README.md#probe) is outside the cap: one or two small calls for each model and effort level, expected under USD 0.01 in all. The owner's [tool-use probe](tool-use-results.md#calls-and-cost) (#150) is outside it too: 3 calls for each model and effort level, a few cents at most expected. So is the [model check](#model-check-154-162). Searches have their own [caps](web-search-design.md#caps); the owner's `search:check` is outside them.
 
 ## Model check (#154, #162)
 
@@ -158,7 +159,7 @@ Each run asks each [discovered model](../config/README.md#which-models-are-offer
 
 **Chat with tools (#150).** Every model call, including each continuation after an approval, counts against the cap, so a reply with one approved call uses 2 chats and one with five separate calls uses 6. The chat function is billed while it waits for a tool. A request that continues a reply can hold up to 64 KB from the browser and 24 KB of new results, so the largest one costs two to three times a plain chat, and the [worst month](#worst-month-at-the-cap) goes from about USD 21 to **about USD 43** without memory and **USD 55** with it. The owner kept the caps when the estimate was about USD 42 (#150). The signing key is a random value in the function's settings: no secret service, no charge.
 
-**Tool tests (#150), only with `tools_enabled`.** Each model and level is tested once, with 3 calls, when it first passes; a failure is tested once more. The owner's probe of 16 models made 71 calls for about USD 0.0034. Worst case for 40 pairs, every call using its whole output: about USD 1.20 with today's prices or less, and about USD 3.60 at the price limit, once. A new test version tests them all again.
+**Tool tests (#150), only with `tools_enabled` or `web_search_enabled`.** Each model and level is tested once, with 3 calls, when it first passes; a failure is tested once more. The owner's probe of 16 models made 71 calls for about USD 0.0034. Worst case for 40 pairs, every call using its whole output: about USD 1.20 with today's prices or less, and about USD 3.60 at the price limit, once. A new test version tests them all again.
 
 A deploy adds a run only with `--check-models`, or when it creates the check. These are estimates from AWS's prices; nothing has been measured. The bounds are the price limit, the schedule (once a day), no rerun of a failed run, at most one retry of a request, `chat_max_output_tokens`, and the time limit of each call. The worst-case row uses prices like today's. At the price limit, a model priced mostly on output can cost up to USD 0.03 a call, so 40 such pairs would be about USD 1.20 a run and USD 37 a month. The chat cap does not count these calls, so add them to the [capped figures](#chat-f-29-f-30). `chat_enabled = false` stops them.
 
