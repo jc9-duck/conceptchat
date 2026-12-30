@@ -39,7 +39,7 @@ Request body, and nothing else is accepted (no system prompt or token limit):
 
 `model` and `effort` are optional. Without them the [default model](../../config/README.md#the-default-model) and Medium, or the closest level, apply. Both must be offered by the last [model check](../../config/README.md#daily-check); this is checked before the chat is counted. `effort` is refused for a model with no levels.
 
-Turns start and end with the user and alternate. At most 20 messages, 4,000 characters for a user message, 20,000 for an assistant one, and 32 KB in all. Nothing is stored: the browser resends recent turns, so a user could alter earlier "assistant" text. That affects only their own chat.
+Turns start and end with the user and alternate. At most 20 messages, 4,000 characters for a user message, 20,000 for an assistant one, and 32 KB in all. No content is stored: the browser resends recent turns, so a user could alter earlier "assistant" text. That affects only their own chat.
 
 Success is status 200 with `application/x-ndjson`, one JSON object per line:
 
@@ -82,7 +82,7 @@ The code is in [`chat/tool-loop.ts`](src/chat/tool-loop.ts). Only tools in [`con
 
 ### Web search
 
-With `web_search_enabled`, `tools` may also hold `web-search`, and no memory is read for that request. A search's `tool_result` carries `sources`, built by [`web-search.ts`](src/tools/web-search.ts) from the results, or `limit` when a search cap is reached ([contract](../../docs/web-search-design.md#the-contract)). Each search is counted per user per day and for everyone per month before it is sent. Queries, results, and AWS's error text are never logged.
+With `web_search_enabled`, `tools` may also hold `web-search`, no memory is read for that request, and the model is told the current date and time (UTC) in the system text ([why](../../docs/web-search-design.md#the-date-and-time)). A search's `tool_result` carries `sources`, built by [`web-search.ts`](src/tools/web-search.ts) from the results, or `limit` when a search cap is reached ([contract](../../docs/web-search-design.md#the-contract)). Each search is counted per user per day and for everyone per month before it is sent. Queries, results, and AWS's error text are never logged.
 
 ## Model check
 

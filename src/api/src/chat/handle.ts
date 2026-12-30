@@ -13,6 +13,7 @@ import { idTokenOf, subjectOf } from '../session'
 import { toCall, toolSpecs } from '../tools/chat-tools'
 import { SEARCH_SERVER_ID, type Server } from '../tools/config'
 import type { GatewayRequest } from '../tools/gateway'
+import { searchNote } from '../tools/web-search'
 import { replyIdOf, sign, verify } from './approval'
 import { findChoice, type Choice, type Refusal } from './catalog'
 import { readRequest } from './limits'
@@ -86,8 +87,8 @@ async function offeredChoice(
  * With `memory`, the reply starts with `{"type":"memory","count":n}`: how many
  * saved memories the model was given, with `unavailable` if any could not be.
  *
- * With web search on (docs/web-search-design.md), no memory is read, and a
- * search's `tool_result` carries its `sources`.
+ * With web search on (docs/web-search-design.md), no memory is read, the model
+ * is told the date and time, and a search's `tool_result` carries its `sources`.
  *
  * With tools (docs/mcp-tools-design.md): `tool_calls` comes before a `done`
  * whose stopReason is `tool_use`, and a request that continues the reply starts
@@ -190,7 +191,9 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
       }
     }
     const told = memory && { type: 'memory', count: memory.texts.length, ...(memory.unreadable && { unavailable: true }) }
-    const system = systemText(memory?.texts ?? [], tools !== undefined)
+    const system = [systemText(memory?.texts ?? [], tools !== undefined), ...(searching ? [searchNote(deps.now())] : [])].join(
+      '\n\n',
+    )
     const specs = tools && toolSpecs(tools)
 
     // Recorded before any tool or model is called, at the most this can cost.
@@ -213,7 +216,7 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
             price,
             // A token is at least a byte. Results not yet in hand count in full.
             maxInputTokens:
-              jsonBytes([turns, system ?? '', specs ?? [], toolRun?.steps ?? []]) +
+              jsonBytes([turns, system, specs ?? [], toolRun?.steps ?? []]) +
               (approved.length ? MAX_RESULTS_BYTES : 0),
             maxOutputTokens: maxTokens,
             searches: approved.filter((call) => call.server === SEARCH_SERVER_ID).length,

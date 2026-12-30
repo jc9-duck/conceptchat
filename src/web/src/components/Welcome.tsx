@@ -70,6 +70,10 @@ export function Welcome({ onClose }: { onClose: () => void }) {
           also keeps a short sample of web requests, including IP addresses.
         </p>
         <p>
+          Usage details, not your messages, may also be recorded even while it is on: who, when, which model, token
+          counts, and estimated cost. The line under the switch says what this copy records.
+        </p>
+        <p>
           Amazon Bedrock processes every message, and AWS may check it automatically for abuse. AWS does not list any
           model offered here among those whose prompts and replies it keeps for{' '}
           <a href={ABUSE_DETECTION} target="_blank" rel="noreferrer">
@@ -83,7 +87,13 @@ export function Welcome({ onClose }: { onClose: () => void }) {
           sent to that tool’s server, outside this app. That server has its own retention rules, and Zero Data Retention does not cover it.
         </p>
         <p>
-          If you turn Zero Data Retention off, the conversation is saved, including any tool calls and their results,
+          Some copies also offer web search, off until you turn it on. You approve each query before it is sent to AWS’s
+          web search service. Zero Data Retention does not cover it, and AWS does not say how long it keeps a query. Web
+          results may be wrong or hostile.
+        </p>
+        <p>
+          If you turn Zero Data Retention off, the conversation is saved, including any tool calls and their results (for
+          a web search, only the query and source links),
           encrypted with a key for your account. This is
           not end-to-end encryption: the server reads your messages, and whoever runs this copy of OpenChat could change
           who has access. Turning it back on deletes the saved copy, after asking you.

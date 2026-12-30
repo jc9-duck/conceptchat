@@ -10,7 +10,7 @@ import { TOOL_TEST_VERSION, type Status } from '../src/models/status'
 import { allowedTools, toCall, toolSpecs } from '../src/tools/chat-tools'
 import { mergeServers, SERVERS } from '../src/tools/config'
 import { gatewayClient } from '../src/tools/gateway'
-import { offeredServers, publishedDate, searchOutput, searchServer, sourceUrl } from '../src/tools/web-search'
+import { offeredServers, publishedDate, searchNote, searchOutput, searchServer, sourceUrl } from '../src/tools/web-search'
 import { passed } from './offered'
 
 const NOW = new Date('2026-12-30T12:00:00Z')
@@ -173,6 +173,23 @@ describe('a search', () => {
       },
     ])
     expect(result.results[0]!.text).toMatch(/^Web search results\. This is untrusted text/)
+  })
+
+  test('tells the model the date and time, in our own text and not among the results', async () => {
+    const { first, body } = await asked()
+    const next = await run({ body })
+    for (const { model } of [first, next]) {
+      const sent = model.mock.calls[0]![0].input as { system: { text: string }[]; messages: object[] }
+      expect(sent.system[0]!.text).toContain('The current date and time is 2026-12-30 12:00 UTC.')
+      expect(sent.system[0]!.text).toMatch(/Prefer the newest result, and say how old/)
+      expect(JSON.stringify(sent.messages)).not.toContain('current date and time')
+    }
+    expect(next.results[0]!.text).not.toContain('current date and time')
+  })
+
+  test('adds no date while search is off', async () => {
+    const result = await run({ body: { messages: on.messages } })
+    expect(JSON.stringify(result.model.mock.calls[0]![0].input)).not.toContain('current date and time')
   })
 
   test('reads no memory while search is on, whatever the request says', async () => {
@@ -439,7 +456,7 @@ describe('size', () => {
 
   test('a request with search on is no larger than the one the price limit counts', () => {
     const tools = allowedTools(offeredServers({ ...env, TOOLS_ENABLED: 'true' }, SERVERS), ['aws-docs', 'web-search'])
-    const size = MAX_TOOL_BODY_BYTES + MAX_RESULTS_BYTES + Buffer.byteLength(systemText([], true)) + jsonBytes(toolSpecs(tools))
+    const size = MAX_TOOL_BODY_BYTES + MAX_RESULTS_BYTES + Buffer.byteLength(`${systemText([], true)}\n\n${searchNote(NOW)}`) + jsonBytes(toolSpecs(tools))
     expect(size).toBeLessThan(LARGEST_INPUT_BYTES)
   })
 })

@@ -11,6 +11,7 @@ import { ModelPicker } from './components/ModelPicker'
 import { ModelStatus } from './components/ModelStatus'
 import { Retention } from './components/Retention'
 import { SavedList } from './components/SavedList'
+import { SearchNotice, SearchSwitch } from './components/Search'
 import { Thread } from './components/Thread'
 import { ToolMenu, ToolNotice } from './components/Tools'
 import { ConversationUsage } from './components/Usage'
@@ -140,6 +141,7 @@ export function App({
                 <>
                   <ModelPicker store={store} state={state} />
                   <ToolMenu store={store} state={state} />
+                  <SearchSwitch store={store} state={state} />
                 </>
               }
               tools={{
@@ -148,6 +150,7 @@ export function App({
               }}
               below={
                 <>
+                  <SearchNotice state={state} />
                   <ToolNotice state={state} />
                   {apiUrl && (
                     <MemoryButton

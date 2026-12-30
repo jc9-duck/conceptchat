@@ -23,6 +23,16 @@ export const MAX_SEARCH_RESPONSE_BYTES = 256 * 1024
 /** With less room than this for text and sources, a search is not sent. */
 export const MIN_SEARCH_ROOM = 1024
 
+/**
+ * A model is not told the date, and results about today can be days apart in
+ * age. Our own words, sent as system text while search is on: never among the
+ * results, which are untrusted.
+ */
+export const searchNote = (now: Date) =>
+  `The current date and time is ${now.toISOString().slice(0, 16).replace('T', ' ')} UTC. ` +
+  'Web search results can be old copies of a page, sometimes by days. Prefer the newest result, ' +
+  'and say how old the information you use is, or that its age is unknown.'
+
 /** The one tool. The model sets `query`; the number of results is ours. */
 export function searchServer(wanted: string | undefined): Server {
   const number = Number(wanted)

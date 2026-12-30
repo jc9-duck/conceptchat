@@ -3,10 +3,12 @@ import type { ReactNode } from 'react'
 import { Composer } from './Composer'
 import { CopyButton } from './CopyButton'
 import { Markdown } from './Markdown'
+import { Sources } from './Sources'
 import { ToolCards } from './Tools'
 import { ReplyUsage } from './Usage'
 import { Waiting } from './Waiting'
 import type { Approval } from '../chat/history'
+import { searchesOf, sourcesText } from '../chat/sources'
 import type { Decision, ToolStep } from '../chat/tools'
 import type { Spend } from '../chat/usage'
 
@@ -52,6 +54,8 @@ export function Thread({
             const text = message.content.map((part) => (part.type === 'text' ? part.text : '')).join('')
             const reply = message.role === 'assistant'
             const arriving = reply && message.status?.type === 'running'
+            const searches = searchesOf(steps ?? [])
+            const copied = [text, sourcesText(searches)].filter(Boolean).join('\n\n')
             return (
               <MessagePrimitive.Root className={`message message-${message.role}`}>
                 <h2 className="message-author">{message.role === 'user' ? 'You' : 'Assistant'}</h2>
@@ -76,6 +80,7 @@ export function Thread({
                 ) : (
                   <div className="message-text">{text}</div>
                 )}
+                <Sources searches={searches} />
                 {waiting && <Waiting />}
                 {notice && (
                   <p className="message-status" role="alert">
@@ -90,7 +95,7 @@ export function Thread({
                 {reply && !arriving && <ReplyUsage usage={usage} memories={memories} />}
                 {!arriving && !approval && (
                   <div className="message-actions">
-                    {text !== '' && <CopyButton label="Copy message" getText={() => text} />}
+                    {copied !== '' && <CopyButton label="Copy message" getText={() => copied} />}
                     {!reply && onRemember && (
                       <button type="button" className="button button-small" onClick={() => onRemember(text)}>
                         Add to memory

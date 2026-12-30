@@ -1,7 +1,7 @@
 // Tools (#150): the switch for each server, and in a reply, what the model
 // asked for, the user's decision, and the result. Results are plain text.
-import { visible, type Decision, type ToolStep } from '../chat/tools'
-import { memoriesInUse, type ChatStore, type Snapshot } from '../chat/store'
+import { SEARCH_ID, visible, type Decision, type ToolCall, type ToolResult, type ToolStep } from '../chat/tools'
+import { memoriesInUse, searchOn, type ChatStore, type Snapshot } from '../chat/store'
 import type { Approval } from '../chat/history'
 
 /** Shown only when the chosen model can use tools and there are servers. */
@@ -26,7 +26,8 @@ export function ToolMenu({ store, state }: { store: ChatStore; state: Snapshot }
 
 /** Stays in view while a tool is on. */
 export function ToolNotice({ state }: { state: Snapshot }) {
-  const remembered = state.memoryOn && memoriesInUse(state.memories).length > 0
+  // No memory is read while search is on, for any call.
+  const remembered = state.memoryOn && !searchOn(state) && memoriesInUse(state.memories).length > 0
   const { toolServers = [], models } = state.offer
   const on = toolServers.filter((server) => state.tools.includes(server.id))
   if (!on.length || !models.find((model) => model.id === state.choice.model)?.tools) return null
@@ -40,6 +41,37 @@ export function ToolNotice({ state }: { state: Snapshot }) {
 }
 
 const OUTCOME = { ran: 'Result', denied: 'Not allowed', failed: 'Failed' }
+
+const LIMITS = { day: "Today's search limit is reached.", month: "This month's search limit is reached." }
+
+/** For a search saved and reopened: its text was not kept. */
+const NOT_KEPT = {
+  ran: "Searched. The results' text is not kept in a saved conversation.",
+  denied: 'Not allowed.',
+  failed: 'The search failed or was not run.',
+}
+
+/** A search's query as it will be sent, not inside JSON. Anything unexpected is shown in full. */
+function argumentsOf({ server, input, refused }: ToolCall) {
+  const plain = server === SEARCH_ID && refused === undefined && Object.keys(input).length === 1
+  return visible(plain && typeof input.query === 'string' ? input.query : JSON.stringify(input, null, 2))
+}
+
+function Outcome({ search, result }: { search: boolean; result: ToolResult }) {
+  if (result.limit) return <p className="message-status">{LIMITS[result.limit]}</p>
+  if (search && result.text === '') return <p className="message-status">{NOT_KEPT[result.status]}</p>
+  return (
+    <details className="tool-result">
+      <summary>
+        {OUTCOME[result.status]}
+        {result.truncated ? ' (cut short)' : ''}
+      </summary>
+      <pre className="tool-text" tabIndex={0}>
+        {visible(result.text)}
+      </pre>
+    </details>
+  )
+}
 
 export function ToolCards({
   step,
@@ -61,16 +93,22 @@ export function ToolCards({
       {step.calls.map((call) => {
         const result = step.results.find((entry) => entry.id === call.id)
         const decided = approval?.decisions[call.id]
+        const search = call.server === SEARCH_ID
         const tool = visible(call.tool.replace(/^.*___/, '').replaceAll('_', ' '))
         return (
           <li key={call.id} className="tool-call">
             <p className="tool-name">
-              {visible(serverName(call.server))}: {tool}
+              {search ? 'Web search' : `${visible(serverName(call.server))}: ${tool}`}
             </p>
             {(call.refused === undefined || Object.keys(call.input).length > 0) && (
               <pre className="tool-text" tabIndex={0}>
-                {visible(JSON.stringify(call.input, null, 2))}
+                {argumentsOf(call)}
               </pre>
+            )}
+            {search && approval && call.refused === undefined && !decided && (
+              <p className="message-status">
+                Approve to send exactly this query to AWS's web search service, outside Zero Data Retention.
+              </p>
             )}
             {approval && call.refused === undefined && !decided && memories !== undefined && memories > 0 && (
               <p className="message-status">
@@ -89,17 +127,7 @@ export function ToolCards({
               </div>
             )}
             {approval && decided && <p className="message-status">{decided === 'approve' ? 'Approved.' : 'Not allowed.'}</p>}
-            {result && call.refused === undefined && (
-              <details className="tool-result">
-                <summary>
-                  {OUTCOME[result.status]}
-                  {result.truncated ? ' (cut short)' : ''}
-                </summary>
-                <pre className="tool-text" tabIndex={0}>
-                  {visible(result.text)}
-                </pre>
-              </details>
-            )}
+            {result && call.refused === undefined && <Outcome search={search} result={result} />}
           </li>
         )
       })}
