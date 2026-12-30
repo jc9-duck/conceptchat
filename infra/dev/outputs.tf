@@ -105,3 +105,8 @@ output "tools_gateway_url" {
   description = "MCP address of the tools Gateway. Null until tools_enabled or web_search_enabled is true."
   value       = one(aws_bedrockagentcore_gateway.tools[*].gateway_url)
 }
+
+output "usage_audit_table_name" {
+  description = "Usage records without content (#254). Read them with npm run usage in src/api."
+  value       = one(aws_dynamodb_table.usage_audit[*].name)
+}

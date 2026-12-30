@@ -1,11 +1,11 @@
 import type { Snapshot } from '../chat/store'
-import { costOf, formatCost, formatCount, modelOf, totalOf, type Spend } from '../chat/usage'
+import { formatCost, formatCount, modelOf, spendCost, totalOf, type Spend } from '../chat/usage'
 
 /** The line under one reply. */
 export function ReplyUsage({ usage, memories }: { usage?: Spend; memories?: number }) {
   if (!usage) return <p className="message-usage">Usage wasn't recorded.</p>
   const { model, tokens } = usage
-  const cost = tokens && costOf(model, tokens)
+  const cost = tokens && spendCost(usage)
   return (
     <p className="message-usage">
       {modelOf(model)?.name ?? model}:{' '}
@@ -69,12 +69,14 @@ export function ConversationUsage({ state }: { state: Snapshot }) {
       {reopened && (
         <p>
           Total is incomplete: a saved conversation records only the replies it holds, not those regenerated, discarded,
-          or left empty, and older saves record no usage.
+          or left empty, and older saves record no usage. Saved replies are priced at today's model price, without web
+          search charges.
         </p>
       )}
       <p>
-        Cost is an estimate of model tokens only, not a bill. It includes replies that were regenerated or discarded in
-        this tab. With Zero Data Retention On, nothing here is kept after the tab.
+        Cost is an estimate of model tokens and web searches, not a bill. It includes replies that were regenerated or
+        discarded in this tab. This page forgets these figures when the tab closes, unless the conversation is saved.
+        What the server records is under the Zero Data Retention switch.
       </p>
     </details>
   )

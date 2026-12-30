@@ -3,7 +3,15 @@ import type { Code } from '../conversations/api'
 import { REASONS } from '../conversations/messages'
 import { toSave, type ChatStore, type Snapshot } from '../chat/store'
 
+const DATA_KEPT = 'https://github.com/jc9-duck/openchat/blob/main/docs/data-kept.md'
 const ABUSE_DETECTION = 'https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html'
+
+/** By the switch: what is recorded of a chat, by the deployment's setting (#254). */
+const RECORDS = {
+  metadata: 'Usage details are recorded even when this is On: who, when, model, tokens and cost. Not your messages.',
+  strict: 'Per-reply usage records are off. Sign-in, counts and AWS logs are still kept.',
+  unknown: 'Usage details, not your messages, may be recorded even when this is On.',
+}
 
 /** Retrying these unchanged cannot succeed. */
 const NO_RETRY: readonly Code[] = ['saving_unavailable', 'version_conflict', 'invalid_request']
@@ -94,12 +102,22 @@ export function Retention({ store, state }: { store: ChatStore; state: Snapshot 
       {state.memories.error !== 'saving_unavailable' && (
         <p className="memory-note">Memories you add are saved, even when this is On.</p>
       )}
+      <p className="memory-note">
+        {RECORDS[state.offer.usageRecords ?? 'unknown']}{' '}
+        <a href={DATA_KEPT} target="_blank" rel="noreferrer">
+          What is and is not kept
+        </a>
+      </p>
       <details className="kept">
         <summary>What is still kept when this is On</summary>
         <p>
           Your messages and title are not stored by this app. It still keeps your sign-in record (including your name,
-          email address, and the address of your Google picture), request details such as times and error codes, and a
-          count of chats. The website’s firewall also keeps a short sample of web requests, including IP addresses.
+          email address, and the address of your Google picture), request details such as times and error codes, and
+          counts of chats and searches. {state.offer.usageRecords === 'strict'
+            ? 'This copy writes no per-reply usage record; earlier ones, if any, stay until they expire. '
+            : 'It records each reply’s usage: your user ID, a random conversation ID, the time, model, token counts, whether a tool or search ran, whether this was On, and an estimated cost, plus a running total for you that does not expire. '}
+          AWS’s own logs (CloudTrail) record each model call with its token counts, and each use of your saving key. The
+          website’s firewall also keeps a short sample of web requests, including IP addresses.
           Amazon Bedrock processes every message:{' '}
           <a href={ABUSE_DETECTION} target="_blank" rel="noreferrer">
             AWS does not list this model among those whose prompts and replies it keeps for abuse detection

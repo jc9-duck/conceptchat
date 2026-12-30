@@ -14,6 +14,7 @@
     "tools:add": "esbuild src/tools-add.ts --bundle --platform=node --target=node22 --outfile=dist/tools-add.cjs --log-level=warning && node dist/tools-add.cjs",
     "tools:check": "esbuild src/tools-check.ts --bundle --platform=node --target=node22 --outfile=dist/tools-check.cjs --log-level=warning && node dist/tools-check.cjs",
     "search:check": "esbuild src/search-check.ts --bundle --platform=node --target=node22 --outfile=dist/search-check.cjs --log-level=warning && node dist/search-check.cjs",
+    "usage": "esbuild src/usage-report.ts --bundle --platform=node --target=node22 --outfile=dist/usage-report.cjs --log-level=warning && node dist/usage-report.cjs",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -p .",
     "test": "vitest run"

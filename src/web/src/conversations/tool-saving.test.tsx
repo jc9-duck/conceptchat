@@ -161,6 +161,8 @@ test('reopens as it was: links written out, hidden characters shown, results clo
     ],
     model: LIST.default,
     effort: 'medium',
+    session: expect.any(String),
+    zdr: false,
   })
   await waitFor(() => expect(stored).toHaveLength(4))
   expect(stored![1]!.parts).toHaveLength(3)

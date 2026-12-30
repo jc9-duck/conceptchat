@@ -99,7 +99,7 @@ test('shows each reply and the total, pricing each reply at the model that produ
   expect(log()).toHaveTextContent('estimated $0.00028')
   expect(panel()).toHaveTextContent('3,000 input tokens, 500 output tokens, $0.00051')
   expect(panel()).toHaveTextContent('Context used2,300 tokens')
-  expect(panel()).toHaveTextContent('estimate of model tokens only, not a bill')
+  expect(panel()).toHaveTextContent('estimate of model tokens and web searches, not a bill')
   expect(panel()).not.toHaveTextContent('incomplete')
   expect(await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).toMatchObject({
     violations: [],

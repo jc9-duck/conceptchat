@@ -27,7 +27,14 @@ export interface ChatRequest {
   toolRun?: ToolRun
   /** Use the caller's saved memories (#165). Their text is never sent by the browser. */
   memory: boolean
+  /** Groups usage records (#254). A random ID, and nothing is trusted to it. */
+  session?: string
+  /** Whether Zero Data Retention is on, for the usage record only. */
+  zdr?: boolean
 }
+
+/** Only this shape, so that nothing else can be put into a usage record. */
+const SESSION = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
 const hasOnly = (value: Record<string, unknown>, keys: string[]) => Object.keys(value).every((key) => keys.includes(key))
 
@@ -49,9 +56,11 @@ export function readRequest(body: string | null, isBase64Encoded = false): ChatR
   } catch {
     return null
   }
-  if (!isRecord(parsed) || !hasOnly(parsed, ['messages', 'model', 'effort', 'tools', 'toolRun', 'memory'])) return null
+  if (!isRecord(parsed) || !hasOnly(parsed, ['messages', 'model', 'effort', 'tools', 'toolRun', 'memory', 'session', 'zdr'])) return null
 
-  const { messages, model, effort, tools: servers = [] } = parsed
+  const { messages, model, effort, tools: servers = [], session, zdr } = parsed
+  if (session !== undefined && (typeof session !== 'string' || !SESSION.test(session))) return null
+  if (zdr !== undefined && typeof zdr !== 'boolean') return null
   if (parsed.toolRun === undefined && size > MAX_BODY_BYTES) return null
   if (!Array.isArray(servers) || servers.length > MAX_SERVERS || new Set(servers).size !== servers.length) return null
   if (!servers.every((id): id is string => typeof id === 'string')) return null
@@ -72,5 +81,14 @@ export function readRequest(body: string | null, isBase64Encoded = false): ChatR
     if (content.trim() === '' || content.length > max) return null
     turns.push({ role, content })
   }
-  return { turns, model, effort, servers, memory: parsed.memory === true, ...(toolRun && { toolRun }) }
+  return {
+    turns,
+    model,
+    effort,
+    servers,
+    memory: parsed.memory === true,
+    ...(toolRun && { toolRun }),
+    ...(session !== undefined && { session }),
+    ...(zdr !== undefined && { zdr }),
+  }
 }

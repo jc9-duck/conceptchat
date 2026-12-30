@@ -11,6 +11,8 @@ export const APPROVAL_SECONDS = 600
 
 export interface Signed {
   sub: string
+  /** The reply being continued, so that its usage record is one (#254). */
+  replyId: string
   model: string
   effort?: string | null
   servers: string[]
@@ -29,18 +31,23 @@ export function canonical(value: unknown): string {
   return JSON.stringify(value)
 }
 
-function mac(key: string, expires: number, { sub, model, effort, servers, turns, steps }: Signed) {
-  const content = canonical([expires, sub, model, effort ?? null, [...servers].sort(), turns, steps])
+function mac(key: string, expires: number, { sub, replyId, model, effort, servers, turns, steps }: Signed) {
+  const content = canonical([expires, sub, replyId, model, effort ?? null, [...servers].sort(), turns, steps])
   return createHmac('sha256', key).update(content).digest('base64url')
 }
 
 export function sign(key: string, signed: Signed, now: Date): string {
   const expires = Math.floor(now.getTime() / 1000) + APPROVAL_SECONDS
-  return `${expires}.${mac(key, expires, signed)}`
+  return `${expires}.${signed.replyId}.${mac(key, expires, signed)}`
 }
 
+const STATE = /^(\d{1,12})\.([A-Za-z0-9-]{1,36})\.([A-Za-z0-9_-]{43})$/
+
+/** The reply ID a state names. Trust it only after `verify`. */
+export const replyIdOf = (state: string): string | undefined => STATE.exec(state)?.[2]
+
 export function verify(key: string, state: string, signed: Signed, now: Date): boolean {
-  const match = /^(\d{1,12})\.([A-Za-z0-9_-]{43})$/.exec(state)
-  if (!match || Number(match[1]) * 1000 <= now.getTime()) return false
-  return timingSafeEqual(Buffer.from(match[2]!), Buffer.from(mac(key, Number(match[1]), signed)))
+  const match = STATE.exec(state)
+  if (!match || match[2] !== signed.replyId || Number(match[1]) * 1000 <= now.getTime()) return false
+  return timingSafeEqual(Buffer.from(match[3]!), Buffer.from(mac(key, Number(match[1]), signed)))
 }
