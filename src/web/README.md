@@ -56,7 +56,16 @@ Where the deployer turned it on (#243, [design](../../docs/web-search-design.md#
 
 ### Layout
 
-The header holds only **Saved conversations**, **New chat**, the [profile picture](#profile-picture-202) and name, **Sign out**, and a small **?** beside the title. The model and effort menus, Zero Data Retention, and usage sit under the message box. On a narrow screen the header is one row, **Saved conversations** shows as **Saved**, the name is hidden and the picture stays, and the keyboard hint is left to screen readers. The API access check is shown only if it fails.
+The header holds only **Saved conversations**, **New chat**, the [profile picture](#profile-picture-202) and name, **Sign out**, the [theme button](#light-and-dark-257) in the top right corner, and a small **?** beside the title. The model and effort menus, Zero Data Retention, and usage sit under the message box. On a narrow screen the header is one row, **Saved conversations** shows as **Saved**, the name is hidden and the picture stays, and the keyboard hint is left to screen readers. The API access check is shown only if it fails.
+
+### Light and dark (#257)
+
+By default the app follows the browser or system setting, including a change made while the page is open. The icon in the top right corner, on the sign-in page and in the header, cycles **System**, **Light**, **Dark**; its name (`Theme: Dark`) says the current choice. The welcome dialog covers it, and uses the same theme.
+
+Light or Dark is remembered in `localStorage` (one value, `openchat.theme`, for every account on that browser), never on the server; System removes it. If the browser blocks storage, the choice lasts until the page is closed.
+
+- Colors are `light-dark()` pairs in [`styles.css`](src/styles.css), chosen by `color-scheme`. The build rewrites them for older browsers.
+- [`public/theme.js`](public/theme.js) applies a saved choice before the first paint. It is a separate file in `<head>` because the Content Security Policy does not allow inline script.
 
 ### Welcome
 
@@ -139,7 +148,7 @@ Authorization code flow with PKCE (S256), `state` and `nonce`, for a public clie
 | Refresh token | `sessionStorage` (this tab) | Up to 7 days from sign-in |
 | `state`, `nonce`, PKCE verifier | `sessionStorage`, removed when the callback is read | One sign-in |
 
-Nothing goes into `localStorage` or into a cookie set by the app, and tokens are never logged. Cognito keeps its own login cookie on its domain for one hour.
+No sign-in value goes into `localStorage` or into a cookie set by the app, and tokens are never logged. Cognito keeps its own login cookie on its domain for one hour.
 
 ### Profile picture (#202)
 
@@ -179,6 +188,7 @@ A compromised dependency would run as the site's own script, which the policy ca
 
 ## Layout
 
+- `public/`: files served as they are; only the theme script.
 - `src/auth/`: sign-in, session, and the sign-in page, with their tests.
 - `src/api/`: the authenticated call to the API and its status line.
 - `src/components/`: locally owned UI components over assistant-ui's unstyled primitives.

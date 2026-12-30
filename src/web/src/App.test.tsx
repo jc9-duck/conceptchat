@@ -254,6 +254,7 @@ test('reaches every control in order with Tab', async () => {
     screen.getByRole('button', { name: 'Saved conversations' }),
     screen.getByRole('button', { name: 'New chat' }),
     screen.getByRole('button', { name: 'Sign out' }),
+    screen.getByRole('button', { name: 'Theme: System' }),
     messages(),
     input(),
     modelButton(),
