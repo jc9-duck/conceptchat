@@ -4,7 +4,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { App } from '../App'
 import { textOf, type SavedMessage } from './api'
 import { hideWelcome } from '../test/welcome'
@@ -406,4 +406,46 @@ test('the toggle and list have no automatically detectable accessibility violati
   const { violations } = await axe.run(baseElement, { rules: { 'color-contrast': { enabled: false } } })
 
   expect(violations.map((v) => v.id)).toEqual([])
+})
+
+const reason = "Saving isn't available for this account."
+const usual = fetchMock.getMockImplementation()!
+/** Reads of the memories are answered like this until the test ends. */
+const memoriesAnswer = (status: number, body: object) =>
+  fetchMock.mockImplementation(async (url, init) => (url.endsWith('/memories') ? json(status, body) : usual(url, init)))
+
+describe('what reading the memories says about saving (#232)', () => {
+  afterEach(() => void fetchMock.mockImplementation(usual))
+
+  test('the switch is disabled, stays On and says why, when this account is known to have no key', async () => {
+    memoriesAnswer(403, { code: 'saving_unavailable' })
+    const { user, container } = start()
+
+    await says(`Not saved. ${reason}`)
+    expect(toggle()).toBeDisabled()
+    expect(toggle()).toBeChecked()
+    expect(toggle()).toHaveAccessibleDescription(`Not saved. ${reason}`)
+
+    await user.click(toggle())
+    await ask(user, 'one')
+    expect(toggle()).toBeChecked()
+    expect(savedCalls()).toHaveLength(0)
+    expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
+  })
+
+  test.each([
+    ['a temporary failure', 503, 'unavailable'],
+    ['an expired sign-in', 401, 'unauthorized'],
+    ['too many requests', 429, 'throttled'],
+  ])('%s leaves the switch usable', async (_, status, code) => {
+    memoriesAnswer(status, { code })
+    const { user } = start()
+    await screen.findByRole('button', { name: 'Memory: not loaded, so not used' })
+
+    expect(toggle()).toBeEnabled()
+    expect(toggle()).not.toHaveAccessibleDescription()
+    expect(screen.getByRole('status', { name: 'Save status' })).not.toHaveTextContent(reason)
+    await user.click(toggle())
+    expect(toggle()).not.toBeChecked()
+  })
 })

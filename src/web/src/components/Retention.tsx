@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type { Code } from '../conversations/api'
 import { REASONS } from '../conversations/messages'
 import { toSave, type ChatStore, type Snapshot } from '../chat/store'
@@ -13,13 +14,24 @@ const NOTICES = {
   unavailable: `Nothing was saved. ${REASONS.saving_unavailable}`,
 }
 
+/**
+ * The API has already said this account has no saving key, when the memories
+ * were read (#232). Any other failure may pass, so it blocks nothing.
+ */
+const cannotSave = ({ retention, memories }: Snapshot) => retention === 'on' && memories.error === 'saving_unavailable'
+
 /** Says what the API has confirmed, and nothing more. */
-function describe({ retention, busy, saved, problem, notice, running, messages }: Snapshot): string {
+function describe(state: Snapshot): string {
+  const { retention, busy, saved, problem, notice, running, messages } = state
   if (busy === 'deleting') return 'Deleting the saved copy…'
   if (retention === 'removing') {
     return `Delete not confirmed: a saved copy may still be stored. New messages are not being saved. ${problem ? REASONS[problem.code] : ''}`
   }
-  if (retention === 'on') return notice ? NOTICES[notice] : 'Not saved.'
+  if (retention === 'on') {
+    const said = notice ? NOTICES[notice] : 'Not saved.'
+    // The 'unavailable' notice already gives the reason.
+    return cannotSave(state) && notice !== 'unavailable' ? `${said} ${REASONS.saving_unavailable}` : said
+  }
   if (busy === 'saving') return 'Saving…'
 
   const current = toSave(messages)
@@ -42,6 +54,8 @@ function describe({ retention, busy, saved, problem, notice, running, messages }
 export function Retention({ store, state }: { store: ChatStore; state: Snapshot }) {
   const { retention, busy, problem, id } = state
   const failed = problem !== null && busy === null
+  const statusId = useId()
+  const blocked = cannotSave(state)
 
   return (
     <div className="retention">
@@ -51,13 +65,19 @@ export function Retention({ store, state }: { store: ChatStore; state: Snapshot 
           role="switch"
           aria-checked={retention === 'on'}
           className="switch"
-          disabled={busy !== null}
+          disabled={busy !== null || blocked}
+          aria-describedby={blocked ? statusId : undefined}
           onClick={store.toggleRetention}
         >
           <span className="switch-track" aria-hidden="true" />
           Zero Data Retention
         </button>
-        <p className={failed ? 'save-status save-status-failed' : 'save-status'} role="status" aria-label="Save status">
+        <p
+          id={statusId}
+          className={failed ? 'save-status save-status-failed' : 'save-status'}
+          role="status"
+          aria-label="Save status"
+        >
           {describe(state)}
         </p>
         {failed && !NO_RETRY.includes(problem.code) && (

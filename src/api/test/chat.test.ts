@@ -120,6 +120,7 @@ test('streams each piece as it arrives, then says it is done', async () => {
     'content-type': 'application/x-ndjson',
     'cache-control': 'no-store',
     'access-control-allow-origin': ORIGIN,
+    'access-control-expose-headers': 'x-amzn-RequestId',
   })
   expect(result.chunks).toHaveLength(3)
   expect(result.lines).toEqual([

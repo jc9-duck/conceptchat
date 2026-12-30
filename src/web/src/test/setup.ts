@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach } from 'vitest'
+import { clearFailures } from '../diagnostics/log'
 
 // Browser APIs that jsdom lacks and assistant-ui calls.
 globalThis.ResizeObserver ??= class {
@@ -19,3 +20,4 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
 }
 
 afterEach(cleanup)
+afterEach(clearFailures)
