@@ -47,7 +47,7 @@ Where the deployer turned them on (#150), a **Tools** button under the message b
 
 ### Web search
 
-Where the deployer turned it on (#243, [design](../../docs/web-search-design.md#the-screen-step-3)), a **Web search** switch is under the message box for a model that passed the tool test, off for every new or opened conversation. While it is on a notice says what leaves this app, that web results may be wrong or hostile, and that memories are off; no memory flag or ID token is sent.
+Where the deployer turned it on (#243, [design](../../docs/web-search-design.md#the-screen)), a **Web search** switch is under the message box for a model that passed the tool test, off for every new or opened conversation. While it is on a notice says what leaves this app, that web results may be wrong or hostile, and that memories are off; no memory flag or ID token is sent.
 
 - Each search shows its exact query, with **Approve** and **Don't allow**.
 - The sources are listed under the reply, always in view: the site first, then title, date and full address ([`Sources.tsx`](src/components/Sources.tsx)). Everything in them was written by strangers, so it is shown as text and nothing can be clicked. **Copy message** copies them too.
@@ -94,7 +94,7 @@ With a tool on, the approval request warns that what you approve can include mem
 
 The **Zero Data Retention** toggle is On for every new conversation ([ADR 0001](../../docs/adr/0001-zero-data-retention.md)). While it is On the browser sends no save or delete request, and it asks for the saved list only when you open it.
 
-- **Off** saves the conversation so far, then again after each reply, including a stopped or failed one. Empty replies are left out. With each reply it saves whether it completed, stopped, or failed (not why), its model, effort, and token counts ([format](../api/README.md#saved-format-schema-2-and-3)). A reply's tool calls and results are saved with it, and reopen as they were (a web search [without its results' text](#web-search)), with links written out; a call still waiting for approval is not. A reopened reply does not repeat the length-limit notice.
+- **Off** saves the conversation so far, then again after each reply, including a stopped or failed one. Empty replies are left out. With each reply it saves whether it completed, stopped, or failed (not why), its model, effort, and token counts ([format](../api/README.md#saved-format-schema-2-3-and-4)). A reply's tool calls and results are saved with it, and reopen as they were (a web search [without its results' text](#web-search)), with links written out; a call still waiting for approval is not. A reopened reply does not repeat the length-limit notice.
 - **On again** asks for confirmation, then deletes the saved copy. The toggle turns On only when the API confirms. Until then nothing more is saved, and the delete can be tried again.
 - **Saved conversations** lists them, to open, continue, or delete (with confirmation), on any device signed in to the same account.
 
