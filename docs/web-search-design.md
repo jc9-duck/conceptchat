@@ -1,6 +1,6 @@
 # Web search (#46): design
 
-**Status: steps 1 to 3 of 4 are written.** The Gateway target and the owner's check ([#241](https://github.com/jc9-duck/openchat/issues/241)) were applied and checked on 2026-12-30. The chat function's side of [the contract](#the-contract) ([#242](https://github.com/jc9-duck/openchat/issues/242)) and [the screen](#the-screen-step-3) ([#243](https://github.com/jc9-duck/openchat/issues/243)) are in the repository and **are not recorded as deployed or tried live**.
+**Status: built and deployed.** The Gateway target ([#241](https://github.com/jc9-duck/openchat/issues/241)), the chat function's side of [the contract](#the-contract) ([#242](https://github.com/jc9-duck/openchat/issues/242)) and [the screen](#the-screen) ([#243](https://github.com/jc9-duck/openchat/issues/243)) were deployed to the owner's copy on 2026-12-30 (version 0.48.2) with `web_search_enabled` on, and a second plan showed no changes. The owner's `search:check` made one search through the Gateway. The owner also searched from the app while signed in (a weather question) and it worked. The other live checks are open on [#244](https://github.com/jc9-duck/openchat/issues/244).
 
 AWS facts were read from AWS's documentation on 2026-12-30, and some were then [seen live](#seen-live-on-2026-12-30). What could not be confirmed is under [Unverified](#unverified).
 
@@ -48,7 +48,7 @@ browser ── POST /chat ──> chat function ── ConverseStream ──> Be
                                 └── SigV4, tools/call ──> AgentCore Gateway ──> AWS Web Search
 ```
 
-### The Gateway target (step 1)
+### The Gateway target
 
 | Setting (`infra/dev`) | Default | Effect |
 | --- | --- | --- |
@@ -77,7 +77,7 @@ One search is not a range: other queries may behave differently.
 
 ## The contract
 
-Steps 2 and 3 are built to this. Change this file in the PR that changes it.
+The chat function and the web app are built to this. Change this file in the PR that changes it.
 
 ### Configuration
 
@@ -186,7 +186,7 @@ The reply carries on in each case, so the model can say it did not search. `limi
 
 Never log a query, a result, a source or an error message from the Gateway. A fixed code only, as for other tools. No Gateway log delivery and no `exception_level`.
 
-### The screen (step 3)
+### The screen
 
 - A **Web search** switch under the message box, off for every new or opened conversation, shown only when `GET /models` says `webSearch` and the chosen model has tools.
 - While it is on: "Web search is not covered by Zero Data Retention. Your search query is sent to AWS's web search service, and AWS does not say how long it keeps it. This app still does not store your conversation." And: "Web results may be wrong or hostile. Memories are off while search is on."
@@ -207,7 +207,7 @@ Never log a query, a result, a source or an error message from the Gateway. A fi
 
 ## Threat review
 
-Proportionate to a proof of concept, not an independent audit. The controls in the chat function, the saved format and the screen have automated tests and have not been tried live. The [threat model](threat-model.md#web-search) has what is built.
+Proportionate to a proof of concept, not an independent audit. The controls in the chat function, the saved format and the screen have automated tests. Apart from one search from the app, they have not been tried live. The [threat model](threat-model.md#web-search) has what is built.
 
 | Threat | Control | What remains |
 | --- | --- | --- |
@@ -251,7 +251,7 @@ With two users, 50 a day each is at most 3,100 a month, under the 4,000. The cap
 Not checked yet:
 
 - That a blocked domain is in fact left out: none has been configured. A clean run proves it only if the domain was returned before it was blocked. Whether blocking a domain also blocks its subdomains is documented for the per-request filter, not for the target's list.
-- Search from chat against the real Gateway, in the app: steps 2 and 3 are tested with simulated ones.
+- In the app, beyond one successful search by the owner: refusal, Zero Data Retention on and off, both caps, and hostile text in a result.
 - Whether the offered models follow the date note: prefer the newest result and say how old it is.
 - How long other queries take, and how long their snippets can be.
 

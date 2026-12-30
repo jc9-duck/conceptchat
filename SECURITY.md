@@ -43,6 +43,7 @@ In the code, and deployed in the owner's copy unless noted:
 - Saved conversations and memories locked to each user's own KMS key ([ADR 0001](docs/adr/0001-zero-data-retention.md)). Two real users have not been tested.
 - Memories signed by the server, so an altered one is not sent to a model ([what signing cannot stop](src/api/README.md#memory)).
 - Tools off unless the deployer turns them on, and each call approved by the user ([review](docs/mcp-tools-review.md)). Not independently reviewed.
+- Web search off unless the deployer turns it on, each query approved by the user, sources shown as text that cannot be clicked. Outside Zero Data Retention, with most live checks still open ([#244](https://github.com/jc9-duck/openchat/issues/244), [review](docs/web-search-design.md#threat-review)).
 - Logs without prompts, replies, or tokens.
 - No secrets, account identifiers, or OpenTofu state in source control.
 

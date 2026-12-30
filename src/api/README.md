@@ -68,7 +68,7 @@ The final `done` event carries `"usage": {"inputTokens": 12, "outputTokens": 34}
 
 ### Tools
 
-With `tools_enabled`, `POST /chat` also accepts `tools` (server IDs turned on) and `toolRun` (the half-finished reply, the user's decisions, and the server's signature), up to 64 KB with `toolRun` ([request and stream](../../docs/mcp-tools-design.md#request-and-stream)). The stream adds `tool_result` and `tool_calls` events, and `done` can carry `stopReason` `tool_use`, `tool_limit` or `tool_refused`. A model that has not passed the tool test is refused with `400 tools_unavailable`. A request that continues a reply answers 200 before the model is asked, so a refusal from the model then arrives as an `error` line.
+With `tools_enabled` (or `web_search_enabled`, [below](#web-search)), `POST /chat` also accepts `tools` (server IDs turned on) and `toolRun` (the half-finished reply, the user's decisions, and the server's signature), up to 64 KB with `toolRun` ([request and stream](../../docs/mcp-tools-design.md#request-and-stream)). The stream adds `tool_result` and `tool_calls` events, and `done` can carry `stopReason` `tool_use`, `tool_limit` or `tool_refused`. A model that has not passed the tool test is refused with `400 tools_unavailable`. A request that continues a reply answers 200 before the model is asked, so a refusal from the model then arrives as an `error` line.
 
 The code is in [`chat/tool-loop.ts`](src/chat/tool-loop.ts). Only tools in [`config/`](../../config/README.md#tools) can be reached; at most 5 calls a reply; nothing runs without the user's decision; and each request is counted before anything runs. Arguments and results are never logged.
 

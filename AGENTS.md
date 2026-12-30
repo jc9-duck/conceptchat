@@ -29,6 +29,7 @@ Stable design direction from the approved plan:
 - API Gateway REST response streaming to on-demand Node.js/TypeScript Lambda functions.
 - Cognito with Google federation (Apple deferred until there is a paid membership); no application-managed passwords.
 - For saved conversations only: DynamoDB entries and one versioned S3 object each ([ADR 0001](docs/adr/0001-zero-data-retention.md)).
+- Tools and web search through one AgentCore Gateway, both off by default, each call approved by the user ([tools](docs/mcp-tools-design.md), [web search](docs/web-search-design.md)).
 - OpenTofu for infrastructure; GitHub Actions with OIDC to AWS for delivery.
 - Open-weight models only, discovered on Bedrock from families the owner approves and tested before they are offered (#162, #171). No model is picked by hand.
 
@@ -54,6 +55,7 @@ If these sources conflict, stop and clarify rather than silently choosing a broa
 - The browser must not receive direct access to DynamoDB, S3, KMS, or Bedrock; reads and writes go through the authorized backend. The one accepted exception is in ADR 0001: a user's own ID token can unlock that user's saved data.
 - Saved conversations: the chat route never writes content; the conversations function's own role gets no data or key access (only the user's token unlocks it); never log titles, messages, or tokens.
 - Do not log prompts, completions, tokens, or authorization headers. The chat function logs fixed codes only; never log an error object or message from Bedrock, which can quote the request.
+- Web search (#46): off unless the deployer and then the user turn it on; the user approves every query; no memory is read while search is on; never log queries, results, sources, or AWS's error text; never save snippets; every search the app sends passes the search caps first. It is outside Zero Data Retention, and the screen must say so. The owner's `npm run search:check` is outside the caps.
 - Every model call must pass the usage cap (`src/api/src/chat/usage.ts`) first, and the server accepts only a model and effort level that the last model check offers, never settings from the browser. The only exceptions to the cap are the owner's probes (`npm run probe` and `npm run probe:tools` in `src/api`) and the scheduled model check (#154, `src/api/src/model-check.ts`), which calls only listed models from the approved families within the price limit, once a day and after a deploy that asks for it (`--check-models`, #185) or creates the check, and nothing while chat is off. With tools on it also makes the tool tests (#150), once for each model and level. Do not add another caller, a route that starts it, or a shorter schedule without review.
 - Browser auth (F-15): keep access and ID tokens in memory and only the refresh token in `sessionStorage`; keep PKCE S256, `state`, and `nonce`; never show provider error text; do not loosen the site's Content Security Policy without review. See `src/web/README.md`.
 - Preserve least-privilege IAM, tenant-isolation checks, and safe error handling in any future implementation. Do not weaken security checks to make work pass.

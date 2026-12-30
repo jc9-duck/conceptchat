@@ -2,10 +2,11 @@
 
 OpenChat is a public, open-source reference implementation for running a ChatGPT/Claude-style chat experience without depending on closed consumer AI products.
 
-**Status: proof of concept.** Working today: Google sign-in limited to one or two approved accounts, streamed chat with a choice of [open-weight models](config/README.md) that the app finds and tests on Amazon Bedrock (the newest working NVIDIA Nemotron by default), a daily and monthly chat cap, memories you add yourself, opt-in saving of conversations behind a Zero Data Retention toggle, and, if the deployer turns them on, [tools from approved MCP servers](docs/mcp-tools-design.md) that run only when the user approves each call. The owner's copy is deployed; see [current status](#current-status). GitHub Actions checks pull requests but deploys nothing.
+**Status: proof of concept.** Working today: Google sign-in limited to one or two approved accounts, streamed chat with a choice of [open-weight models](config/README.md) that the app finds and tests on Amazon Bedrock (the newest working NVIDIA Nemotron by default), a daily and monthly chat cap, memories you add yourself, opt-in saving of conversations behind a Zero Data Retention toggle, and, if the deployer turns them on, [tools from approved MCP servers](docs/mcp-tools-design.md) and [web search](docs/web-search-design.md) (AWS's Web Search, outside Zero Data Retention), where each call and each query waits for the user's approval. The owner's copy is deployed; see [current status](#current-status). GitHub Actions checks pull requests but deploys nothing.
 
 **Not yet proven.** These are built, but not shown to work live:
 
+- **Most of web search's controls:** the owner searched from the app and it worked, but a refusal, Zero Data Retention on and off, both caps, and hostile text in a result are not recorded ([#244](https://github.com/jc9-duck/openchat/issues/244)).
 - **Two real users kept apart:** never tried, for saved conversations, memories, or tools ([#145](https://github.com/jc9-duck/openchat/issues/145), [#196](https://github.com/jc9-duck/openchat/issues/196), [#209](https://github.com/jc9-duck/openchat/issues/209)).
 - **Saving across two devices:** not tested ([#196](https://github.com/jc9-duck/openchat/issues/196), [web app checks](infra/README.md#check-the-web-app)).
 - **Memory:** none of its live checks is recorded ([#209](https://github.com/jc9-duck/openchat/issues/209)).
@@ -22,9 +23,10 @@ The [threat model](docs/threat-model.md#highest-risks) lists the other gaps.
 
 **Before you do: it can cost you money, and nothing here stops the bill.** The chat cap counts chats. It is **not a spending cap**. These are estimates from list prices in `us-east-1`, not measurements.
 
-**In normal use, the main cost is inference: the model calls to Amazon Bedrock.** The rest of the infrastructure costs little. A typical chat on the default model is about USD 0.0012 in model charges, and API Gateway and DynamoDB add a few millionths of a dollar each ([cost inventory](docs/cost.md#chat-f-29-f-30)). Two KMS keys are the one fixed charge. The daily model check also calls models when nobody is chatting. Heavy abuse of the public API is the exception, where request charges dominate:
+**In normal use, the main cost is inference: the model calls to Amazon Bedrock.** The rest of the infrastructure costs little. A typical chat on the default model is about USD 0.0012 in model charges, and API Gateway and DynamoDB add a few millionths of a dollar each ([cost inventory](docs/cost.md#chat-f-29-f-30)). Two KMS keys are the one fixed charge. Web search, if you turn it on, adds a per-search charge after AWS's free allowance. The daily model check also calls models when nobody is chatting. Heavy abuse of the public API is the exception, where request charges dominate:
 
-- **The worst month at the default chat cap**, for models and the chat function, is about USD 21 for the conversation alone, **USD 33 with memory, USD 43 with tools, and USD 55 with both**, using today's models. A model offered later could cost more, up to about USD 61 under the price limit, which does not count memory settings above the defaults or your own tool servers ([arithmetic](docs/cost.md#worst-month-at-the-cap)). The cap has not been tried live ([#178](https://github.com/jc9-duck/openchat/issues/178)).
+- **The worst month at the default chat cap**, for models and the chat function, is about USD 21 for the conversation alone, **USD 33 with memory, USD 43 with tools, and USD 55 with both**, using today's models. A chat with web search is about the size of one with tools: with search on and tool servers off, the worst month is up to about USD 43, and with both on the figures above grow by at most about USD 0.25. A model offered later could cost more, up to about USD 61 under the price limit, which does not count memory settings above the defaults or your own tool servers ([arithmetic](docs/cost.md#worst-month-at-the-cap)). The cap has not been tried live ([#178](https://github.com/jc9-duck/openchat/issues/178)).
+- **Web searches are billed on top.** AWS gives 5,000 a month free, shared by your whole organization, then charges USD 7 per 1,000. The app caps searches at 50 a day per user and 4,000 a month: USD 0 if the free amount is unused elsewhere, up to USD 28 if it is used up. Searches made outside the app, such as the owner's check, are not counted ([cost](docs/web-search-design.md#cost)).
 - **If someone holds the public API at every throttle** for a month, API requests alone are about USD 520, plus data transfer, Lambda, and logs ([cost inventory](docs/cost.md#base-api-f-16-f-17)).
 - **These figures leave out** the [daily model check](docs/cost.md#model-check-154-162) (up to about USD 9 a month with today's prices), or two KMS keys (USD 2 a month at first, up to USD 6 after two yearly rotations).
 - **No budget or alert on spending is created for you.** Set one in AWS Budgets. It only warns.
@@ -38,7 +40,8 @@ A first deploy of everything into an empty AWS account, in one pass, has not bee
 - Expensive models are left out to keep the demo's cost down.
 - Zero Data Retention is on for every new conversation, so the app does not save that conversation. A memory you add is saved either way. It still keeps some [records](docs/adr/0001-zero-data-retention.md), and Amazon Bedrock processes every message.
 - Tools, where offered, are off until you turn them on, and each call waits for your approval. What an approved call sends, which can include your words, goes to that tool's server, outside this app, which has its own retention rules.
-- Everyone shares a daily and a monthly chat limit, and each approval of a tool call uses one more chat.
+- Web search, where offered, is off until you turn it on, and you approve each query. **It is not covered by Zero Data Retention:** the query goes to AWS's web search service, and AWS does not say how long it keeps it. Results are written by strangers and can be wrong or hostile. Your memories are not used while search is on.
+- Everyone shares a daily and a monthly chat limit, and each approval of a tool call or search uses one more chat. Searches have their own limits too.
 - Models can be wrong.
 
 The app says more in a welcome screen after sign-in (the **?** beside the title reopens it).
@@ -53,7 +56,7 @@ npm run dev
 
 The chat shell requires sign-in, so a local run needs the three [public sign-in settings](src/web/README.md#sign-in-settings) and an approved account, plus `VITE_API_URL` to chat. Without them the app shows that sign-in isn't set up; tests run without them.
 
-Chat is capped at 100 a day and 2,000 a month, which you can [change](infra/README.md#chat-f-29-f-30). See the [cost inventory](docs/cost.md).
+Chat is capped at 100 a day and 2,000 a month, which you can [change](infra/README.md#chat-f-29-f-30). Search is capped at 50 a day per user and 4,000 a month ([change](infra/README.md#web-search-241)). See the [cost inventory](docs/cost.md).
 
 ## Vision
 
@@ -68,7 +71,7 @@ OpenChat is an educational artifact, not a commercial competitor. It is intended
 - A public delivery process using GitHub Projects, issues, pull requests, and AI-assisted Claude Code and OpenCode sessions.
 - Small, reviewable, demonstrable feature increments, with decisions, trade-offs, and limitations documented along the way.
 
-The first release is intentionally bounded: responsive text chat for two approved demo identities, with classic chat behaviors such as stop, copy, and last-response regeneration. A saved conversation is titled with the start of its first message; generated titles are planned ([#56](https://github.com/jc9-duck/openchat/issues/56)). Tools from approved MCP servers (#150) and memory (#165) were added after that plan. Native applications, arbitrary tools chosen by users, file uploads, RAG, image generation, and public self-service registration are outside the initial MVP.
+The first release is intentionally bounded: responsive text chat for two approved demo identities, with classic chat behaviors such as stop, copy, and last-response regeneration. A saved conversation is titled with the start of its first message; generated titles are planned ([#56](https://github.com/jc9-duck/openchat/issues/56)). Tools from approved MCP servers (#150), memory (#165) and web search (#46) were added after that plan. Native applications, arbitrary tools chosen by users, file uploads, RAG, image generation, and public self-service registration are outside the initial MVP.
 
 ## Current status
 
@@ -84,7 +87,7 @@ The first release is intentionally bounded: responsive text chat for two approve
 | [Discovery of open-weight models](config/README.md#which-models-are-offered), with no hand-picked list (#162, #171), grouped by publisher | Deployed |
 | Markdown rendering, copy, and last-reply regeneration | Deployed |
 | [Tools from MCP servers](docs/mcp-tools-design.md) with approval of each call (#150), off unless the deployer sets [`tools_enabled`](infra/README.md#tools-gateway-150) | Deployed with the AWS Knowledge server; tool calls made in the app. Saving tool calls has not been tested live. [Live checks](https://github.com/jc9-duck/openchat/issues/196) are open |
-| [Web search](docs/web-search-design.md) with approval of each query (#46), off unless the deployer sets [`web_search_enabled`](infra/README.md#web-search-241) | The Gateway target was applied and one search checked on 2026-12-30. The chat function's side (#242) and the screen (#243: switch, approval, source list) are in the repository and not recorded as deployed or tried |
+| [Web search](docs/web-search-design.md) with approval of each query (#46), off unless the deployer sets [`web_search_enabled`](infra/README.md#web-search-241) | Deployed on 2026-12-30 (version 0.48.2) and on in the owner's copy. The owner's `search:check` made one search through the Gateway. The owner also searched from the app while signed in; the other [live checks](https://github.com/jc9-duck/openchat/issues/244) are open |
 | [Generated conversation titles](https://github.com/jc9-duck/openchat/issues/56), deployment from GitHub Actions | Planned |
 
 [GitHub Issues](https://github.com/jc9-duck/openchat/issues) hold the current scope. The pull request checks are `bash .github/scripts/repository-checks.sh`, the [web](src/web/README.md#commands) and [API](src/api/README.md#commands) commands, and the [OpenTofu checks](infra/README.md#credential-free-checks).
@@ -101,7 +104,7 @@ This is not a click-by-click guide, because these screens change. Follow each pr
 
 ## Architecture
 
-![As-built architecture. The browser loads the app through CloudFront and WAF from a private S3 bucket, signs in with Google through Cognito, loads the user's profile picture from Google, and calls API Gateway. A chat Lambda counts each chat, calls Amazon Bedrock, reads the user's memories, and, after the user approves a call, reaches an MCP server or AWS web search through an AgentCore Gateway. A conversations Lambda stores saved chats and memories in DynamoDB and S3 under a KMS key for each user, using a role the user's own ID token unlocks. A daily model check decides which models are offered.](docs/architecture/implemented.svg)
+![As-built architecture. The browser loads the app through CloudFront and WAF from a private S3 bucket, signs in with Google through Cognito, loads the user's profile picture from Google, and calls API Gateway. A chat Lambda counts each chat and each search, calls Amazon Bedrock, reads the user's memories, and, after the user approves a call, reaches the AWS Knowledge MCP server or the AWS Web Search tool through an AgentCore Gateway. A conversations Lambda stores saved chats and memories in DynamoDB and S3 under a KMS key for each user, using a role the user's own ID token unlocks. A daily model check decides which models are offered.](docs/architecture/implemented.svg)
 
 This is what the code creates; [current status](#current-status) says what is deployed. See [the diagram's text version and source](docs/architecture/README.md).
 
@@ -113,6 +116,7 @@ This is what the code creates; [current status](#current-status) says what is de
 | Data | Conversations a user chooses to save (DynamoDB entries and versioned, locked private S3 objects) and memories they add (DynamoDB) |
 | Encryption | A separate KMS key per user, usable only in that user's signed-in session; a user may bring their own |
 | Model access | Amazon Bedrock ConverseStream with open-weight models from approved families, each tested before it is offered |
+| Tools and web search (off by default) | Amazon Bedrock AgentCore Gateway, in front of approved MCP servers and AWS's Web Search connector; the user approves each call |
 | Frontend hosting | Private S3 origin behind CloudFront with Origin Access Control and AWS WAF |
 | Infrastructure | OpenTofu with Terraform-compatible HCL |
 | Delivery | By hand with `infra/deploy.sh`. Planned: GitHub Actions using OIDC to AWS |
@@ -123,6 +127,19 @@ Important boundaries:
 - The backend derives tenant identity from a validated Cognito token, never from a browser-supplied user ID.
 - Two customer-managed keys demonstrate key separation and auditability; they do not protect against a fully compromised backend and are not presented as a large-scale design.
 - Third-party models retain their own licenses; the repository's MIT license does not relicense them.
+
+## What leaves your AWS account
+
+Models run on Amazon Bedrock inside AWS. These send something beyond your own resources:
+
+| What | Goes to | When |
+| --- | --- | --- |
+| Sign-in | Google (and Apple, if you turn it on) | Signing in |
+| The browser's request for the profile picture | Google | Using the app |
+| A web search query | AWS's Web Search service. AWS says it is not sent to a third-party search engine or routed outside AWS; how long AWS keeps it is not stated | Search is on and you approve the query |
+| A tool call's arguments | The tool's server: the AWS Knowledge MCP server, or one the deployer added | Tools are on and you approve the call |
+
+Arguments and queries can include your words. Zero Data Retention covers only what this app stores ([what it still keeps](docs/adr/0001-zero-data-retention.md#consequences)).
 
 ## Where work is tracked
 
