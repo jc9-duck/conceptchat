@@ -171,7 +171,7 @@ With the toggle on, this app does not store the conversation: no messages, title
 
 Off unless the deployer sets `tools_enabled` (#150). A user turns a server on for one conversation, and **each call waits for their approval**. The committed list has one server, AWS's public documentation server, with two read-only tools. The [design](mcp-tools-design.md) and the [threat review](mcp-tools-review.md) have more; neither is an independent review.
 
-The chat function calls an AgentCore Gateway with its IAM role. The Gateway's own role has no permissions, trusts only AgentCore for this account and Gateway name, and holds no server credentials (`tools.tf`).
+The chat function calls an AgentCore Gateway with its IAM role. The Gateway's own role trusts only AgentCore for this account and Gateway name, holds no server credentials, and has no permissions unless [web search](#web-search-infrastructure-only) is on (`tools.tf`).
 
 | Threat | What stops it today | What does not | Tested |
 | --- | --- | --- | --- |
@@ -185,6 +185,10 @@ The chat function calls an AgentCore Gateway with its IAM role. The Gateway's ow
 | One user uses another's approval or data | The signature includes the user's `sub`; no user credential or data reaches a tool | Never tried with two users (#145) | **Code** |
 | Arguments or results end up in logs | The chat function logs a fixed code only; Gateway log delivery and debug messages are not configured | A later change could turn either on | **Code** (#196) |
 | Saved tool records are used as proof | Saved only with Zero Data Retention off, and never while waiting; shape and size checked; shown as plain text; not sent to a model again (`format.ts`, `tool-saving.test.tsx`) | They come from the browser, so a user can write what they like into their own | **Code** (#196) |
+
+## Web search (infrastructure only)
+
+Off unless the deployer sets `web_search_enabled` (#241). It adds AWS's Web Search connector to the tools Gateway and lets the Gateway's role invoke that one tool. **The app does not search yet**, so no user text reaches it. Today the only searcher is the owner's check, but anyone in the account allowed to call the Gateway can search, outside any cap. The review of search in chat, with the controls still to be built, is in the [design](web-search-design.md#threat-review); this page takes it over when they are.
 
 ## Memory
 
