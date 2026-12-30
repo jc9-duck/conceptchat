@@ -1,6 +1,8 @@
 // The saved-conversation and memory routes (src/api/README.md). A
 // success is reported only when the API's own reply confirms it. Server error
-// text is never carried, and nothing is logged.
+// text is never carried, and nothing is logged; a failure is noted for the
+// user's own report (diagnostics/log.ts).
+import { recordFailure, type Method, type Route } from '../diagnostics/log'
 
 /** The conversations function stops at 20 seconds. */
 const TIMEOUT_MS = 30_000
@@ -119,16 +121,26 @@ export function createConversationsApi(
   getAccessToken: () => string | undefined,
   getIdToken: () => string | undefined,
 ) {
-  async function call<T>(method: string, path: string, read: (body: Body) => T | null, body?: object): Promise<Result<T>> {
+  /** `route` is the shape of the address, and `id` what fills it. */
+  async function call<T>(
+    method: Method,
+    route: Route,
+    read: (body: Body) => T | null,
+    { id: item = '', body }: { id?: string; body?: object } = {},
+  ): Promise<Result<T>> {
     if (!apiUrl) return { ok: false, code: 'saving_unavailable' }
     const access = getAccessToken()
     const id = getIdToken()
     if (!access || !id) return { ok: false, code: 'unauthorized' }
 
-    let response: Response
+    let response: Response | undefined
     let reply: Body
+    const fail = (code: Code): Result<T> => {
+      recordFailure(method, route, code, response)
+      return { ok: false, code }
+    }
     try {
-      response = await fetch(`${apiUrl}${path}`, {
+      response = await fetch(`${apiUrl}${route.replace('{id}', item)}`, {
         method,
         headers: {
           authorization: `Bearer ${access}`,
@@ -142,14 +154,14 @@ export function createConversationsApi(
       })
       reply = (await response.json().catch(() => null)) as Body
     } catch {
-      return { ok: false, code: 'network' }
+      return fail('network')
     }
 
-    if (response.status === 401) return { ok: false, code: 'unauthorized' }
-    if (response.status === 429) return { ok: false, code: 'throttled' }
-    if (!response.ok) return { ok: false, code: SERVER_CODES.find((code) => code === reply?.code) ?? 'failed' }
+    if (response.status === 401) return fail('unauthorized')
+    if (response.status === 429) return fail('throttled')
+    if (!response.ok) return fail(SERVER_CODES.find((code) => code === reply?.code) ?? 'failed')
     const value = read(reply)
-    return value === null ? { ok: false, code: 'failed' } : { ok: true, value }
+    return value === null ? fail('failed') : { ok: true, value }
   }
 
   const deleted = (body: Body) => (body?.deleted === true ? true : null)
@@ -159,14 +171,15 @@ export function createConversationsApi(
     list: () =>
       call('GET', '/conversations', (body) => (Array.isArray(body?.conversations) ? (body.conversations as Summary[]) : null)),
     read: (id: string) =>
-      call('GET', `/conversations/${id}`, (body) =>
+      call('GET', '/conversations/{id}', (body) =>
         typeof body?.version === 'number' && Array.isArray(body.messages) && body.messages.every(isMessage)
           ? { version: body.version, messages: body.messages as SavedMessage[] }
           : null,
+        { id },
       ),
     save: (id: string, expected: number, messages: SavedMessage[]) =>
-      call('PUT', `/conversations/${id}`, version, { version: expected, messages }),
-    remove: (id: string) => call('DELETE', `/conversations/${id}`, deleted),
+      call('PUT', '/conversations/{id}', version, { id, body: { version: expected, messages } }),
+    remove: (id: string) => call('DELETE', '/conversations/{id}', deleted, { id }),
     memories: () =>
       call('GET', '/memories', (body) => {
         const { memories, limits } = (body ?? {}) as Partial<MemoryList>
@@ -176,8 +189,11 @@ export function createConversationsApi(
       }),
     /** `updatedAt` is what was last seen, for an edit. */
     saveMemory: (id: string, text: string, updatedAt?: string) =>
-      call('PUT', `/memories/${id}`, (body) => (isMemory(body) ? body : null), { text, ...(updatedAt !== undefined && { updatedAt }) }),
-    removeMemory: (id: string) => call('DELETE', `/memories/${encodeURIComponent(id)}`, deleted),
+      call('PUT', '/memories/{id}', (body) => (isMemory(body) ? body : null), {
+        id,
+        body: { text, ...(updatedAt !== undefined && { updatedAt }) },
+      }),
+    removeMemory: (id: string) => call('DELETE', '/memories/{id}', deleted, { id: encodeURIComponent(id) }),
     removeMemories: () => call('DELETE', '/memories', deleted),
   }
 }

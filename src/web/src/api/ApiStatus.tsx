@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { codeFor, recordFailure } from '../diagnostics/log'
 
 const MESSAGES = {
   checking: 'Checking API access…',
@@ -22,10 +23,11 @@ export function ApiStatus({
 
   useEffect(() => {
     let current = true
+    const token = getAccessToken()
+    let response: Response | undefined
     const check = async () => {
-      const token = getAccessToken()
       if (!token) return false
-      const response = await fetch(`${apiUrl}/me`, {
+      response = await fetch(`${apiUrl}/me`, {
         headers: { authorization: `Bearer ${token}` },
         cache: 'no-store',
         credentials: 'omit',
@@ -38,7 +40,9 @@ export function ApiStatus({
     check()
       .catch(() => false)
       .then((ok) => {
-        if (current) setStatus(ok ? 'verified' : 'failed')
+        if (!current) return
+        setStatus(ok ? 'verified' : 'failed')
+        if (!ok && token) recordFailure('GET', '/me', codeFor(response), response)
       })
     return () => {
       current = false

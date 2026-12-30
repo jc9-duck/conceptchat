@@ -25,7 +25,7 @@ Node.js 22 LTS. Run from `src/api`: `npm ci`, `npm run lint`, `npm run typecheck
 
 A locally verified token stays valid until it expires (15 minutes), even if it was revoked at Cognito in the meantime.
 
-Responses carry `Access-Control-Allow-Origin` from the API's stage variable, never from the request. Functions log only fixed codes: never a prompt, a reply, a token, a claim, or an error message from AWS.
+Responses carry `Access-Control-Allow-Origin` from the API's stage variable, never from the request, and `Access-Control-Expose-Headers: x-amzn-RequestId` so that the web app's [error report](../web/README.md#error-report-233) can name the request. Functions log only fixed codes: never a prompt, a reply, a token, a claim, or an error message from AWS.
 
 ## Chat
 

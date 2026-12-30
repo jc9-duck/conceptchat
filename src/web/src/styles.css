@@ -564,6 +564,18 @@ p {
   margin-block: 0.25rem;
 }
 
+.diagnostics {
+  max-width: 48rem;
+  font-size: 0.75rem;
+}
+
+.diagnostics pre {
+  max-height: 8rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 45rem) {
   .body-with-list {
     grid-template-columns: minmax(0, 1fr);
