@@ -22,12 +22,33 @@ export interface Caps {
 }
 
 /** Throws if the count cannot be read or written; the caller must then refuse. */
-export async function reserveChat(client: Pick<DynamoDBClient, 'send'>, caps: Caps, now: Date): Promise<Reservation> {
+export const reserveChat = (client: Pick<DynamoDBClient, 'send'>, caps: Caps, now: Date): Promise<Reservation> =>
+  reserve(client, caps, now, (today) => [`day#${today}`, `month#${today.slice(0, 7)}`])
+
+/**
+ * The caps on web search (#242): a user's searches per UTC day, and everyone's
+ * per month. Counted for each search, just before it is sent, in the chat
+ * count's table. The day's item holds the user's ID, and expires.
+ */
+export const reserveSearch = (
+  client: Pick<DynamoDBClient, 'send'>,
+  caps: Caps,
+  sub: string,
+  now: Date,
+): Promise<Reservation> =>
+  reserve(client, caps, now, (today) => [`search#day#${today}#${sub}`, `search#month#${today.slice(0, 7)}`])
+
+async function reserve(
+  client: Pick<DynamoDBClient, 'send'>,
+  caps: Caps,
+  now: Date,
+  periods: (today: string) => [day: string, month: string],
+): Promise<Reservation> {
   // A limit below one, or unreadable, allows nothing.
   if (!(caps.daily >= 1)) return 'day_limit'
   if (!(caps.monthly >= 1)) return 'month_limit'
 
-  const today = now.toISOString().slice(0, 10)
+  const [day, month] = periods(now.toISOString().slice(0, 10))
   const add = (period: string, limit: number, keepDays: number): TransactWriteItem => ({
     Update: {
       TableName: caps.table,
@@ -49,7 +70,7 @@ export async function reserveChat(client: Pick<DynamoDBClient, 'send'>, caps: Ca
       // Both counts move together, or neither does.
       await client.send(
         new TransactWriteItemsCommand({
-          TransactItems: [add(`day#${today}`, caps.daily, 7), add(`month#${today.slice(0, 7)}`, caps.monthly, 62)],
+          TransactItems: [add(day, caps.daily, 7), add(month, caps.monthly, 62)],
         }),
       )
       return 'ok'

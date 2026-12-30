@@ -37,7 +37,7 @@ export const toolSpecs = (tools: Map<string, Allowed>): BedrockTool[] =>
 
 /** Characters that can make what a user reads differ from what is sent. */
 // Includes blank characters. The selectors an emoji uses are allowed only there.
-const HIDDEN =
+export const HIDDEN =
   /(?![\n\r\t]|(?<=\p{Extended_Pictographic})[\ufe0e\ufe0f]|(?<=[0-9#*])\ufe0f(?=\u20e3))[\u{16fe4}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800\u{13441}\u{13442}\u{1d159}]/u
 
 function hidden(value: unknown): boolean {
@@ -133,11 +133,19 @@ export function cut(text: string, maxBytes: number) {
 }
 
 /** Runs one approved call. Only the text of the result is used. Throws if the call fails. */
-export async function runTool(request: GatewayRequest, { server, tool }: Allowed, input: Call['input'], seconds: number) {
+export async function runTool(
+  request: GatewayRequest,
+  { server, tool }: Allowed,
+  input: Call['input'],
+  seconds: number,
+  /** The most of the reply that is read, where the client's own limit does not fit. */
+  maxBytes?: number,
+) {
   const { result } = await request(
     'tools/call',
     { name: gatewayName(server, tool.name), arguments: callArguments(tool, input) },
     Math.min(seconds, tool.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS),
+    maxBytes,
   )
   const content = Array.isArray(result.content) ? (result.content as { type?: unknown; text?: unknown }[]) : []
   const text = content.map((part) => (part?.type === 'text' && typeof part.text === 'string' ? part.text : '')).join('')

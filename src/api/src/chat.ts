@@ -7,6 +7,7 @@ import type { Writable } from 'node:stream'
 import { handleChat } from './chat/handle'
 import { gatewayClient } from './tools/gateway'
 import { LAMBDA_SERVERS } from './tools/servers'
+import { offeredServers } from './tools/web-search'
 
 // Provided by the Lambda Node.js runtime.
 declare const awslambda: {
@@ -35,13 +36,14 @@ const memory = {
 /** A server decides how much it sends, so chat reads no more than this. */
 const MAX_TOOL_RESPONSE_BYTES = 64 * 1024
 
-// Set only while tools are on (#150). The function signs with its own role.
+// Set only while tools (#150) or web search (#242) are on. The function signs
+// with its own role.
 const { TOOLS_GATEWAY_URL: gatewayUrl, TOOLS_SIGNING_KEY: signingKey } = process.env
 const tools =
   gatewayUrl && signingKey
     ? {
         signingKey,
-        servers: LAMBDA_SERVERS,
+        servers: offeredServers(process.env, LAMBDA_SERVERS),
         request: gatewayClient(
           gatewayUrl,
           async () => ({

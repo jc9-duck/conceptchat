@@ -4,9 +4,11 @@
  */
 import type { Message } from '@aws-sdk/client-bedrock-runtime'
 import { allowedTools, cut, inputProblem, runTool, type Allowed } from '../tools/chat-tools'
-import { gatewayName } from '../tools/config'
+import { gatewayName, SEARCH_SERVER_ID } from '../tools/config'
 import type { GatewayRequest } from '../tools/gateway'
-import { jsonBytes, MAX_RESULT_BYTES, MAX_RESULTS_BYTES, type Call, type Result, type Step, type ToolRun } from './tool-steps'
+import { MAX_SEARCH_RESPONSE_BYTES, MIN_SEARCH_ROOM, searchOutput } from '../tools/web-search'
+import { MAX_RESULT_BYTES, MAX_RESULTS_BYTES, resultBytes, type Call, type Result, type Step, type ToolRun } from './tool-steps'
+import type { Reservation } from './usage'
 
 /** Left of the request for the model to answer in. No call starts inside it. */
 export const MODEL_RESERVE_MS = 30_000
@@ -44,19 +46,76 @@ export interface RunDeps {
   tools: Map<string, Allowed>
   /** Milliseconds left of the request. */
   leftMs(): number
+  /** Counts one search against its caps. Without it no search is run. */
+  countSearch?: () => Promise<Reservation>
+}
+
+/** What became of one call. `sized` means the text and sources already fit. */
+type Outcome = Pick<Result, 'status' | 'text' | 'sources' | 'limit'> & { sized?: { truncated: boolean } }
+
+const SEARCH_FAILED: Outcome = { status: 'failed', text: 'The search failed.' }
+
+/**
+ * One approved search (#242). Counted just before it is sent. Nothing of the
+ * query, the results, or an error is logged: a fixed code only.
+ */
+async function runSearch(
+  { request, countSearch }: RunDeps,
+  allowed: Allowed,
+  input: Call['input'],
+  seconds: number,
+  room: number,
+): Promise<Outcome> {
+  // Not sent, so nothing leaves and nothing is billed.
+  if (room < MIN_SEARCH_ROOM) return { status: 'failed', text: 'Not run: there is no room left for more results.' }
+  let reservation: Reservation
+  try {
+    if (!countSearch) throw new Error('not configured')
+    reservation = await countSearch()
+  } catch {
+    console.warn('search_failed: count')
+    return SEARCH_FAILED
+  }
+  if (reservation === 'day_limit') {
+    console.warn('search_refused: day_limit')
+    return { status: 'failed', text: 'Not run: today\'s search limit is reached.', limit: 'day' }
+  }
+  if (reservation === 'month_limit') {
+    console.warn('search_refused: month_limit')
+    return { status: 'failed', text: 'Not run: this month\'s search limit is reached.', limit: 'month' }
+  }
+  if (reservation !== 'ok') {
+    console.warn('search_failed: count')
+    return SEARCH_FAILED
+  }
+  try {
+    const { ok, text } = await runTool(request, allowed, input, seconds, MAX_SEARCH_RESPONSE_BYTES)
+    // An error's text is AWS's: it goes nowhere.
+    const output = ok ? searchOutput(text, Number(allowed.tool.fixedArguments?.maxResults), room) : null
+    if (!output) {
+      console.warn('search_failed: reply')
+      return SEARCH_FAILED
+    }
+    const { truncated, ...found } = output
+    return { status: 'ran', ...found, sized: { truncated } }
+  } catch {
+    console.warn('search_failed: call')
+    return SEARCH_FAILED
+  }
 }
 
 /** Runs the approved calls of the last step, one at a time, reporting each. */
 export async function runCalls(
   { steps, decisions }: ToolRun,
-  { request, tools, leftMs }: RunDeps,
+  deps: RunDeps,
   report: (result: Result & { truncated: boolean }) => void,
 ): Promise<Step[]> {
+  const { request, tools, leftMs } = deps
   const earlier = steps.slice(0, -1)
   const waiting = steps.at(-1)!
-  let used = earlier.flatMap((step) => step.results!).reduce((sum, result) => sum + jsonBytes(result.text), 0)
+  let used = earlier.flatMap((step) => step.results!).reduce((sum, result) => sum + resultBytes(result), 0)
 
-  const run = async (call: Call): Promise<{ status: Result['status']; text: string }> => {
+  const run = async (call: Call, room: number): Promise<Outcome> => {
     if (call.refused !== undefined) return { status: 'failed', text: `Not run: ${call.refused}.` }
     if (decisions[call.id] !== 'approve') {
       return { status: 'denied', text: DENIED }
@@ -68,6 +127,7 @@ export async function runCalls(
     }
     const seconds = Math.floor((leftMs() - MODEL_RESERVE_MS) / 1000)
     if (seconds < 1) return { status: 'failed', text: 'Not run: there was no time left.' }
+    if (call.server === SEARCH_SERVER_ID) return runSearch(deps, allowed, call.input, seconds, room)
     try {
       const { ok, text } = await runTool(request, allowed, call.input, seconds)
       return { status: ok ? 'ran' : 'failed', text }
@@ -79,13 +139,14 @@ export async function runCalls(
 
   const results: Result[] = []
   for (const call of waiting.calls) {
-    const { status, text } = await run(call)
     const room = Math.max(2, Math.min(MAX_RESULT_BYTES, MAX_RESULTS_BYTES - used))
-    const sized = cut(text, room)
-    used += jsonBytes(sized.text)
-    const result = { id: call.id, status, text: sized.text }
+    const { sized, text, ...outcome } = await run(call, room)
+    // A search's text is already fitted around its sources: cutting it again could cut an address.
+    const fitted = sized ? { text, truncated: sized.truncated } : cut(text, room)
+    const result = { id: call.id, ...outcome, text: fitted.text }
+    used += resultBytes(result)
     results.push(result)
-    report({ ...result, truncated: sized.truncated })
+    report({ ...result, truncated: fitted.truncated })
   }
   return [...earlier, { ...waiting, results }]
 }

@@ -79,7 +79,7 @@ export function gatewayClient(
   const signer = new SignatureV4({ credentials, region, service: 'bedrock-agentcore', sha256: Sha256 })
   let lastId = 0
 
-  return async function request(method: string, params: object, timeoutSeconds: number) {
+  return async function request(method: string, params: object, timeoutSeconds: number, limit = maxBytes) {
     const id = ++lastId
     const body = JSON.stringify({ jsonrpc: '2.0', id, method, params })
     const signed = await signer.sign({
@@ -102,7 +102,7 @@ export function gatewayClient(
       redirect: 'error',
       signal: AbortSignal.timeout(timeoutSeconds * 1000),
     })
-    const text = await readLimited(response, maxBytes)
+    const text = await readLimited(response, limit)
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${text.slice(0, 500)}`)
     return { result: parseReply(text, id), bytes: Buffer.byteLength(text) }
   }

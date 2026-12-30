@@ -38,12 +38,16 @@ export const DEFAULT_TIMEOUT_SECONDS = 20
 
 export const SERVER_ID = /^[0-9a-zA-Z]+(-[0-9a-zA-Z]+)*$/
 
+/** Web search (#242) is defined in the code (web-search.ts), so no file may use its id. */
+export const SEARCH_SERVER_ID = 'web-search'
+
 /** The committed servers and the local ones. A local file cannot redefine a committed server. */
 export function mergeServers(committed: readonly Server[], local: readonly Server[]): Server[] {
   const all = [...committed, ...local]
   const ids = new Set<string>()
   for (const { id, endpoint } of all) {
     if (!SERVER_ID.test(id)) throw new Error(`${id}: a server id is letters, digits and single hyphens`)
+    if (id === SEARCH_SERVER_ID) throw new Error(`${id}: web search uses this id`)
     if (ids.has(id)) throw new Error(`${id}: two servers have this id`)
     if (!endpoint.startsWith('https://')) throw new Error(`${id}: the address must start with https://`)
     ids.add(id)

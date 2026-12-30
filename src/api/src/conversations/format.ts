@@ -1,7 +1,9 @@
 /**
  * The saved message format (#59, #150): ordered typed parts, optional lineage,
  * and what each reply used. Schema 3 adds tool parts, and is written only for a
- * conversation that has one, so that a rollback affects no other. Schema 1,
+ * conversation that has one, so that a rollback affects no other. Schema 4
+ * (#242) adds web searches, which keep their source links and no snippet, and
+ * is likewise written only for a conversation with a search. Schema 1,
  * `{ role, content }`, is still read, and upgraded in memory only: stored
  * versions are never rewritten.
  *
@@ -9,11 +11,21 @@
  * is for display only, and must never feed a cap, a bill or a permission.
  */
 import catalog from '../../../../config/models.json'
-import { MAX_CALLS, MAX_INPUT_BYTES, MAX_RESULT_BYTES, jsonBytes } from '../chat/tool-steps'
-import { SERVER_ID } from '../tools/config'
+import {
+  MAX_CALLS,
+  MAX_INPUT_BYTES,
+  MAX_RESULT_BYTES,
+  MAX_SOURCES,
+  MAX_TITLE_CHARS,
+  jsonBytes,
+  resultBytes,
+} from '../chat/tool-steps'
+import { SEARCH_SERVER_ID, SERVER_ID } from '../tools/config'
+import { SEARCH_TOOL_NAME, sourceUrl } from '../tools/web-search'
 
 export const SCHEMA = 2
 export const TOOL_SCHEMA = 3
+export const SEARCH_SCHEMA = 4
 /** A little over what chat lets one reply's results reach (tool-steps.ts). */
 export const MAX_SAVED_RESULTS_BYTES = 25 * 1024
 export const MAX_REFUSED_CHARS = 1_000
@@ -47,6 +59,13 @@ export interface ToolPart {
   truncated?: true
   /** Why it was not run. */
   refused?: string
+  /** On a web search only, always: the links it used. Its `result` is empty. */
+  sources?: SavedSource[]
+}
+
+export interface SavedSource {
+  url: string
+  title: string
 }
 
 /** Another type is refused until it is designed. */
@@ -99,8 +118,22 @@ const isKnownModel = (id: unknown): id is string =>
   /^[a-z0-9][a-z0-9.:-]{0,99}$/.test(id) &&
   catalog.discovery.families.some(({ prefix }) => id.startsWith(prefix))
 
+/** Links and titles only. An address with anything else in it is refused, not trimmed. */
+function readSources(value: unknown): SavedSource[] | null {
+  if (!Array.isArray(value) || value.length > MAX_SOURCES) return null
+  const sources: SavedSource[] = []
+  for (const source of value) {
+    if (!isRecord(source) || !hasOnly(source, ['url', 'title'])) return null
+    const { url, title } = source
+    if (typeof url !== 'string' || sourceUrl(url) === null) return null
+    if (typeof title !== 'string' || title.length > MAX_TITLE_CHARS) return null
+    sources.push({ url, title })
+  }
+  return jsonBytes(sources) > MAX_RESULT_BYTES ? null : sources
+}
+
 function readToolPart(value: Record<string, unknown>): ToolPart | null {
-  if (!hasOnly(value, ['type', 'server', 'tool', 'input', 'status', 'result', 'truncated', 'refused'])) return null
+  if (!hasOnly(value, ['type', 'server', 'tool', 'input', 'status', 'result', 'truncated', 'refused', 'sources'])) return null
   const { server, tool, input, result, truncated, refused } = value
   const status = TOOL_STATUSES.find((known) => known === value.status)
   if (!status || typeof server !== 'string' || server.length > 64 || !SERVER_ID.test(server)) return null
@@ -109,6 +142,15 @@ function readToolPart(value: Record<string, unknown>): ToolPart | null {
   if (typeof result !== 'string' || jsonBytes(result) > MAX_RESULT_BYTES) return null
   if (truncated !== undefined && truncated !== true) return null
   if (refused !== undefined && (typeof refused !== 'string' || refused.length > MAX_REFUSED_CHARS)) return null
+  // A search keeps no snippet (AWS's terms), and must say what its sources were, if none.
+  let sources: SavedSource[] | undefined
+  if (server === SEARCH_SERVER_ID) {
+    const read = readSources(value.sources)
+    if (tool !== SEARCH_TOOL_NAME || result !== '' || !read) return null
+    sources = read
+  } else if (value.sources !== undefined) {
+    return null
+  }
   return {
     type: 'tool',
     server,
@@ -118,6 +160,7 @@ function readToolPart(value: Record<string, unknown>): ToolPart | null {
     result,
     ...(truncated && { truncated }),
     ...(refused !== undefined && { refused }),
+    ...(sources && { sources }),
   }
 }
 
@@ -127,14 +170,14 @@ function readParts(value: unknown, max: number, tools: boolean): Part[] | null {
   const parts: Part[] = []
   let length = 0
   let calls = 0
-  let resultBytes = 0
+  let savedBytes = 0
   for (const part of value) {
     if (!isRecord(part)) return null
     if (part.type === 'tool') {
       const call = tools ? readToolPart(part) : null
       if (!call) return null
       calls++
-      resultBytes += jsonBytes(call.result)
+      savedBytes += resultBytes({ text: call.result, sources: call.sources })
       parts.push(call)
       continue
     }
@@ -143,7 +186,7 @@ function readParts(value: unknown, max: number, tools: boolean): Part[] | null {
     length += text.length
     parts.push({ type, text })
   }
-  if (length > max || calls > MAX_CALLS || resultBytes > MAX_SAVED_RESULTS_BYTES) return null
+  if (length > max || calls > MAX_CALLS || savedBytes > MAX_SAVED_RESULTS_BYTES) return null
   return calls > 0 || textOf({ role: 'user', parts }).trim() !== '' ? parts : null
 }
 
@@ -206,12 +249,15 @@ export function readMessage(value: unknown, earlier: Set<string>): Message | nul
   return message
 }
 
-export const schemaFor = (messages: Message[]) =>
-  messages.some((message) => message.parts.some((part) => part.type === 'tool')) ? TOOL_SCHEMA : SCHEMA
+export const schemaFor = (messages: Message[]) => {
+  const tools = messages.flatMap((message) => message.parts).filter((part) => part.type === 'tool')
+  if (tools.some((part) => part.server === SEARCH_SERVER_ID)) return SEARCH_SCHEMA
+  return tools.length ? TOOL_SCHEMA : SCHEMA
+}
 
 /** The messages of a stored document, or null for a format this code does not know. */
 export function messagesOf(document: { schema?: unknown; messages?: unknown }): Message[] | null {
-  if (document.schema === SCHEMA || document.schema === TOOL_SCHEMA) return document.messages as Message[]
+  if ([SCHEMA, TOOL_SCHEMA, SEARCH_SCHEMA].includes(document.schema as number)) return document.messages as Message[]
   if (document.schema !== 1) return null
   return (document.messages as { role: Message['role']; content: string }[]).map(({ role, content }) => ({
     role,
