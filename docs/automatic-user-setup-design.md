@@ -1,6 +1,6 @@
 # Saving and memory for new users (#234): design
 
-**Status: the owner decided on 2026-12-29: one key per person, created with the right permissions by an automated onboarding process (the direction of option D), starting with the one-account tag test. Nothing is built.** Invitations and access requests, including whether a key is made at deploy time, are designed in [invitations-design.md](invitations-design.md) (#238, proposed). AWS facts were read from AWS's documentation and price page on 2026-12-29. Nothing was run against AWS. What could not be confirmed is listed under [Unverified](#unverified).
+**Status: the owner decided on 2026-12-29: one key per person, created with the right permissions by an automated onboarding process (the direction of option D), starting with the [one-account tag test](../infra/tag-test/README.md). The test is built and has not been run. Option D is not built.** Invitations and access requests, including whether a key is made at deploy time, are designed in [invitations-design.md](invitations-design.md) (#238, proposed). AWS facts were read from AWS's documentation and price page on 2026-12-29. Nothing was run against AWS. What could not be confirmed is listed under [Unverified](#unverified).
 
 ## In short
 
@@ -96,7 +96,7 @@ request ──> our function ──> STS checks the token, the session carries t
 
 **Build.** The new function and its tests, `invited_users` and the raised sign-in limit, the trust, key and bucket policies, reading the slot in `session.ts`, the smoke scripts, and docs (ADR 0001, threat model, cost, runbook). No web change. #232 still covers what an unmapped user sees.
 
-**Order.** First prove the tag with one test account. Deploy the trust policy before the trigger, because a tagged token is refused by a role without `sts:TagSession`.
+**Order.** First prove the tag with a [throwaway test](../infra/tag-test/README.md), away from the live user pool. Then deploy the trust policy before the trigger, because a tagged token is refused by a role without `sts:TagSession`.
 
 ## Decisions for the owner
 
@@ -112,6 +112,8 @@ request ──> our function ──> STS checks the token, the session carries t
 If USD 1 per person matters more than a key each, choose C.
 
 ## Unverified
+
+The [tag test](../infra/tag-test/README.md) is meant to settle the first two. It has not been run.
 
 - **That STS accepts the tag claim from a Cognito user pool token.** AWS documents the claim format and the trigger separately, and an [AWS blog](https://aws.amazon.com/blogs/security/saas-tenant-isolation-with-abac-using-aws-sts-support-for-tags-in-jwt/) shows Cognito with the nested form, which needs the version 2 trigger event (our Essentials plan has it). The one-string form from Cognito has not been tried. The nested form is the fallback.
 - That a session tag reaches the key check on the calls S3 makes for us. The `sub` condition did in the [live test](../infra/README.md#live-smoke-test); a tag has not been tried.

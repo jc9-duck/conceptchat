@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | `bootstrap/` | One-time creation of the remote-state bucket | `bootstrap/terraform.tfstate` |
 | `dev/` | The single development root configuration (static frontend, Cognito, API, chat, saved conversations and memory, model check, tools) | `dev/terraform.tfstate` |
+| [`tag-test/`](tag-test/README.md) | Temporary test for #234, off unless you apply it. Not part of `deploy.sh`. Remove it once answered | Local file outside the checkout |
 
 ## Deploy your own copy
 

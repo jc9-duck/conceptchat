@@ -7,6 +7,7 @@ What OpenChat is expected to be charged for. **In the owner's deployment, the Op
 | Item | Charged for | Fixed or usage | Planned control |
 | --- | --- | --- | --- |
 | [KMS customer-managed keys](https://aws.amazon.com/kms/pricing/) | Each key per month (USD 1 as of December 2026; first and second rotations each add USD 1) | **Fixed** | Two keys, one per user (#139). Keys scheduled for deletion are not charged |
+| [Tag test](../infra/tag-test/README.md) (#234), only while the owner has it applied | One more KMS key, USD 1 a month billed by the hour; a few requests, three test users | **Fixed** while it exists | Off unless applied by hand; `tofu destroy` the same day, a few cents. Never part of `deploy.sh` |
 | [KMS requests](https://aws.amazon.com/kms/pricing/) | Encrypt, decrypt, and data-key API calls | Usage | Two users; [memory](#saved-conversations-139) adds one request for each memory in each chat |
 | [Bedrock tokens](https://aws.amazon.com/bedrock/pricing/) | Input and output tokens, by model | Usage | On-demand only, only models the [check offers](../config/README.md#which-models-are-offered), bounded context and output length, [a cap on chats](#chat-f-29-f-30) |
 | [CloudFront](https://aws.amazon.com/cloudfront/pricing/) | Free flat-rate plan: no monthly charge and no overage charges | **Fixed** (USD 0) | 1 million requests and 100 GB a month; cache hashed static assets, compression |
