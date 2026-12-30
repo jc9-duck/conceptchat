@@ -62,6 +62,9 @@ async function ask(user: ReturnType<typeof userEvent.setup>, text: string) {
   await user.type(input(), `${text}{Enter}`)
 }
 
+/** What goes with each request for the usage record (#254). */
+const audit = { session: expect.any(String), zdr: true }
+
 test('starts on the default model and its effort', () => {
   render(<App models={LIST} account={account} apiUrl={apiUrl} />)
 
@@ -89,7 +92,7 @@ test('shows only the chosen model’s effort levels, and sends the choice', asyn
   expect(screen.queryByRole('combobox', { name: 'Effort' })).not.toBeInTheDocument()
   await ask(user, 'Two')
   await screen.findByRole('button', { name: 'Send' })
-  expect(sent(1)).toEqual({ messages: [{ role: 'user', content: 'Two' }], model: 'qwen.qwen3-next-80b-a3b' })
+  expect(sent(1)).toEqual({ messages: [{ role: 'user', content: 'Two' }], model: 'qwen.qwen3-next-80b-a3b', ...audit })
   expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
 })
 
@@ -107,7 +110,7 @@ test('sends the message with the token and shows the reply as it arrives', async
     headers: { authorization: 'Bearer access-token', 'content-type': 'application/json' },
     credentials: 'omit',
   })
-  expect(sent(0)).toEqual({ messages: [{ role: 'user', content: 'Hello' }], ...defaults })
+  expect(sent(0)).toEqual({ messages: [{ role: 'user', content: 'Hello' }], ...defaults, ...audit })
 
   stream.send({ type: 'delta', text: 'One' })
   expect(await within(messages()).findByText('One')).toBeInTheDocument()
@@ -138,6 +141,7 @@ test('resends recent turns and nothing else', async () => {
       { role: 'user', content: 'second' },
     ],
     ...defaults,
+    ...audit,
   })
 })
 
@@ -172,7 +176,7 @@ test('New chat cancels the request and forgets the turns', async () => {
 
   answer(() => reply(done))
   await ask(user, 'fresh')
-  expect(sent(1)).toEqual({ messages: [{ role: 'user', content: 'fresh' }], ...defaults })
+  expect(sent(1)).toEqual({ messages: [{ role: 'user', content: 'fresh' }], ...defaults, ...audit })
 })
 
 const refusal = (status: number, body: object) => () => new Response(JSON.stringify(body), { status })
@@ -259,6 +263,7 @@ test('reaches every control in order with Tab', async () => {
     modelButton(),
     picker('Effort'),
     screen.getByRole('switch', { name: 'Zero Data Retention' }),
+    screen.getByRole('link', { name: 'What is and is not kept' }),
     screen.getByText('What is still kept when this is On'),
     // jsdom does not hide a closed <details>, so its link is in the order too.
     screen.getByRole('link', { name: /AWS does not list/ }),

@@ -2,7 +2,7 @@
 
 What could go wrong with OpenChat, what stops it, and what does not (#37).
 
-Written on 2026-12-28 and reviewed again on 2026-12-29, from the code and OpenTofu on `main` at commit `793e295`, not from the plan. The rows on links after a tool call were updated with the #197 fix, the rows on private vulnerability reporting with #212, and web search was added with #46 (code at `005e2ec`). It is a proof of concept's own review, not an independent audit (#168) or an IAM review (#38). Nothing was run against AWS to write it: "live" results below come from the repository's records.
+Written on 2026-12-28 and reviewed again on 2026-12-29, from the code and OpenTofu on `main` at commit `793e295`, not from the plan. The rows on links after a tool call were updated with the #197 fix, the rows on private vulnerability reporting with #212, and web search was added with #46 (code at `005e2ec`). It is a proof of concept's own review, not an independent audit (#168) or an IAM review (#38). Nothing was run against AWS to write it: "live" results below come from the repository's records. The usage record rows were added with #254.
 
 The repository is public, so this page leaves out detail that would help someone attack a running copy. Report vulnerabilities as [SECURITY.md](../SECURITY.md) says.
 
@@ -131,9 +131,21 @@ With the toggle on, this app does not store the conversation: no messages, title
 | Threat | What stops it today | What does not | Tested |
 | --- | --- | --- | --- |
 | The app writes content anyway | The chat role has no access of its own to saved data and only reads memories; the browser calls no save route (`chat.tf`, `memory/chat.ts`, `saving.test.tsx`) | | **Code** (#196) |
+| Content lands in the usage record (#254) | The record takes a fixed set of fields; the only one from the browser is a conversation ID in UUID form (`audit/record.ts`, `limits.ts`, `audit.test.ts`) | A change could add a field; tests cover today's | **Code** |
 | Content lands in logs | Fixed codes only; no error messages from Bedrock are logged | A change could add a log line; tests cover only today's paths | **Code** (#178) |
 | Bedrock keeps content | No invocation logging is configured by this project; offered families are not on AWS's abuse-retention list (read 2026-12-28) | Neither account setting is enforced. AWS may store and review suspected child sexual abuse material whatever the setting (#176) | Logging checked once by hand, 2026-12-26 |
-| People read more into the name | The app and ADR say what is still kept: sign-in record, request metadata, firewall request samples, chat counts, memories (also said at the switch, #220), and what a tool server or web search keeps (said while search is on); the ADR also lists the search counts, which hold the user's ID for 7 days; the ADR also names CloudTrail key use | The browser still holds the conversation while the tab is open | **No** |
+| People read more into the name | The app and ADR say what is still kept: sign-in record, request metadata, firewall request samples, chat counts, usage records ([the list](data-kept.md), linked from the switch), memories (also said at the switch, #220), and what a tool server or web search keeps (said while search is on); the ADR also lists the search counts, which hold the user's ID for 7 days; the ADR also names CloudTrail key use | The browser still holds the conversation while the tab is open | **No** |
+
+## Usage records
+
+One record per reply and a running total per user, without content, written by the chat function (#254, [what is kept](data-kept.md)). The deployer can turn new records off with `usage_audit_mode = "strict"`.
+
+| Threat | What stops it today | What does not | Tested |
+| --- | --- | --- | --- |
+| A user avoids being recorded, or understates cost | The server makes the user ID, reply ID and cost; the record is written before the call, and nothing is called if it fails; only the deployer sets the mode (`handle.ts`, `audit.test.ts`) | The conversation ID and the ZDR flag are the browser's word. Credentials traded from the user's own token cannot call Bedrock, but the owner's probes and the model check are not recorded | **Code** |
+| A cost reads lower than the bill | A reply without token counts stays at the most it could cost | It is an estimate from list prices: Gateway, key, storage and memory costs are not in it | **Code** |
+| Someone reads who used what | Only account principals with access to the table; no API route reads it | The owner and administrators can. It is not encrypted with the user's key | **No** |
+| A compromised chat function alters records | Its role has only `UpdateItem` on the table, and nothing in `strict` mode (`chat.tf`) | It could overwrite or read back an item whose key it knows, or add false ones. Nothing detects it; there is no backup | **No** |
 
 ## Model discovery
 

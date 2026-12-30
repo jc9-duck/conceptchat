@@ -34,6 +34,36 @@ resource "aws_dynamodb_table" "chat_usage" {
   }
 }
 
+# Usage audit records without content (#254): per reply, and a running total per
+# user that #228 can read. Billed per request and for storage only; encrypted
+# with a key that AWS owns, at no charge. No point-in-time recovery, so that an
+# expired record is gone. The table stays in strict mode, so earlier records
+# expire as they would have.
+resource "aws_dynamodb_table" "usage_audit" {
+  count = local.cognito_count
+
+  name                        = "openchat-dev-usage-audit"
+  billing_mode                = "PAY_PER_REQUEST"
+  hash_key                    = "sub"
+  range_key                   = "id"
+  deletion_protection_enabled = true
+
+  attribute {
+    name = "sub"
+    type = "S"
+  }
+
+  attribute {
+    name = "id"
+    type = "S"
+  }
+
+  ttl {
+    attribute_name = "expiresAt"
+    enabled        = true
+  }
+}
+
 resource "aws_iam_role_policy" "chat" {
   count = local.cognito_count
 
@@ -42,7 +72,7 @@ resource "aws_iam_role_policy" "chat" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         # ConverseStream is authorized by this action. Only the approved
         # open-weight models, and no AWS Marketplace permission, so nothing here
@@ -63,6 +93,14 @@ resource "aws_iam_role_policy" "chat" {
         Action   = "dynamodb:UpdateItem"
         Resource = aws_dynamodb_table.chat_usage[0].arn
       },
-    ]
+      ],
+      # To write usage records (#254): it cannot query or scan them, and has
+      # nothing here in strict mode. A transaction of updates needs only this.
+      var.usage_audit_mode == "strict" ? [] : [{
+        Effect   = "Allow"
+        Action   = "dynamodb:UpdateItem"
+        Resource = aws_dynamodb_table.usage_audit[0].arn
+      }]
+    )
   })
 }

@@ -16,6 +16,8 @@ const env = {
   DAILY_LIMIT: '100',
   MONTHLY_LIMIT: '2000',
   USAGE_TABLE: 'usage',
+  // Usage records have their own tests (audit.test.ts).
+  AUDIT_MODE: 'strict',
   STATUS_TABLE: 'status',
 }
 
@@ -133,16 +135,17 @@ test('streams each piece as it arrives, then says it is done', async () => {
 const metadata = (usage: object) => ({ metadata: { usage } })
 
 test.each([
-  ['the counts', { inputTokens: 12, outputTokens: 34, totalTokens: 46 }, { inputTokens: 12, outputTokens: 34 }],
+  ['the counts', { inputTokens: 12, outputTokens: 34, totalTokens: 46 }, { inputTokens: 12, outputTokens: 34 }, 0.000019],
   [
     'cached input as input',
     { inputTokens: 2, outputTokens: 3, cacheReadInputTokens: 10, cacheWriteInputTokens: 5 },
     { inputTokens: 17, outputTokens: 3 },
+    0.000004,
   ],
-])('passes on %s Bedrock reports after the reply stops', async (_, reported, usage) => {
+])('passes on %s Bedrock reports after the reply stops', async (_, reported, usage, costUsd) => {
   const { lines } = await run({ events: [delta('Hel'), stop, metadata(reported)] })
 
-  expect(lines.at(-1)).toEqual({ type: 'done', stopReason: 'end_turn', usage })
+  expect(lines.at(-1)).toEqual({ type: 'done', stopReason: 'end_turn', usage, costUsd })
   // Counts are for the browser only: nothing is logged.
   expect(logged).toEqual([])
 })

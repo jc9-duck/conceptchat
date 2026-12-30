@@ -70,6 +70,10 @@ export function Welcome({ onClose }: { onClose: () => void }) {
           also keeps a short sample of web requests, including IP addresses.
         </p>
         <p>
+          Usage details, not your messages, may also be recorded even while it is on: who, when, which model, token
+          counts, and estimated cost. The line under the switch says what this copy records.
+        </p>
+        <p>
           Amazon Bedrock processes every message, and AWS may check it automatically for abuse. AWS does not list any
           model offered here among those whose prompts and replies it keeps for{' '}
           <a href={ABUSE_DETECTION} target="_blank" rel="noreferrer">

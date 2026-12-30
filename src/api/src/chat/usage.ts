@@ -8,7 +8,7 @@ import { TransactWriteItemsCommand, type DynamoDBClient, type TransactWriteItem 
 export type Reservation = 'ok' | 'day_limit' | 'month_limit' | 'throttled'
 
 /**
- * Every chat writes the same two items, so two at once can collide. The SDK
+ * Every chat writes the same items, so two at once can collide. The SDK
  * does not retry a cancelled transaction, so it is done here (#215).
  */
 const ATTEMPTS = 4
@@ -65,23 +65,40 @@ async function reserve(
     },
   })
 
+  try {
+    // Both counts move together, or neither does.
+    await transact(client, [add(day, caps.daily, 7), add(month, caps.monthly, 62)])
+    return 'ok'
+  } catch (error) {
+    const reasons = reasonsOf(error)
+    if (reasons?.[1]?.Code === 'ConditionalCheckFailed') return 'month_limit'
+    if (reasons?.[0]?.Code === 'ConditionalCheckFailed') return 'day_limit'
+    if (conflicted(error)) return 'throttled'
+    throw error
+  }
+}
+
+const reasonsOf = (error: unknown) => (error as { CancellationReasons?: { Code?: string }[] }).CancellationReasons
+
+/** Cancelled only by another write to the same items. */
+const conflicted = (error: unknown) => {
+  const reasons = reasonsOf(error)
+  return (
+    Boolean(reasons?.some((reason) => reason.Code === 'TransactionConflict')) &&
+    !reasons!.some((reason) => reason.Code === 'ConditionalCheckFailed')
+  )
+}
+
+/** All of the writes or none, tried again if another write got in the way (#215). */
+export async function transact(client: Pick<DynamoDBClient, 'send'>, items: TransactWriteItem[]): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
-      // Both counts move together, or neither does.
-      await client.send(
-        new TransactWriteItemsCommand({
-          TransactItems: [add(day, caps.daily, 7), add(month, caps.monthly, 62)],
-        }),
-      )
-      return 'ok'
+      await client.send(new TransactWriteItemsCommand({ TransactItems: items }))
+      return
     } catch (error) {
-      const reasons = (error as { CancellationReasons?: { Code?: string }[] }).CancellationReasons
-      if (reasons?.[1]?.Code === 'ConditionalCheckFailed') return 'month_limit'
-      if (reasons?.[0]?.Code === 'ConditionalCheckFailed') return 'day_limit'
-      // A cancelled transaction wrote nothing, so trying again cannot count the
-      // chat twice. After any other error it might have, so nothing is retried.
-      if (!reasons?.some((reason) => reason.Code === 'TransactionConflict')) throw error
-      if (attempt === ATTEMPTS) return 'throttled'
+      // A cancelled transaction wrote nothing, so trying again cannot count
+      // anything twice. After any other error it might have, so nothing is retried.
+      if (!conflicted(error) || attempt === ATTEMPTS) throw error
       const wait = Math.random() * RETRY_WAIT_MS * 2 ** (attempt - 1)
       await new Promise((resolve) => setTimeout(resolve, wait))
     }

@@ -373,7 +373,7 @@ async function chat(model: string, dynamo: object, effort?: string) {
         status = code
         return { write: () => {}, end: () => {} }
       },
-      env: { ...env, CLIENT_ID: 'web', USAGE_TABLE: 'usage', DAILY_LIMIT: '10', MONTHLY_LIMIT: '10' },
+      env: { ...env, CLIENT_ID: 'web', AUDIT_MODE: 'strict', USAGE_TABLE: 'usage', DAILY_LIMIT: '10', MONTHLY_LIMIT: '10' },
       now: () => NOW,
       budgetMs: 1000,
     },

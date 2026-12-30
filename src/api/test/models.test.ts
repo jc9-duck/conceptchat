@@ -189,7 +189,7 @@ test('calls no model while chat is off', async () => {
 describe('GET /models', () => {
   test('says nothing was checked, and offers nothing, before the first check', async () => {
     const response = await handleModels(request(user), reading(table()))
-    expect(JSON.parse(response.body)).toEqual({ checkedAt: null, default: null, added: [], released: {} })
+    expect(JSON.parse(response.body)).toEqual({ checkedAt: null, default: null, added: [], released: {}, usageRecords: 'metadata' })
   })
 
   test('refuses another client’s token without reading anything', async () => {
