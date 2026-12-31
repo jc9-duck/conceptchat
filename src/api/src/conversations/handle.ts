@@ -5,6 +5,7 @@ import type { STSClient } from '@aws-sdk/client-sts'
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { readIdentity } from '../claims'
 import { respond } from '../http'
+import { handleInstructions } from '../instructions/handle'
 import { handleMemories } from '../memory/handle'
 import { idTokenOf, keyFor, subjectOf, userCredentials, type Credentials } from '../session'
 import { isConversationId, readSave, type Limits } from './limits'
@@ -57,6 +58,16 @@ export async function handleConversations(event: APIGatewayProxyEvent, deps: Dep
 
     if (event.resource?.startsWith('/memories')) {
       return await handleMemories(event, env, async () => ({
+        ...(await session()),
+        table: env.TABLE!,
+        keyArn,
+        sub: identity.sub,
+        now: deps.now,
+      }))
+    }
+
+    if (event.resource === '/instructions') {
+      return await handleInstructions(event, env, async () => ({
         ...(await session()),
         table: env.TABLE!,
         keyArn,

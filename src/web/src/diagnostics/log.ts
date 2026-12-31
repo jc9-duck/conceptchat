@@ -18,6 +18,7 @@ export type Route =
   | '/conversations/{id}'
   | '/memories'
   | '/memories/{id}'
+  | '/instructions'
 
 /** The codes the app itself uses. Anything else is reported as `failed`. */
 const CODES = [

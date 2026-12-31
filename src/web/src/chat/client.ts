@@ -109,9 +109,13 @@ export async function streamReply(options: {
    */
   memoryToken?: string
   onMemory?: (count: number, unavailable: boolean) => void
+  /** Present to use custom instructions (#285), as `memoryToken` is for memories. */
+  instructionsToken?: string
+  onInstructions?: (applied: boolean, unavailable: boolean) => void
 }): Promise<Notice | null> {
-  const { apiUrl, token, turns, choice, signal, onText, onUsage, tools, toolRun, onToolCalls, onToolResult, onBlocked, memoryToken, onMemory, session, zdr } = options
+  const { apiUrl, token, turns, choice, signal, onText, onUsage, tools, toolRun, onToolCalls, onToolResult, onBlocked, memoryToken, onMemory, instructionsToken, onInstructions, session, zdr } = options
   if (!token) return 'expired'
+  const idToken = memoryToken ?? instructionsToken
 
   const idle = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -138,7 +142,7 @@ export async function streamReply(options: {
         headers: {
           authorization: `Bearer ${token}`,
           'content-type': 'application/json',
-          ...(memoryToken && { 'x-id-token': memoryToken }),
+          ...(idToken && { 'x-id-token': idToken }),
         },
         body: JSON.stringify({
           messages: turns,
@@ -148,6 +152,7 @@ export async function streamReply(options: {
           ...(tools?.length && { tools }),
           ...(toolRun && { toolRun }),
           ...(memoryToken && { memory: true }),
+          ...(instructionsToken && { instructions: true }),
         }),
         cache: 'no-store',
         credentials: 'omit',
@@ -188,6 +193,8 @@ export async function streamReply(options: {
             onText(event.text)
           } else if (event.type === 'memory' && isCount(event.count)) {
             onMemory?.(event.count, event.unavailable === true)
+          } else if (event.type === 'instructions') {
+            onInstructions?.(event.applied === true, event.unavailable === true)
           } else if (event.type === 'tool_calls') {
             const calls = readCalls(event.calls)
             if (calls && typeof event.state === 'string') onToolCalls?.(calls, event.state)
