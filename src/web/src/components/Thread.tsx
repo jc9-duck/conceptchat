@@ -42,7 +42,7 @@ export function Thread({
       >
         <ThreadPrimitive.Messages>
           {({ message }) => {
-            const { notice, waiting, usage, steps, tail = '', approval, memories, memoryMissed, instructionsMissed, unlinked, free } = message.metadata.custom as {
+            const { notice, waiting, usage, steps, tail = '', approval, memories, memoryMissed, instructionsMissed, projectMissed, unlinked, free } = message.metadata.custom as {
               notice?: string
               waiting?: boolean
               usage?: Spend
@@ -52,6 +52,7 @@ export function Thread({
               memories?: number
               memoryMissed?: boolean
               instructionsMissed?: boolean
+              projectMissed?: boolean
               unlinked?: boolean
               free?: boolean
             }
@@ -99,6 +100,11 @@ export function Thread({
                 {instructionsMissed && (
                   <p className="message-status" role="alert">
                     Your custom instructions couldn't be read, so this reply didn't use them.
+                    </p>
+                  )}
+                {projectMissed && (
+                  <p className="message-status" role="alert">
+                    This project’s instructions couldn't be read, so this reply didn't use them.
                   </p>
                 )}
                 {reply && !arriving && !approval && !free && <ReplyUsage usage={usage} memories={memories} />}

@@ -1018,6 +1018,18 @@ Like [memory](#memory-165), they work only for a user [mapped to a key](#map-the
 3. With web search on, the button says they are off while searching.
 4. As the second user, the panel is empty.
 
+## Projects (#284)
+
+Comes with saved conversations: the same table, function, signing key and user keys, and two more routes (`/projects`). Nothing new is billed while idle.
+
+| Variable | Default | Range |
+| --- | --- | --- |
+| `project_max_count` | 20 | 1 to 50 |
+| `instruction_max_chars` | 2,000 | 1 to 2,500 |
+
+**Check after the deploy** (not yet done): create a project with an instruction that shows in a reply ("answer in French"); start a chat in it; turn saving on and find the chat in the project; delete the project and see the chat kept. As a second user, the list shows none of it.
+
+
 ## Upgrading a deployment made before #141
 
 The site address and the `Owner` tag used to be built in. Before the next plan, add to `dev/terraform.tfvars`, with the values you deployed with:

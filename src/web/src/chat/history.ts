@@ -19,6 +19,8 @@ export interface Approval {
   servers: string[]
   /** Whether it was asked with memory (#165). */
   memory: boolean
+  /** The project it was asked in (#284). */
+  project?: string
 }
 
 export const MAX_USER_CHARS = 4_000
@@ -53,6 +55,8 @@ export interface ChatMessage {
   memoryMissed?: boolean
   /** The custom instructions could not be read for this reply (#285). */
   instructionsMissed?: boolean
+  /** Its project's instructions could not be used (#284). */
+  projectMissed?: boolean
   /** Its links could carry a memory or a tool's result out, so they are only written out. */
   unlinked?: boolean
   /** While regenerating: the reply this one will replace if it completes. */

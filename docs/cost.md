@@ -191,6 +191,8 @@ The IAM roles, OIDC provider, and STS calls have no charge. There is no point-in
 
 **Custom instructions (#285)** add no resource and no fixed charge: one item per user in the same table. Each chat that uses them reads it once and makes one KMS request, as does loading the app. The text is input on every message that uses them: at most 2,000 characters by default (`instruction_max_chars`), roughly 500 tokens of English (an estimate). It takes room inside the request limits, so the [worst month](#worst-month-at-the-cap) and the model price limit are unchanged.
 
+**Projects (#284)** add no resource and no fixed charge: items in the same table, the same function, and two routes. Listing them makes one KMS request each (at most 20 by default), when the app loads and when the panel opens. A chat in a project makes one read and one KMS request. The instructions are input on every message in that chat, but [inside the size limit that already existed](projects-design.md#limits-and-cost), so the largest request and the price limit are unchanged.
+
 ## Budgets are not a spending cap
 
 [AWS Budgets](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html) alerts are informational. They **do not stop or cap spending**, and billing data lags actual usage. Limiting spend needs application limits, service quotas, and someone acting on the alert. The Free plan has no overage charges for what it covers; everything else in this inventory can still be billed by use. The owner monitors billing.

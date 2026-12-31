@@ -108,14 +108,20 @@ export async function streamReply(options: {
    * text is never sent from here.
    */
   memoryToken?: string
+  /**
+   * The chat's project (#284), with the token that lets the server read its
+   * instructions. Their text is never sent from here.
+   */
+  project?: { id: string; token: string }
+  onProject?: (applied: boolean) => void
   onMemory?: (count: number, unavailable: boolean) => void
   /** Present to use custom instructions (#285), as `memoryToken` is for memories. */
   instructionsToken?: string
   onInstructions?: (applied: boolean, unavailable: boolean) => void
 }): Promise<Notice | null> {
-  const { apiUrl, token, turns, choice, signal, onText, onUsage, tools, toolRun, onToolCalls, onToolResult, onBlocked, memoryToken, onMemory, instructionsToken, onInstructions, session, zdr } = options
+  const { apiUrl, token, turns, choice, signal, onText, onUsage, tools, toolRun, onToolCalls, onToolResult, onBlocked, memoryToken, onMemory, instructionsToken, onInstructions, project, onProject, session, zdr } = options
   if (!token) return 'expired'
-  const idToken = memoryToken ?? instructionsToken
+  const idToken = memoryToken ?? instructionsToken ?? project?.token
 
   const idle = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -152,6 +158,7 @@ export async function streamReply(options: {
           ...(tools?.length && { tools }),
           ...(toolRun && { toolRun }),
           ...(memoryToken && { memory: true }),
+          ...(project && { project: project.id }),
           ...(instructionsToken && { instructions: true }),
         }),
         cache: 'no-store',
@@ -193,6 +200,8 @@ export async function streamReply(options: {
             onText(event.text)
           } else if (event.type === 'memory' && isCount(event.count)) {
             onMemory?.(event.count, event.unavailable === true)
+          } else if (event.type === 'project') {
+            onProject?.(event.applied === true)
           } else if (event.type === 'instructions') {
             onInstructions?.(event.applied === true, event.unavailable === true)
           } else if (event.type === 'tool_calls') {

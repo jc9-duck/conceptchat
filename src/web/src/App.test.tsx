@@ -256,6 +256,7 @@ test('reaches every control in order with Tab', async () => {
     screen.getByRole('link', { name: 'Skip to message input' }),
     screen.getByRole('button', { name: 'About ConceptChat' }),
     screen.getByRole('button', { name: 'Saved conversations' }),
+    screen.getByRole('button', { name: 'Projects' }),
     screen.getByRole('button', { name: 'New chat' }),
     screen.getByRole('button', { name: 'Sign out' }),
     screen.getByRole('button', { name: 'Theme: System' }),

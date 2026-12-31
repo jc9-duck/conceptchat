@@ -111,6 +111,10 @@ The first press of the globe in a tab turns search on. The first press of the sh
 
 One panel is open at a time. It closes on its icon, on **Escape**, or on going back to the chat or the message box. A failed or unconfirmed save, a model list problem, a failed API check and recent errors are still shown without opening anything. A dot on the shield means there is something to read; pulses stop after three and are off with Reduce Motion.
 
+## Projects
+
+**Projects**, in the header, opens a panel ([`Projects.tsx`](src/components/Projects.tsx)) to create, rename and delete projects, edit their instructions, start a chat in one, and open its saved chats ([design](../../docs/projects-design.md)). A chat is in a project only if it was started there; a line above the message box says which. Zero Data Retention works as elsewhere, so an unsaved chat is not listed. The browser sends the project's ID and the ID token with each message, never the instructions, and nothing for them while web search is on. Deleting a project keeps its chats. An account with no saving key is told that projects aren't available.
+
 ## Memory
 
 **Memory**, in the chat details panel, opens a panel ([`Memory.tsx`](src/components/Memory.tsx)) listing every saved record with its date, to edit, delete, or delete all. **Add to memory** on one of your own messages puts its text in the panel; nothing is saved until you press **Save memory**. Adding works with Zero Data Retention on, and the panel says it is still saved.

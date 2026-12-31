@@ -19,6 +19,8 @@ export type Route =
   | '/memories'
   | '/memories/{id}'
   | '/instructions'
+  | '/projects'
+  | '/projects/{id}'
 
 /** The codes the app itself uses. Anything else is reported as `failed`. */
 const CODES = [

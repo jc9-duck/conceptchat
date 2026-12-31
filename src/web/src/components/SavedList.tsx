@@ -72,6 +72,7 @@ export function SavedList({
   }
 
   const busy = state.busy !== null || deleting !== null
+  const projectName = (item: Summary) => state.projects.list?.find((project) => project.id === item.projectId)?.name
 
   return (
     <aside className="saved" aria-labelledby="saved-heading" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
@@ -106,6 +107,7 @@ export function SavedList({
             <p className="saved-title">{nameOf(item)}</p>
             <p className="message-status">
               {new Date(item.updatedAt).toLocaleString()}
+              {projectName(item) && ` · ${projectName(item)}`}
               {STATES[item.state]}
               {item.id === state.id && ' · Open now'}
             </p>

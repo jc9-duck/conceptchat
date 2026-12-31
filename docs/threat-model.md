@@ -241,7 +241,7 @@ Text the user writes about how to be answered, sent to the model with each messa
 
 Notes the user writes, sent to the model with each message (#165). Each is encrypted with the user's key and signed by the server ([details](../src/api/README.md#memory)). **They are stored even with Zero Data Retention on.**
 
-The chat function now receives the ID token when a user has memory in use. It narrows its own session to reading that table and decrypting with that user's key (`memory/chat.ts`).
+The chat function now receives the ID token when a user has memory in use. It narrows its own session to reading that table and decrypting with that user's key (`memory/chat.ts`). A chat in a [project](#projects) does the same.
 
 | Threat | What stops it today | What does not | Tested |
 | --- | --- | --- | --- |
@@ -252,6 +252,10 @@ The chat function now receives the ID token when a user has memory in use. It na
 | A compromised chat function reaches more than memories | Its own role has no access to saved data | **The narrowing is its own code's.** With the ID token it could ask for the full data role (#210) | **No** |
 | Memories leave through a tool call or a link | The model is told not to; the approval warns; links are written out in replies given memories while a tool was on, in any reopened one, and in every reply from the first tool call on | A live reply with no tool on, in a conversation that has made no tool call, has ordinary links | **Code** |
 | "Delete" leaves a copy | One item per memory, no versions or point-in-time recovery, so delete removes it (`store.ts`) | CloudTrail keeps the record that the key was used | **Code** (#209) |
+
+## Projects
+
+A named group of chats with instructions (#284), each encrypted with the user's key and signed by the server, as a memory is. **Names and instructions are stored even with Zero Data Retention on.** The [design](projects-design.md#threats) has the table of threats. In short: the browser sends only a project's ID; instructions are not read while web search is on; the same isolation by `sub` applies; and the same limits as memory apply (a deleted or older record put back is accepted, and the chat function's read-only session is its own code's choice, #210). Which chats share a project is a random ID in the table that the account can read. Not deployed, and nothing has been tried live.
 
 ## Open follow-ups
 

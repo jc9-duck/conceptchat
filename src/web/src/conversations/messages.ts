@@ -33,3 +33,12 @@ export const MEMORY_REASONS: Record<Code, string> = {
   invalid_request: 'It may be too long, or hold hidden characters.',
   unavailable: 'Memory is temporarily unavailable. Try again shortly.',
 }
+
+export const PROJECT_REASONS: Record<Code, string> = {
+  ...REASONS,
+  saving_unavailable: "Projects aren't available for this account, because it cannot save.",
+  not_found: 'That project no longer exists.',
+  limit_reached: 'The limit on projects is reached. Delete one first.',
+  invalid_request: 'It may be too long, or hold hidden characters.',
+  unavailable: 'Projects are temporarily unavailable. Try again shortly.',
+}

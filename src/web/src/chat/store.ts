@@ -8,6 +8,8 @@ import {
   type Instructions,
   type Memory,
   type MemoryList,
+  type Project,
+  type ProjectList,
   type Result,
   type SavedMessage,
 } from '../conversations/api'
@@ -42,6 +44,18 @@ export interface Memories {
   limits: MemoryList['limits'] | null
   error: Code | null
 }
+
+/** The user's projects (#284), as last read. */
+export interface Projects {
+  /** Null until they have been read once. */
+  list: Project[] | null
+  limits: ProjectList['limits'] | null
+  error: Code | null
+}
+
+/** The project this chat is in, if it still exists. */
+export const projectOf = ({ project, projects }: Pick<Snapshot, 'project' | 'projects'>) =>
+  (project && projects.list?.find((entry) => entry.id === project)) || null
 
 /**
  * The records a model is given, as the server picks them: the oldest verified
@@ -81,6 +95,9 @@ export interface Snapshot {
   choice: Choice
   /** MCP servers on for this conversation, and web search. All off for each new one. */
   tools: string[]
+  /** The ID of the project this chat was started in (#284). It may since be deleted. */
+  project: string | null
+  projects: Projects
   messages: ChatMessage[]
   /**
    * Every request to a model in this conversation that this tab knows of. Only
@@ -206,7 +223,11 @@ const sameMessages = (a: SavedMessage[], b: SavedMessage[]) => {
   return sameTurns(a, b) && a.every((message, i) => recorded(message) === recorded(b[i]))
 }
 
-const fresh = (choice: Choice, id: string = crypto.randomUUID()): Omit<Snapshot, 'offer' | 'memories' | 'instructions'> => ({
+/** What does not belong to one conversation. */
+type Shared = 'offer' | 'memories' | 'projects' | 'instructions'
+
+const fresh = (choice: Choice, id: string = crypto.randomUUID(), project: string | null = null): Omit<Snapshot, Shared> => ({
+  project,
   memoryOn: true,
   id,
   session: id,
@@ -246,11 +267,13 @@ export function createChatStore(options: {
   })
   const first: Offer = initial ? listed(initial) : { models: [], checkedAt: null, list: apiUrl ? 'loading' : 'unset' }
   const noMemories: Memories = { list: null, limits: null, error: null }
+  const noProjects: Projects = { list: null, limits: null, error: null }
   const noInstructions: CustomInstructions = { value: undefined, maxChars: null, error: null }
   let state: Snapshot = {
     ...fresh(choiceFor('', first.models, first.default)),
     offer: first,
     memories: noMemories,
+    projects: noProjects,
     instructions: noInstructions,
   }
   /** The saved version to build on, or 0 for none. */
@@ -281,18 +304,18 @@ export function createChatStore(options: {
     set({ id: crypto.randomUUID(), retention: 'on', saved: null, problem: null, notice })
   }
 
-  const replace = (next: Omit<Snapshot, 'offer' | 'memories' | 'instructions'>) => {
+  const replace = (next: Omit<Snapshot, Shared>) => {
     epoch++
     request?.abort()
     request = null
     set(next)
   }
 
-  const reset = () => {
+  const reset = (project: string | null = null) => {
     version = 0
     mayExist = false
     unconfirmed = []
-    replace(fresh(state.choice))
+    replace(fresh(state.choice, undefined, project))
   }
 
   /**
@@ -320,7 +343,7 @@ export function createChatStore(options: {
     let existed = mayExist
     mayExist = true
     set({ problem: null })
-    let result = await api.save(state.id, version, messages)
+    let result = await api.save(state.id, version, messages, state.project ?? undefined)
     if (!result.ok && result.code === 'version_conflict') {
       existed = true
       result = await reconcile(messages)
@@ -394,6 +417,34 @@ export function createChatStore(options: {
     set({ memories: { ...state.memories, list: change(state.memories.list ?? []), error: null } })
   }
 
+  let readingProjects: Promise<void> | null = null
+  let projectChanges = 0
+
+  const loadProjects = () => {
+    const before = projectChanges
+    const mine: Promise<void> = api.projects().then((result) => {
+      if (readingProjects === mine) readingProjects = null
+      if (before !== projectChanges) return loadProjects()
+      if (!result.ok) return set({ projects: { ...state.projects, error: result.code } })
+      set({ projects: { list: result.value.projects, limits: result.value.limits, error: null } })
+    })
+    readingProjects = mine
+    return mine
+  }
+
+  const changeProjects = (change: (list: Project[]) => Project[]) => {
+    projectChanges++
+    set({ projects: { ...state.projects, list: change(state.projects.list ?? []), error: null } })
+  }
+
+  /** The project to ask in, or none if it is gone. Unread, the server decides. */
+  const stillThere = async (project: string | undefined) => {
+    if (!project) return undefined
+    await readingProjects
+    const { list } = state.projects
+    return list && !list.some((entry) => entry.id === project) ? undefined : project
+  }
+
   /** The token to ask with, or none if there is nothing to use or it is switched off. */
   const memoryToken = async () => {
     await reading
@@ -442,7 +493,7 @@ export function createChatStore(options: {
    */
   const receive = async (
     replyId: string,
-    { turns, choice, servers, memory }: Pick<Approval, 'turns' | 'choice' | 'servers' | 'memory'>,
+    { turns, choice, servers, memory, project: inProject }: Pick<Approval, 'turns' | 'choice' | 'servers' | 'memory' | 'project'>,
     run?: { toolRun: ToolRun; approval: Approval },
   ) => {
     const of = epoch
@@ -462,6 +513,8 @@ export function createChatStore(options: {
     // Not sent while searching either (#285).
     const instructed = searching ? undefined : await instructionsToken()
     let followed: boolean | undefined
+    const project = await stillThere(inProject)
+    const idToken = project && !searching ? getIdToken() : undefined
     if (of !== epoch) return
     let given: number | undefined
     const notice = apiUrl
@@ -481,6 +534,14 @@ export function createChatStore(options: {
             update(replyId, (reply) => ({
               ...reply,
               instructionsMissed: unavailable || reply.instructionsMissed,
+              unlinked: reply.unlinked || (applied && servers.length > 0),
+            }))
+          },
+          project: project && idToken ? { id: project, token: idToken } : undefined,
+          onProject: (applied) => {
+            update(replyId, (reply) => ({
+              ...reply,
+              projectMissed: !applied || reply.projectMissed,
               unlinked: reply.unlinked || (applied && servers.length > 0),
             }))
           },
@@ -556,7 +617,7 @@ export function createChatStore(options: {
       }
       if (asks && !notice) {
         const steps = [...(reply.steps ?? []), { text: written, calls: asks.calls, results: [] }]
-        const approval = { state: asks.state, decisions: {}, turns, choice, servers, memory }
+        const approval = { state: asks.state, decisions: {}, turns, choice, servers, memory, project }
         return { ...reply, replaces, pending: false, notice: undefined, usage, steps, approval }
       }
       const complete =
@@ -575,6 +636,8 @@ export function createChatStore(options: {
     if (given !== undefined && given !== memoriesInUse(state.memories).length) void loadMemories()
     // Switched off or removed elsewhere since it was read here.
     if (followed === false) void loadInstructions()
+    // Deleted or changed elsewhere since it was read here.
+    if (project && state.messages.find((message) => message.id === replyId)?.projectMissed) void loadProjects()
     // Nothing to ask the user about: the model is told why, and goes on.
     if (asks && !notice && asked(asks.calls).length === 0) return proceed(replyId)
     save()
@@ -622,7 +685,8 @@ export function createChatStore(options: {
           { id: replyId, role: 'assistant', text: '', pending: true },
         ],
       })
-      await receive(replyId, { turns, choice, servers: serversFor(choice.model), memory: state.memoryOn })
+      const project = state.project ?? undefined
+      await receive(replyId, { turns, choice, servers: serversFor(choice.model), memory: state.memoryOn, project })
     },
 
     /** Approve or refuse one call. The last decision continues the reply. */
@@ -656,7 +720,8 @@ export function createChatStore(options: {
       const lineage = parentMessageId ? { parentMessageId } : undefined
       update(reply.id, () => ({ id: replyId, role: 'assistant', text: '', pending: true, lineage, replaces: reply }))
       const { choice } = state
-      await receive(replyId, { turns, choice, servers: serversFor(choice.model), memory: state.memoryOn })
+      const project = state.project ?? undefined
+      await receive(replyId, { turns, choice, servers: serversFor(choice.model), memory: state.memoryOn, project })
     },
 
     stop: () => request?.abort(),
@@ -734,6 +799,34 @@ export function createChatStore(options: {
       return null
     },
 
+    loadProjects,
+
+    /** Creates a project, or changes `existing`. Only the user's actions call this. */
+    async saveProject(
+      fields: { name: string; instructions: string },
+      existing?: Project,
+    ): Promise<{ code: Code } | { id: string }> {
+      const result = await api.saveProject(existing?.id ?? crypto.randomUUID(), fields, existing?.updatedAt)
+      if (!result.ok) {
+        void loadProjects()
+        return { code: result.code }
+      }
+      const saved = result.value
+      changeProjects((list) =>
+        existing ? list.map((project) => (project.id === saved.id ? saved : project)) : [...list, saved],
+      )
+      return { id: saved.id }
+    },
+
+    /** Its chats are kept, and are no longer in a project. */
+    async removeProject(id: string): Promise<Code | null> {
+      const result = await api.removeProject(id)
+      if (!result.ok) return result.code
+      changeProjects((list) => list.filter((project) => project.id !== id))
+      if (state.project === id) set({ project: null })
+      return null
+    },
+
     /** The Zero Data Retention toggle. */
     toggleRetention() {
       if (busy()) return
@@ -754,8 +847,11 @@ export function createChatStore(options: {
       else save()
     },
 
-    newChat() {
-      if (!busy() && mayLeave()) reset()
+    /** Starts a chat, in a project if given. False if the user stayed. */
+    newChat(project?: string) {
+      if (busy() || !mayLeave()) return false
+      reset(project)
+      return true
     },
 
     /** Replaces this conversation with a saved one. Returns the failure, if any. */
@@ -770,7 +866,11 @@ export function createChatStore(options: {
       version = result.value.version
       mayExist = true
       unconfirmed = []
-      const messages = result.value.messages.map(fromSaved)
+      const project = result.value.projectId ?? null
+      // Whether instructions were used is not saved, so in a project they are taken to have been.
+      const messages = result.value.messages
+        .map(fromSaved)
+        .map((message) => (project && message.role === 'assistant' ? { ...message, unlinked: true } : message))
       // Loading the open conversation again keeps what this tab has counted, and
       // adds replies it has not seen, such as from another device.
       const counted = id === state.id ? state.spent : []
@@ -779,7 +879,9 @@ export function createChatStore(options: {
       )
       const spent = [...counted, ...unseen]
       const saved = JSON.stringify(toSave(messages))
-      replace({ ...fresh(state.choice, id), messages, spent, reopened: true, retention: 'off', saved })
+      // Made on another device since the list was read, perhaps.
+      if (project && !state.projects.list?.some((entry) => entry.id === project)) void loadProjects()
+      replace({ ...fresh(state.choice, id, project), messages, spent, reopened: true, retention: 'off', saved })
       return null
     },
 

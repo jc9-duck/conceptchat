@@ -48,7 +48,7 @@ The state holds the Google client secret, the allowed addresses and the signing 
 | What | How |
 | --- | --- |
 | Google client secret, Apple key | [Rotation and incidents](../infra/README.md#rotation-and-incidents) |
-| Memory signing key | Replace it, as below. Every saved memory then shows as not verified, to be deleted and added again; custom instructions too, to be checked and saved again |
+| Memory signing key | Replace it, as below. Every saved memory and project then shows as not verified, to be deleted and added again; custom instructions too, to be checked and saved again |
 | Tool approval signing key | Replace it, as below. Only approvals still waiting are lost |
 | Refresh tokens | [Revoke the user](#revoking-a-user) |
 | Per-user KMS keys | [Next section](#kms-keys) |
@@ -69,7 +69,7 @@ One key per user slot, named `alias/openchat-dev-<slot>` (`user-1` and `user-2` 
 
 **Rotation** is automatic and yearly (`enable_key_rotation`). Saved data needs no change: KMS keeps the old key material and uses it to decrypt. Rotation does not re-encrypt anything, so it does not help after data has been read. The key policy does not allow on-demand rotation. There is no supported way to move a user's saved data to a new key.
 
-**Disabling** stops that user's saved conversations and memories from being read or saved. Deleting them still works. Nothing is lost, and enabling restores access.
+**Disabling** stops that user's saved conversations, memories and projects from being read or saved. Deleting them still works. Nothing is lost, and enabling restores access.
 
 ```bash
 key="$(aws kms describe-key --key-id alias/openchat-dev-user-1 --query KeyMetadata.KeyId --output text)"

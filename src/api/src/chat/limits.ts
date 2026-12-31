@@ -27,6 +27,8 @@ export interface ChatRequest {
   toolRun?: ToolRun
   /** Use the caller's saved memories (#165). Their text is never sent by the browser. */
   memory: boolean
+  /** The project the chat is in (#284). Its instructions are never sent by the browser. */
+  project?: string
   /** Use the caller's saved custom instructions (#285). The browser never sends their text. */
   instructions: boolean
   /** Groups usage records (#254). A random ID, and nothing is trusted to it. */
@@ -35,8 +37,9 @@ export interface ChatRequest {
   zdr?: boolean
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 /** Only this shape, so that nothing else can be put into a usage record. */
-const SESSION = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+const SESSION = UUID
 
 const hasOnly = (value: Record<string, unknown>, keys: string[]) => Object.keys(value).every((key) => keys.includes(key))
 
@@ -58,9 +61,10 @@ export function readRequest(body: string | null, isBase64Encoded = false): ChatR
   } catch {
     return null
   }
-  if (!isRecord(parsed) || !hasOnly(parsed, ['messages', 'model', 'effort', 'tools', 'toolRun', 'memory', 'instructions', 'session', 'zdr'])) return null
+  if (!isRecord(parsed) || !hasOnly(parsed, ['messages', 'model', 'effort', 'tools', 'toolRun', 'memory', 'instructions', 'project', 'session', 'zdr'])) return null
 
-  const { messages, model, effort, tools: servers = [], session, zdr } = parsed
+  const { messages, model, effort, tools: servers = [], project, session, zdr } = parsed
+  if (project !== undefined && (typeof project !== 'string' || !UUID.test(project))) return null
   if (session !== undefined && (typeof session !== 'string' || !SESSION.test(session))) return null
   if (zdr !== undefined && typeof zdr !== 'boolean') return null
   if (parsed.toolRun === undefined && size > MAX_BODY_BYTES) return null
@@ -92,6 +96,7 @@ export function readRequest(body: string | null, isBase64Encoded = false): ChatR
     memory: parsed.memory === true,
     instructions: parsed.instructions === true,
     ...(toolRun && { toolRun }),
+    ...(project !== undefined && { project }),
     ...(session !== undefined && { session }),
     ...(zdr !== undefined && { zdr }),
   }

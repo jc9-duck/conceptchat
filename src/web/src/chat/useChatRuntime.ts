@@ -25,6 +25,7 @@ const convertMessage = (message: ChatMessage): ThreadMessageLike => ({
         memories: message.memories,
         memoryMissed: message.memoryMissed,
         instructionsMissed: message.instructionsMissed,
+        projectMissed: message.projectMissed,
         unlinked: message.unlinked,
       },
     },
@@ -63,6 +64,7 @@ export function useChatRuntime(
   useEffect(() => {
     if (!apiUrl || !getAccessToken()) return
     void store.loadMemories()
+    void store.loadProjects()
     void store.loadInstructions()
   }, [apiUrl, getAccessToken, store])
 

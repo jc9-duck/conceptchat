@@ -15,6 +15,8 @@ export interface SaveRequest {
   /** The version the caller last saw, or 0 for a new conversation. */
   version: number
   messages: Message[]
+  /** The project the chat was started in (#284). Used by the first save only. */
+  projectId?: string
 }
 
 // The browser chooses the ID. It is only ever used under the caller's own sub.
@@ -39,9 +41,10 @@ export function readSave(body: string | null, isBase64Encoded: boolean, limits: 
   } catch {
     return null
   }
-  if (!isRecord(parsed) || !hasOnly(parsed, ['version', 'messages'])) return null
+  if (!isRecord(parsed) || !hasOnly(parsed, ['version', 'messages', 'projectId'])) return null
 
-  const { version, messages } = parsed
+  const { version, messages, projectId } = parsed
+  if (projectId !== undefined && !isUuid(projectId)) return null
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 0) return null
   if (!Array.isArray(messages) || messages.length < 1 || messages.length > limits.maxMessages) return null
 
@@ -53,7 +56,7 @@ export function readSave(body: string | null, isBase64Encoded: boolean, limits: 
     if (message.id) ids.add(message.id)
     clean.push(message)
   }
-  return { version, messages: clean }
+  return { version, messages: clean, ...(projectId !== undefined && { projectId }) }
 }
 
 /** The start of the first message, on one line. Splits no surrogate pair. */
