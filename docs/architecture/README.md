@@ -1,6 +1,8 @@
 # ConceptChat architecture diagram
 
-[`implemented.drawio`](implemented.drawio) is the source and [`implemented.svg`](implemented.svg) the export. It shows what the code and OpenTofu on `main` create, drawn at `7b1a43b` with the changes of #254, #245, #262, #228 and #269 (last on 2026-12-31). Compared with `0faac88` the same day: nothing it shows had changed. What is deployed and tested is in the [README](../../README.md#current-status).
+[`implemented.drawio`](implemented.drawio) is the source and [`implemented.svg`](implemented.svg) the export. It shows what the code and OpenTofu on `main` create, drawn at `7b1a43b` with the changes of #254, #245, #262, #228, #269, #284 and #285 (last on 2026-12-31). Compared with `0faac88` the same day: nothing it shows had changed. What is deployed and tested is in the [README](../../README.md#current-status).
+
+**The diagram is public on every copy's site.** The signed-out main page shows this SVG (#289), so put no account IDs, addresses, profile names, or other deployment values in it.
 
 The F-60 target diagram (the plan as of 2026-12-22) was removed in #201: most of it is built, some of it differently. Git history keeps it.
 
@@ -32,7 +34,7 @@ The F-60 target diagram (the plan as of 2026-12-22) was removed in #201: most of
 4. Review the exported SVG and a temporary PNG or other rendered preview for clipped text, overlapping nodes, missing icons, and misleading arrows. Keep temporary exports out of the repository. Confirm every AWS icon renders; an icon that appears only as a placeholder in draw.io or a browser preview is a broken embed, not a valid diagram.
 5. Re-export from the committed source and confirm there is no unexpected diff. Source and SVG must change together; do not hand-edit the SVG. Confirm no `%3Bbase64` icon URI remains in either file.
 
-When the architecture changes, update both files, the text version above, and the README's image description in the same PR. Change the commit and date in the diagram's subtitle and at the top of this page: use the `main` commit you checked against.
+When the architecture changes, update both files, the text version above, the README's image description, and the main page's image description (`MainPage.tsx`) in the same PR. Change the commit and date in the diagram's subtitle and at the top of this page: use the `main` commit you checked against.
 
 ## AWS icon terms and attribution
 

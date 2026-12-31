@@ -3,6 +3,8 @@
 // app does, or says that it has not been tried; change it when that changes,
 // and keep the welcome (components/Welcome.tsx) in step.
 import type { ReactNode } from 'react'
+// The one copy of the diagram (#289): Vite puts it in the site's own assets.
+import diagram from '../../../../docs/architecture/implemented.svg?url'
 import { ThemeButton } from '../components/ThemeButton'
 import { Version } from '../Version'
 
@@ -38,6 +40,25 @@ export function MainPage({ children }: { children: ReactNode }) {
         <p>
           You pick a model and chat. You can save a conversation or add a memory if you choose. A copy may also offer
           tools and web search, which stay off until you turn them on and ask before each use.
+        </p>
+      </section>
+
+      <section aria-labelledby="about-architecture">
+        <h2 id="about-architecture">How it is built</h2>
+        <p>
+          What the project’s code creates on AWS. A copy may leave parts out, such as tools and web search. Select the
+          diagram to open it full size.
+        </p>
+        <a className="landing-diagram" href={diagram} target="_blank" rel="noreferrer">
+          <img
+            src={diagram}
+            width={1572}
+            height={1013}
+            alt="Architecture diagram, full size. The browser loads the app through CloudFront and signs in with Google through Cognito. API Gateway passes requests to Lambda functions, which call open-weight models on Amazon Bedrock and keep each user’s saved data in DynamoDB and S3, encrypted with a KMS key for that user. If turned on, approved tool calls and web searches go through an AgentCore Gateway."
+          />
+        </a>
+        <p>
+          <Out href={file('docs/architecture/README.md#text-version')}>The diagram as text</Out>
         </p>
       </section>
 

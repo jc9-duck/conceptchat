@@ -15,7 +15,14 @@ test('puts sign-in above the project text, and links out without a referrer', ()
   const first = screen.getByRole('heading', { level: 2, name: 'What this is' })
   expect(signIn.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
-  for (const link of screen.getAllByRole('link')) {
+  // The diagram is this site's own file, shown and linked full size (#289).
+  const diagram = screen.getByRole('img', { name: /^Architecture diagram/ })
+  const source = diagram.getAttribute('src')
+  expect(source).toMatch(/^\/(?!\/).*implemented[^/]*\.svg$/)
+  expect(diagram.closest('a')).toHaveAttribute('href', source)
+  expect(diagram.closest('a')).toHaveAttribute('rel', 'noreferrer')
+
+  for (const link of screen.getAllByRole('link').filter((each) => !each.contains(diagram))) {
     expect(link.getAttribute('href')).toMatch(/^https:\/\/github\.com\/jc9-duck\/conceptchat/)
     expect(link).toHaveAttribute('rel', 'noreferrer')
   }
