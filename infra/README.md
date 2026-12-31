@@ -34,7 +34,7 @@ Nothing here is tied to the original owner's domain or AWS account. Work from yo
 7. Run `bash infra/deploy.sh`, read the plan, and type `yes`. With Cognito on, this first deploy also asks every model, which is billed.
 8. With Cognito on, run it **a second time**: the web build needs addresses that exist only after the first apply.
 9. Open the address from `tofu -chdir=infra/dev output -raw site_url`, sign in, and pick a model. If none is offered, see [If no model is offered](#if-no-model-is-offered).
-10. [Subscribe to the alarms](#alarms-and-notification).
+10. [Subscribe to the alarms and deployment emails](#alarms-and-notification).
 11. To let someone save conversations **or use memory**, [map each user to a key](#map-the-users-to-keys) and deploy again. Two KMS keys are created, and [billed](../docs/cost.md#saved-conversations-139), with Cognito whether or not anyone is mapped.
 
 Tools and web search are off by default: see [Tools Gateway](#tools-gateway-150) and [Web search](#web-search-241) to turn them on.
@@ -184,7 +184,7 @@ aws sso login
 bash infra/deploy.sh
 ```
 
-[`deploy.sh`](deploy.sh) stops unless `main` is clean and matches `origin/main` and the AWS session works. It then runs `init`, reads the public sign-in settings from the OpenTofu outputs, builds the site with them, runs `plan`, and applies only after you type `yes`. It deletes the saved plan, checks that the site returns 200, and checks that `/version.json` [matches the deployed commit](#deployed-version-151).
+[`deploy.sh`](deploy.sh) stops unless `main` is clean and matches `origin/main` and the AWS session works. It then runs `init`, reads the public sign-in settings from the OpenTofu outputs, builds the site with them, runs `plan`, and applies only after you type `yes`. It deletes the saved plan, checks that the site returns 200, and checks that `/version.json` [matches the deployed commit](#deployed-version-151). A run that applied changes and got that far then sends a [deployment email](#deployment-email-269).
 
 - OpenTofu publishes whatever is in `dist`. If you run `tofu` directly instead of the script, build first and do not rebuild between `plan` and `apply`. A build without the [sign-in settings](../src/web/README.md#sign-in-settings) publishes a site nobody can sign in to, and so does a local `.env.local` pointing elsewhere, so prefer the script.
 - On a first Cognito apply there are no outputs yet: the script warns, and you run it a second time.
@@ -531,9 +531,30 @@ aws sns subscribe --region us-east-1 --protocol email \
   --notification-endpoint 'you@example.com'
 ```
 
-Then confirm with the link in the email. **Until you do, alarms notify nobody.** Test delivery with `aws cloudwatch set-alarm-state --region us-east-1 --alarm-name openchat-dev-api-5xx --state-value ALARM --state-reason test`; it returns to `OK` by itself. The topic is not encrypted: messages hold alarm names and metric values only.
+Then confirm with the link in the email. **Until you do, alarms notify nobody.** Test delivery with `aws cloudwatch set-alarm-state --region us-east-1 --alarm-name openchat-dev-api-5xx --state-value ALARM --state-reason test`; it returns to `OK` by itself. The topic is not encrypted: messages hold alarm names, metric values, and, for [deployment emails](#deployment-email-269), the version, commit and time only.
 
 The local API has no API alarm; the function alarms cover both.
+
+### Deployment email (#269)
+
+`deploy.sh` publishes one short message to the same topic when a deployment completes, so the subscription above covers both. The subject is `ConceptChat deployed v<version>`; the body holds the version, commit and time (UTC), and no account ID, address or email. SNS adds its own footer with an unsubscribe link and the topic's ARN, which includes your account ID, so treat a forwarded notice accordingly.
+
+- Sent only when the run applied a plan and every later check passed. A declined or failed run sends nothing, and neither does a run with nothing to change. If an apply succeeds but a later check fails, running the script again usually finds nothing to change, so that deployment gets no email.
+- It uses your own AWS session (`sns:Publish`), so no role or policy changes. A failed publish prints a warning and the deploy still succeeds.
+- The topic exists only with `enable_cognito = true`. Without it, or with no confirmed subscriber, nothing is emailed.
+- Running `tofu apply` directly sends nothing.
+
+**Set up, once.** Skip this if you already subscribed to the alarms. This prints how many subscriptions are confirmed, without printing any address:
+
+```bash
+aws sns get-topic-attributes --region us-east-1 \
+  --topic-arn "$(tofu -chdir=infra/dev output -raw alarm_topic_arn)" \
+  --query Attributes.SubscriptionsConfirmed --output text
+```
+
+If it prints `0`, run the `aws sns subscribe` command [above](#alarms-and-notification) with your address in place of the placeholder, open the message from AWS (check spam), and follow its confirmation link. Then run the check again: it should print `1`. Do not put your address in any file in this repository.
+
+**Check after a deploy.** The script ends with `Sending the deployment notice` and `Published.`, and an email arrives within a few minutes whose version and commit match the script's `Version ..., commit ...` line.
 
 ### Live tests
 

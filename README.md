@@ -124,7 +124,7 @@ This is what the code creates; [current status](#current-status) says what is de
 | Tools and web search (off by default) | Amazon Bedrock AgentCore Gateway, in front of approved MCP servers and AWS's Web Search connector; the user approves each call |
 | Frontend hosting | Private S3 origin behind CloudFront with Origin Access Control and AWS WAF |
 | Infrastructure | OpenTofu with Terraform-compatible HCL |
-| Delivery | By hand with `infra/deploy.sh`. Planned: GitHub Actions using OIDC to AWS |
+| Delivery | By hand with `infra/deploy.sh`, which [emails subscribers](infra/README.md#deployment-email-269) when a deploy completes. Planned: GitHub Actions using OIDC to AWS |
 
 Important boundaries:
 

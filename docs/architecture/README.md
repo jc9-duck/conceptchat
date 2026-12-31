@@ -1,6 +1,6 @@
 # ConceptChat architecture diagram
 
-[`implemented.drawio`](implemented.drawio) is the source and [`implemented.svg`](implemented.svg) the export. It shows what the code and OpenTofu on `main` create, drawn at `7b1a43b` with the changes of #254, #245, #262 and #228 (last on 2026-12-31). What is deployed and tested is in the [README](../../README.md#current-status).
+[`implemented.drawio`](implemented.drawio) is the source and [`implemented.svg`](implemented.svg) the export. It shows what the code and OpenTofu on `main` create, drawn at `7b1a43b` with the changes of #254, #245, #262, #228 and #269 (last on 2026-12-31). What is deployed and tested is in the [README](../../README.md#current-status).
 
 The F-60 target diagram (the plan as of 2026-12-22) was removed in #201: most of it is built, some of it differently. Git history keeps it.
 
@@ -16,7 +16,7 @@ The F-60 target diagram (the plan as of 2026-12-22) was removed in #201: most of
 6. **A user's own data.** Saved chats (DynamoDB entries and versioned, locked S3 objects) and memories (DynamoDB) are encrypted with that user's KMS key. A role reaches them only when unlocked through STS with the user's ID token. The conversations function reads and writes with it; the chat function takes a session that can only query and decrypt, to read memories. Its own code sets that limit ([ADR 0001](../adr/0001-zero-data-retention.md)).
 7. **Tools.** Only with `tools_enabled` or `web_search_enabled`: after the user approves a call, the chat function calls an AgentCore Gateway, which calls one of two things outside this account: the AWS Knowledge MCP server (a target for each server, with tools on) or the AWS Web Search tool (the `web-search` connector target, with search on; AWS owns it, and the Gateway's role may only invoke it). The chat function counts each search in DynamoDB before sending it. An approved search query leaves here, outside Zero Data Retention. A message that names a blocked site is refused before the model is called. To check that, and before the results are used, the chat function sends the host names in the message and in the results to Cloudflare's filtering DNS and the registered domains to their registries over RDAP, both outside AWS ([the check](../web-search-design.md#the-check-of-the-sites-245)).
 8. **Model check.** EventBridge Scheduler runs a Lambda once a day. It reads Bedrock's model list and AWS's public price list, tests each model on Bedrock, and stores the result in DynamoDB.
-9. **Operations.** CloudWatch logs (14 days, no chat content) and alarms to SNS. The owner deploys by hand with `infra/deploy.sh`; OpenTofu state is in a private S3 bucket. GitHub Actions checks pull requests and deploys nothing.
+9. **Operations.** CloudWatch logs (14 days, no chat content) and alarms to SNS. The owner deploys by hand with `infra/deploy.sh`, which publishes a notice to the same topic when a deploy completes (#269); OpenTofu state is in a private S3 bucket. GitHub Actions checks pull requests and deploys nothing.
 
 ## Editing and exporting
 

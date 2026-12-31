@@ -10,6 +10,9 @@
 # --check-models asks every model again after the apply (billed, a few minutes).
 # Without it the daily check does that, except on the deploy that creates the
 # check, which runs it so that the app has models to offer.
+#
+# A deploy that applies changes and completes sends one notice to the alarms
+# topic (#269), which emails whoever has subscribed to it.
 set -euo pipefail
 
 die() {
@@ -214,4 +217,29 @@ else
     echo "WARNING: the model check did not finish. The app keeps its last result, or the whole list."
   fi
   rm -f "$result"
+fi
+
+# #269: last, so that a deploy which stops anywhere above sends nothing. The
+# message holds only the version, commit and time. Publishing uses the deployer's
+# own session, and a failure only warns: the deployment is already complete.
+if [ "$code" = 2 ]; then
+  if ! topic_arn="$(tofu -chdir=infra/dev output -json | node -e '
+    const all = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+    process.stdout.write(all.alarm_topic_arn?.value ?? "")
+  ')"; then
+    echo "WARNING: could not read the notification topic, so no deployment email was sent."
+  elif [ -n "$topic_arn" ]; then
+    step "Sending the deployment notice"
+    if aws sns publish --region "$(printf '%s' "$topic_arn" | cut -d: -f4)" \
+      --topic-arn "$topic_arn" --cli-connect-timeout 10 --cli-read-timeout 20 \
+      --subject "ConceptChat deployed${version:+ v$version}" \
+      --message "A deployment completed.
+Version: ${version:-unknown}
+Commit: ${commit:0:7}
+Time: $(date -u '+%Y-%m-%d %H:%M UTC')" >/dev/null; then
+      echo "Published. It reaches only confirmed subscribers (see infra/README.md)."
+    else
+      echo "WARNING: the deployment notice was not sent. The deployment itself is complete."
+    fi
+  fi
 fi
