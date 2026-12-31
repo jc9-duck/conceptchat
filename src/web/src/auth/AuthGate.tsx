@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { ThemeButton } from '../components/ThemeButton'
 import { Version } from '../Version'
 import { GoogleSignInButton } from './GoogleSignInButton'
+import { MainPage } from './MainPage'
 import type { AuthSession, AuthState, Notice } from './session'
 
 export interface Account {
@@ -32,9 +33,9 @@ export function AuthGate({
 }) {
   if (!session) {
     return (
-      <SignInPage>
+      <MainPage>
         <p role="alert">Sign-in isn’t set up for this copy of ConceptChat.</p>
-      </SignInPage>
+      </MainPage>
     )
   }
   return <SessionGate session={session}>{children}</SessionGate>
@@ -59,14 +60,14 @@ function SessionGate({ session, children }: { session: AuthSession; children: (a
 
   if (state.status === 'loading') {
     return (
-      <SignInPage>
+      <CheckingPage>
         <p role="status">Checking your session…</p>
-      </SignInPage>
+      </CheckingPage>
     )
   }
 
   return (
-    <SignInPage>
+    <MainPage>
       {state.notice && (
         <p className="notice" role="alert">
           {NOTICES[state.notice]}
@@ -74,11 +75,12 @@ function SessionGate({ session, children }: { session: AuthSession; children: (a
       )}
       <p>Access is limited to approved demo accounts.</p>
       <GoogleSignInButton onClick={() => void session.signIn()} />
-    </SignInPage>
+    </MainPage>
   )
 }
 
-function SignInPage({ children }: { children: ReactNode }) {
+/** Short, so that a signed-in user does not see the main page flash by. */
+function CheckingPage({ children }: { children: ReactNode }) {
   return (
     <main className="sign-in">
       <h1 className="brand">ConceptChat</h1>
