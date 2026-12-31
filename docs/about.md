@@ -1,4 +1,4 @@
-A proof of concept: chat with open-weight AI models, built on AWS.
+ConceptChat: the concept of how secure chat should be.
 
 ## Security first. Open source. Open weights.
 
@@ -13,7 +13,7 @@ ConceptChat is how a security practitioner thinks an AI chat tool should work. Y
 
 Know the limits. This is not end-to-end encryption: the server reads your messages, and whoever runs a copy could change who has access. Amazon Bedrock processes every message, and AWS may check it automatically for abuse. Zero Data Retention covers only what this app stores, and some records are still kept.
 
-It is an individual’s project for learning and demonstration, not a commercial service.
+It is a proof of concept: an individual’s project for learning and demonstration, not a commercial service.
 
 ## Who can sign in
 

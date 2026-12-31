@@ -1,9 +1,7 @@
 # ConceptChat
 
-ConceptChat (formerly OpenChat) is a working name.
-
 <!-- about:start (a copy of docs/about.md, which the main page is built from: edit that file, then copy it here) -->
-A proof of concept: chat with open-weight AI models, built on AWS.
+ConceptChat: the concept of how secure chat should be.
 
 ## Security first. Open source. Open weights.
 
@@ -18,7 +16,7 @@ ConceptChat is how a security practitioner thinks an AI chat tool should work. Y
 
 Know the limits. This is not end-to-end encryption: the server reads your messages, and whoever runs a copy could change who has access. Amazon Bedrock processes every message, and AWS may check it automatically for abuse. Zero Data Retention covers only what this app stores, and some records are still kept.
 
-It is an individual’s project for learning and demonstration, not a commercial service.
+It is a proof of concept: an individual’s project for learning and demonstration, not a commercial service.
 
 ## Who can sign in
 
@@ -51,6 +49,8 @@ Only accounts that whoever runs this copy has approved. There is no public sign-
 <!-- about:end -->
 
 ## Project status
+
+ConceptChat (formerly OpenChat) is a working name.
 
 **Status: proof of concept.** Working today: Google sign-in limited to approved accounts, streamed chat with a choice of [open-weight models](config/README.md) that the app finds and tests on Amazon Bedrock (the newest working NVIDIA Nemotron by default), a daily and monthly chat cap, memories you add yourself, opt-in saving of conversations behind a Zero Data Retention toggle, custom instructions and projects (deployed, but not tried signed in), and, if the deployer turns them on, [tools from approved MCP servers](docs/mcp-tools-design.md) and [web search](docs/web-search-design.md) (AWS's Web Search, outside Zero Data Retention), where each call and each query waits for the user's approval. The owner's copy is deployed; see [current status](#current-status). What is left before a first release is on the [v1.0.0 checklist](https://github.com/jc9-duck/conceptchat/issues/273). GitHub Actions checks pull requests but deploys nothing.
 
