@@ -144,6 +144,8 @@ test('shows the exact query, sends nothing until approved, then lists the source
   await approve()
   expect(chats()).toHaveLength(1)
   expect(messages().querySelector('.tool-text')!.textContent).toBe(QUERY)
+  // Not ended yet, so nothing to say about usage.
+  expect(messages().querySelector('.message-usage')).toBeNull()
   expect(messages()).toHaveTextContent("Approve to send exactly this query to AWS's web search service")
 
   await user.click(await approve())

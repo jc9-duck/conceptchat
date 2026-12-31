@@ -92,7 +92,7 @@ export function Thread({
                     Some or all of your memories couldn't be read, so this reply didn't use them.
                   </p>
                 )}
-                {reply && !arriving && <ReplyUsage usage={usage} memories={memories} />}
+                {reply && !arriving && !approval && <ReplyUsage usage={usage} memories={memories} />}
                 {!arriving && !approval && (
                   <div className="message-actions">
                     {copied !== '' && <CopyButton label="Copy message" getText={() => copied} />}
