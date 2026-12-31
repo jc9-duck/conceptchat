@@ -21,7 +21,7 @@ const MEMORY_ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7'
 
 /** One line of a report. Anything else in one is a leak. */
 const LINE =
-  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z (GET|PUT|POST|DELETE) \/(me|models|chat|conversations(\/\{id\})?|memories(\/\{id\})?) (\d{3}|no response) [a-z_]+( request [0-9a-f-]{36})?$/
+  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z (GET|PUT|POST|DELETE) \/(me|models|chat|conversations(\/\{id\})?|memories(\/\{id\})?|instructions) (\d{3}|no response) [a-z_]+( request [0-9a-f-]{36})?$/
 
 /** Everything that must not be copied, put wherever a reply could carry it. */
 const SECRETS = [

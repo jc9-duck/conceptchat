@@ -86,6 +86,7 @@ The first release is intentionally bounded: responsive text chat for a few appro
 | [API](src/api/README.md) and [streamed chat](infra/README.md#chat-f-29-f-30) with a [model picker](config/README.md) and a spending cap | Deployed |
 | [Saved conversations](infra/README.md#saved-conversations-139), one KMS key per user ([ADR 0001](docs/adr/0001-zero-data-retention.md)) | Deployed on 2026-12-27. The backend was [tested live](infra/README.md#live-smoke-test); the owner confirmed saving works in the [web UI](src/web/README.md#saving-and-zero-data-retention). A second device and a second user have not been tested. A delete now also cleans up after a save that raced it (#180): automated tests only. Setting up new users automatically is [proposed](docs/automatic-user-setup-design.md) (#234), not built |
 | [Memory](src/web/README.md#memory): things you ask it to remember, signed and encrypted with your key (#165) | Deployed on 2026-12-29 (owner). Its [live checks](infra/README.md#memory-165) are not recorded |
+| [Custom instructions](src/web/README.md#custom-instructions): how you want replies written, encrypted with your key (#285) | Built; not yet deployed or tried live |
 | [Deployed version](infra/README.md#deployed-version-151) shown in the app and at `/version.json` (#151) | Deployed |
 | [Daily model check](config/README.md#daily-check) that leaves failing models out of the picker (#154) | Deployed |
 | [Discovery of open-weight models](config/README.md#which-models-are-offered), with no hand-picked list (#162, #171), grouped by publisher | Deployed |

@@ -32,6 +32,7 @@ locals {
     conversation  = ["GET", "PUT", "DELETE"]
     memories      = ["GET", "DELETE"]
     memory        = ["PUT", "DELETE"]
+    instructions  = ["GET", "PUT", "DELETE"]
   }
 
   # What each is called under the API root.
@@ -40,6 +41,7 @@ locals {
     conversation  = "conversations/*"
     memories      = "memories"
     memory        = "memories/*"
+    instructions  = "instructions"
   }
 
   # For the chat function too, which reads memories with the user's session.
@@ -49,6 +51,8 @@ locals {
     USER_KEYS        = jsonencode({ for slot, sub in local.conversation_subs : sub => local.conversation_key_arns[slot] })
     MAX_MEMORIES     = tostring(var.memory_max_count)
     MAX_MEMORY_CHARS = tostring(var.memory_max_chars)
+
+    INSTRUCTION_MAX_CHARS = tostring(var.instruction_max_chars)
   } : {}
 
   conversation_resources = {
@@ -558,12 +562,22 @@ resource "aws_api_gateway_resource" "memory" {
   path_part   = "{id}"
 }
 
+# Custom instructions (#285): one per user, so there is no /{id}.
+resource "aws_api_gateway_resource" "instructions" {
+  for_each = local.apis
+
+  rest_api_id = aws_api_gateway_rest_api.main[each.key].id
+  parent_id   = aws_api_gateway_rest_api.main[each.key].root_resource_id
+  path_part   = "instructions"
+}
+
 locals {
   conversation_resource_ids = merge(
     { for api, resource in aws_api_gateway_resource.conversations : "${api}/conversations" => resource.id },
     { for api, resource in aws_api_gateway_resource.conversation : "${api}/conversation" => resource.id },
     { for api, resource in aws_api_gateway_resource.memories : "${api}/memories" => resource.id },
     { for api, resource in aws_api_gateway_resource.memory : "${api}/memory" => resource.id },
+    { for api, resource in aws_api_gateway_resource.instructions : "${api}/instructions" => resource.id },
   )
 }
 

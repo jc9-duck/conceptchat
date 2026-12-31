@@ -12,6 +12,7 @@ The Lambda functions behind the REST API (F-16, F-17, F-29). Infrastructure: [`i
 | `GET`, `PUT`, `DELETE /conversations/{id}` | Access and ID token | Read, save, or delete one |
 | `GET`, `DELETE /memories` | Access and ID token | List the caller's memories, or delete them all (see [Memory](#memory)) |
 | `PUT`, `DELETE /memories/{id}` | Access and ID token | Add or edit one, or delete it |
+| `GET`, `PUT`, `DELETE /instructions` | Access and ID token | Read, save or delete the caller's [custom instructions](#custom-instructions) |
 
 ## Commands
 
@@ -37,6 +38,8 @@ Request body, and nothing else is accepted (no system prompt or token limit):
 
 `"memory": true`, with the ID token in `X-Id-Token`, uses the caller's saved [memories](#memory). No memory text or other instruction is accepted from the browser.
 
+`"instructions": true`, with the same header, uses the caller's saved [custom instructions](#custom-instructions). Their text is not accepted from the browser.
+
 `model` and `effort` are optional. Without them the [default model](../../config/README.md#the-default-model) and Medium, or the closest level, apply. Both must be offered by the last [model check](../../config/README.md#daily-check); this is checked before the chat is counted. `effort` is refused for a model with no levels.
 
 Turns start and end with the user and alternate. At most 20 messages, 4,000 characters for a user message, 20,000 for an assistant one, and 32 KB in all. No content is stored: the browser resends recent turns, so a user could alter earlier "assistant" text. That affects only their own chat.
@@ -46,6 +49,7 @@ Success is status 200 with `application/x-ndjson`, one JSON object per line:
 | Line | Meaning |
 | --- | --- |
 | `{"type":"memory","count":2}` | First, when memory was asked for: how many the model was given. `"unavailable":true` if some or all could not be read |
+| `{"type":"instructions","applied":true}` | Before the reply, when instructions were asked for: whether the model was given them. `"unavailable":true` if they could not be read |
 | `{"type":"delta","text":"..."}` | The next piece of the reply |
 | `{"type":"done","stopReason":"..."}` | The reply finished |
 | `{"type":"error","code":"..."}` | It failed partway; the status is already 200 |
@@ -108,6 +112,14 @@ Before that, [`domain-check.ts`](src/tools/domain-check.ts) checks the results' 
 `usageRecords` is `metadata` or `strict`, for the app's wording. With tools or web search on, a model that passed the tool test also has `"tools": true`. With tools on the body has `toolServers`, each with `id` and `name`; with web search on it has `"webSearch": true`, and search is not among the servers.
 
 `default` is the [default model](../../config/README.md#the-default-model), or null when none is offered. `added` is every model on offer; `efforts` is left out for a model with no levels. `priceMissed` (1 or 2) is present only while the price list has no price for a model, and `price` is then the [last known one](../../config/README.md#a-price-missing-from-the-list). `released` is when models arrived on Bedrock, for ordering. `checkedAt` is null before the first check, and `added` is then empty. It answers 503 if the result cannot be read, and the app then says the list could not be loaded.
+
+## Custom instructions
+
+How the user wants replies written (#285): one set per user, applied to every reply while it is on. `GET /instructions` answers `{"instructions":{"text","enabled","updatedAt","verified"},"limits":{"maxChars"}}`, with `instructions` null if none are saved. `PUT` takes `{"text","enabled"}` to save the first time, and adds the `updatedAt` last seen to change them; a mismatch is `409 version_conflict`. `DELETE` removes them and needs no key. The text is at most `instruction_max_chars` (2,000 by default) and takes the same characters a memory does.
+
+**Storage.** One item in the conversations table under the sort key `instructions`, with the text and the switch encrypted with the user's key and signed as memories are, under a label of its own. It has `state: deleted` so that an earlier version of the app skips it instead of failing on it.
+
+**In chat.** Read with the same read-only session as memory. The model is told them first, quoted, before the memory notes. They take room inside the request limits: the oldest exchanges are left out until the messages and instructions fit, so the largest request, and with it the model price limit, is unchanged. **They are not read while web search is on**, as with memory. With a tool on, the model is told not to put them into a call or link, and the app does not make the reply's links clickable. If they cannot be read, the reply goes on without them and says so.
 
 ## Memory
 

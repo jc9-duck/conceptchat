@@ -6,7 +6,9 @@ import { auditMode, costMicroUsd, DEFAULT_RETENTION_DAYS, startRecord, type Outc
 import { budgetsFrom, giveBack, takeFromBudget } from '../budget/budget'
 import { readIdentity } from '../claims'
 import { corsHeaders } from '../http'
-import { recallFor, systemText, type MemoryDeps } from '../memory/chat'
+import { recall as recallInstructions } from '../instructions/store'
+import { limit } from '../memory/handle'
+import { openReader, recallWith, systemText, type MemoryDeps, type Reader } from '../memory/chat'
 import { defaultOf } from '../models/default'
 import type { Price } from '../models/discovery'
 import { addedModels, readStatus } from '../models/status'
@@ -19,6 +21,7 @@ import type { GatewayRequest } from '../tools/gateway'
 import { searchNote } from '../tools/web-search'
 import { replyIdOf, sign, verify } from './approval'
 import { findChoice, type Choice, type Refusal } from './catalog'
+import { fitTurns, instructionText, type Block } from './instructions'
 import { readRequest } from './limits'
 import { startReply, toFailure, type Failure, type ModelEvent } from './model'
 import { allowedTools, runCalls, stepMessages } from './tool-loop'
@@ -105,6 +108,8 @@ async function offeredChoice(
  *
  * With `memory`, the reply starts with `{"type":"memory","count":n}`: how many
  * saved memories the model was given, with `unavailable` if any could not be.
+ * With `instructions`, it starts with `{"type":"instructions","applied":bool}`
+ * too (#285): whether the model was given them.
  *
  * With web search on (docs/web-search-design.md), no memory is read, the model
  * is told the date and time, and a search's `tool_result` carries its `sources`,
@@ -183,9 +188,13 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
     // Memories are not sent while search is on (#242): a query could carry them out.
     const searching = servers.includes(SEARCH_SERVER_ID)
     const useMemory = request.memory && !searching
+    // Nor are custom instructions, which can also say things about the user (#285).
+    const useInstructions = request.instructions && !searching
+    // Whether anything the user saved is to be read.
+    const reads = useMemory || useInstructions
     // The token only unlocks the records of the person it names: the caller's own.
-    const idToken = useMemory ? idTokenOf(event.headers) : undefined
-    if (useMemory && (!idToken || subjectOf(idToken) !== identity.sub)) return refuse(401, 'unauthorized')
+    const idToken = reads ? idTokenOf(event.headers) : undefined
+    if (reads && (!idToken || subjectOf(idToken) !== identity.sub)) return refuse(401, 'unauthorized')
     const toolsDeps = servers.length ? deps.tools : undefined
     if (servers.length && (!toolsDeps || !usesTools)) return refuse(400, 'tools_unavailable')
     if (searching && !toolsDeps!.servers.some((server) => server.id === SEARCH_SERVER_ID)) {
@@ -217,28 +226,63 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
 
     const tools = toolsDeps && allowedTools(toolsDeps.servers, servers)
 
-    let memory: { texts: string[]; unreadable: boolean } | undefined
+    let reader: Reader | undefined
     if (idToken) {
       try {
         if (!deps.memory) throw new Error('not configured')
-        memory = await recallFor(deps.memory, deps.env, identity.sub, idToken, deps.now)
+        reader = await openReader(deps.memory, deps.env, identity.sub, idToken)
+      } catch {
+        // Each thing that needed it says that it could not be read.
+      }
+    }
+    let memory: { texts: string[]; unreadable: boolean } | undefined
+    if (useMemory) {
+      try {
+        if (!reader) throw new Error('unreadable')
+        memory = await recallWith(reader, deps.env, deps.now)
       } catch {
         // The chat goes on without it, and says so.
         console.warn('chat_memory: unavailable')
         memory = { texts: [], unreadable: true }
       }
     }
-    const told = memory && { type: 'memory', count: memory.texts.length, ...(memory.unreadable && { unavailable: true }) }
-    const system = [systemText(memory?.texts ?? [], tools !== undefined), ...(searching ? [searchNote(deps.now())] : [])].join(
-      '\n\n',
-    )
+    let own: { text?: string; unreadable: boolean } | undefined
+    if (useInstructions) {
+      try {
+        if (!reader) throw new Error('unreadable')
+        own = await recallInstructions({ ...reader, maxChars: limit(deps.env.INSTRUCTION_MAX_CHARS) })
+      } catch {
+        own = { unreadable: true }
+      }
+      if (own.unreadable) console.warn('chat_instructions: unavailable')
+    }
+    /** What the reply starts with: what of the user's saved text the model was given. */
+    const told = [
+      ...(memory
+        ? [{ type: 'memory', count: memory.texts.length, ...(memory.unreadable && { unavailable: true }) }]
+        : []),
+      ...(own ? [{ type: 'instructions', applied: Boolean(own.text), ...(own.unreadable && { unavailable: true }) }] : []),
+    ]
+    // Saved instructions, in the order the model is told them.
+    const blocks: Block[] = own?.text ? [{ label: 'For every conversation:', text: own.text }] : []
+    const instructions = instructionText(blocks, tools !== undefined)
+    const system = [
+      instructions,
+      systemText(memory?.texts ?? [], tools !== undefined),
+      ...(searching ? [searchNote(deps.now())] : []),
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+    // The oldest exchanges make room for the instructions. A signature still covers all of them.
+    const sent = fitTurns(turns, instructions, toolRun ? jsonBytes(toolRun.steps) : 0)
+    if (!sent) return refuse(400, 'invalid_request')
     const specs = tools && toolSpecs(tools)
 
     const last = toolRun?.steps.at(-1)
     const approved = last?.calls.filter((call) => toolRun!.decisions[call.id] === 'approve') ?? []
     // A token is at least a byte. Results not yet in hand count in full.
     const maxInputTokens =
-      jsonBytes([turns, system, specs ?? [], toolRun?.steps ?? []]) +
+      jsonBytes([sent, system, specs ?? [], toolRun?.steps ?? []]) +
       (approved.length ? MAX_RESULTS_BYTES : 0) +
       TEMPLATE_TOKENS
     const searches = approved.filter((call) => call.server === SEARCH_SERVER_ID).length
@@ -325,23 +369,23 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
           ),
       }
       reply = open(200, 'application/x-ndjson')
-      if (told) send(told)
+      told.forEach(send)
       steps = await runCalls(toolRun, run, (result) => send({ type: 'tool_result', ...result }))
     }
 
     const events = await startReply(
       deps.bedrock,
-      turns,
+      sent,
       maxTokens,
       abort.signal,
       choice,
       specs && { tools: specs, steps: stepMessages(steps) },
       system,
       // Without memories it is only a note, and the reply matters more.
-      !memory?.texts.length,
+      !memory?.texts.length && !instructions,
     )
     reply ??= open(200, 'application/x-ndjson')
-    if (told && !toolRun) send(told)
+    if (!toolRun) told.forEach(send)
     let text = ''
     for await (const item of events) {
       if (item.type === 'delta') {

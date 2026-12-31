@@ -13,6 +13,7 @@ The one list of what stays behind after a chat (#254). The app links here from t
 | **Kept anyway, outside this feature** | The sign-in record (name, email address, picture address); a count of chats (shared, no user) and of each user's searches per day (7 days); API access logs (time, route, status; no user or address) and function logs (fixed codes), 14 days; the website firewall's short sample of requests, with IP addresses; AWS CloudTrail records of model calls (with token counts, made by the app's role, not a user) and of each use of a user's key (with the user ID) |
 | **Kept for the spending budget** ([#228](https://github.com/jc9-duck/conceptchat/issues/228), both audit modes) | User ID, the amount granted, what is left, and whether the owner exempted the account. One item per user, updated by every request to a model; it does not expire |
 | **Kept because the user asked** | Memories they added, whatever ZDR says |
+| **Kept because the user saved them** | Their custom instructions (#285), whatever ZDR says, encrypted with their key, until they delete them |
 | **Outside ConceptChat's control** | What a tool server or web search keeps, what Cloudflare and domain registries keep of the website names in search results and, with web search on, in your message ([the check](web-search-design.md#the-check-of-the-sites-245)), and AWS's abuse-detection policy |
 
 With ZDR off, all of the above applies and the conversation is also saved, encrypted with the user's key ([ADR 0001](adr/0001-zero-data-retention.md)).

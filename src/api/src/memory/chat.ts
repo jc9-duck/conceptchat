@@ -1,37 +1,41 @@
 /**
- * Memory in a chat turn (#165). The browser says only whether to use it, and
- * sends its ID token. The text comes from the user's own records, read with a
- * session that can do nothing but read them.
+ * Memory in a chat turn (#165), and the session that reads it and the saved
+ * instructions. The browser says only what to use, and sends its ID token. The
+ * text comes from the user's own records, read with a session that can do
+ * nothing but read them.
  */
 import type { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import type { KMSClient } from '@aws-sdk/client-kms'
 import type { STSClient } from '@aws-sdk/client-sts'
 import { keyFor, userCredentials, type Credentials } from '../session'
 import { limit } from './handle'
-import { recall } from './store'
+import { recall, type MemoryStore } from './store'
 
 export interface MemoryDeps {
   sts: Pick<STSClient, 'send'>
   clients: (credentials: Credentials) => { dynamo: Pick<DynamoDBClient, 'send'>; kms: Pick<KMSClient, 'send'> }
 }
 
-/** Query and decrypt, nothing else: the chat route never writes. */
+/** Read and decrypt, nothing else: the chat route never writes. */
 const readOnly = (table: string, key: string) =>
   JSON.stringify({
     Version: '2012-10-17',
     Statement: [
-      { Effect: 'Allow', Action: 'dynamodb:Query', Resource: table },
+      { Effect: 'Allow', Action: ['dynamodb:Query', 'dynamodb:GetItem'], Resource: table },
       { Effect: 'Allow', Action: 'kms:Decrypt', Resource: key },
     ],
   })
 
-export async function recallFor(
+/** One user's records, read only. Anything saved for chat is read through this. */
+export type Reader = Pick<MemoryStore, 'dynamo' | 'kms' | 'table' | 'keyArn' | 'sub' | 'signingKey'>
+
+/** One session a chat, whatever it reads. */
+export async function openReader(
   deps: MemoryDeps,
   env: Record<string, string | undefined>,
   sub: string,
   idToken: string,
-  now: () => Date,
-): Promise<{ texts: string[]; unreadable: boolean }> {
+): Promise<Reader> {
   const keyArn = keyFor(env.USER_KEYS, sub)
   const { TABLE: table, TABLE_ARN: tableArn, MEMORY_SIGNING_KEY: signingKey } = env
   if (!keyArn || !table || !tableArn || !signingKey) throw new Error('not configured')
@@ -41,17 +45,11 @@ export async function recallFor(
     idToken,
     policy: readOnly(tableArn, keyArn),
   })
-  return recall({
-    ...deps.clients(credentials),
-    table,
-    keyArn,
-    sub,
-    signingKey,
-    maxMemories: limit(env.MAX_MEMORIES),
-    maxChars: limit(env.MAX_MEMORY_CHARS),
-    now,
-  })
+  return { ...deps.clients(credentials), table, keyArn, sub, signingKey }
 }
+
+export const recallWith = (reader: Reader, env: Record<string, string | undefined>, now: () => Date) =>
+  recall({ ...reader, maxMemories: limit(env.MAX_MEMORIES), maxChars: limit(env.MAX_MEMORY_CHARS), now })
 
 /** Told on every message, so that no reply claims to have remembered something. */
 export const CANNOT_SAVE =
