@@ -50,6 +50,14 @@ const later = merge('later', 'docs: say what "Release: minor" does')
 commit('direct')
 const direct = head()
 
+// The owner's marker for 1.0.0 and later (#42).
+const mentioned = merge('mentioned', 'docs: say what "Release: major" does')
+const major = merge('major', 'release\n\nRelease: minor\nRelease: major\n\nCo-Authored-By: Test <test@example.com>')
+const afterFix = merge('after-fix')
+const afterFeature = merge('after-feature', 'after-feature 2\n\nRelease: minor')
+commit('next major\n\nRelease: major')
+const nextMajor = head()
+
 const at = (revision) => {
   git('switch', '--detach', revision)
   const result = computeVersion(repo, baseline, second)
@@ -72,6 +80,14 @@ test('a marked commit in a merge raises the minor number and resets the patch, o
   assert.equal(at(direct).version, '0.3.2')
 })
 
+test('only the marker alone on a line raises the major number, resetting the others, once', () => {
+  assert.equal(at(mentioned).version, '0.3.3')
+  assert.equal(at(major).version, '1.0.0')
+  assert.equal(at(afterFix).version, '1.0.1')
+  assert.equal(at(afterFeature).version, '1.1.0')
+  assert.equal(at(nextMajor).version, '2.0.0')
+})
+
 test('the same commit always gives the same answer, with the commit date in UTC', () => {
   assert.deepEqual(at(first), { version: '0.1.0', commit: first, date: '2026-12-28' })
   assert.deepEqual(at(first), at(first))
@@ -85,7 +101,7 @@ test('the baseline itself and anything older have no number', () => {
 test('a shallow clone that does not reach the baseline has no number', () => {
   const shallow = join(root, 'shallow')
   execFileSync('git', ['clone', '-q', '--depth', '1', pathToFileURL(repo).href, shallow], { stdio: 'ignore' })
-  assert.deepEqual(computeVersion(shallow, baseline), { version: null, commit: direct, date: '2026-12-28' })
+  assert.deepEqual(computeVersion(shallow, baseline), { version: null, commit: nextMajor, date: '2026-12-28' })
 })
 
 test('a shallow clone that does reach the baseline has no number either', () => {
