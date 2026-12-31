@@ -28,7 +28,7 @@ Both the main page and the app show the [deployed version](../../infra/README.md
 
 A signed-out visitor to the site sees the main page ([`MainPage.tsx`](src/auth/MainPage.tsx)): **Sign in with Google** at the top, visible without scrolling, then what the project is, the [architecture diagram](../../docs/architecture/README.md) (select it to open it full size; the build takes the SVG from `docs/architecture`), who can sign in, data handling, models and limits, warnings, and links to GitHub. Sign-in notices show above the button. A signed-in user goes straight to the chat; while the session is checked, only a short page shows.
 
-It is fixed text in the app. It loads nothing from another site, and its links open in a new tab without a referrer. It largely follows the [README](../../README.md), so **check it when the README's claims, or anything under "Not yet proven", change**.
+Apart from the diagram section, its text is [`docs/about.md`](../../docs/about.md) (#291), built into the app and rendered with `react-markdown`, so no raw HTML is rendered. The text above the first heading sits above sign-in, the diagram follows the first `##` section, and the README carries a copy that the [repository checks](../../.github/scripts/repository-checks.sh) compare. It loads nothing from another site, and its links open in a new tab without a referrer. **Change `docs/about.md` when the product's claims, or anything under [Not yet proven](../../README.md#not-yet-proven), change.**
 
 ## Chat
 

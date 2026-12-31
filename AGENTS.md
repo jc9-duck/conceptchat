@@ -184,6 +184,7 @@ Versions are `x.y.z`, computed from Git by `infra/version.mjs` (#151, #251); no 
 
 - **Every issue includes the task "Review and update relevant docs and diagrams",** including issues already open whose text lacks it.
 - **Every PR says which docs and diagrams it updated, or why none needed it.**
+- When a change alters what the product does, update [`docs/about.md`](docs/about.md) in the same PR: the description, status, limits, and notices. The main page is built from it, and the README carries a copy between its `about:start` and `about:end` lines, which the repository checks compare.
 - Update affected documentation in the same PR as the implementation. A feature is not complete if its public behavior, setup, or operational guidance is stale.
 - Record significant architecture decisions as ADRs under `docs/adr/`.
 - Keep `AGENTS.md` stable: project purpose, sources of truth, security rules, conventions, workflow, and verification expectations. Send changing scope and status to GitHub Issues/Projects.

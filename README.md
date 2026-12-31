@@ -1,12 +1,65 @@
 # ConceptChat
 
+<!-- about:start (a copy of docs/about.md, which the main page is built from: edit that file, then copy it here) -->
+ConceptChat: the concept of how secure chat should be.
+
+## Security first. Open source. Open weights.
+
+ConceptChat is how a security practitioner thinks an AI chat tool should work. You should know what is kept, who holds the key, and what leaves, and you should be able to read the code that decides it.
+
+- **Zero Data Retention by default:** a new conversation is not saved unless you say so.
+- **Per-user encryption:** what you save is encrypted with a key for your account alone.
+- **Open-weight models** on Amazon Bedrock, in the AWS account of whoever runs the copy (yours, if you run your own), not a closed consumer AI product.
+- **No tool or web search runs on its own:** both stay off until you turn them on, and each call waits for your approval.
+- **Open source:** inspect it, challenge it, run your own.
+- **Bring your own key:** coming soon. Today only whoever runs a copy can set it up, by naming an existing AWS KMS key for a user.
+
+Know the limits. This is not end-to-end encryption: the server reads your messages, and whoever runs a copy could change who has access. Amazon Bedrock processes every message, and AWS may check it automatically for abuse. Zero Data Retention covers only what this app stores, and some records are still kept.
+
+It is a proof of concept: an individual’s project for learning and demonstration, not a commercial service.
+
+## Who can sign in
+
+Only accounts that whoever runs this copy has approved. There is no public sign-up, and you sign in with Google, so the app has no password for you.
+
+## Your data
+
+- If you turn Zero Data Retention off, the conversation is saved, encrypted with the key for your account.
+- A memory, custom instructions, or a project’s name and instructions that you save are kept either way, until you delete them.
+- Records that are still kept include your sign-in record (name, email address, and Google picture address), usage details without your messages, request logs, and a short sample of web requests with IP addresses.
+- Zero Data Retention does not cover tools or web search. What you approve is sent to the tool’s server or to AWS’s web search service, which have their own retention rules.
+- With web search on, website names in your message and in the results may be checked with Cloudflare and domain registries. Your memories and custom instructions are not used while it is on.
+
+[What is and is not kept](https://github.com/jc9-duck/conceptchat/blob/main/docs/data-kept.md)
+
+## Models, cost, and limits
+
+- Only open-weight models, meaning the model itself can be downloaded. That is not always open source: some licenses restrict use.
+- Models are found and tested automatically on Amazon Bedrock. Expensive ones are left out, and their licenses have not been reviewed one by one.
+- Everyone shares a limit of 100 chats a day and 2,000 a month (UTC), and each account has a one-time spending budget. Whoever runs this copy can change both. Approving a tool call or search uses one more chat, and searches have their own limits.
+- Running your own copy can cost you money, and these limits are not a cap on your AWS bill.
+- Models and other third-party parts have their own license terms.
+
+## Before you use it
+
+- Replies can be wrong or made up, even when they sound sure. Check anything that matters.
+- Web search results are written by strangers and can be wrong or hostile. A link you can click is one no check found against, which is not the same as safe.
+- Keeping two real users’ data apart, saving across two devices and the spending limits have not been tried live.
+- These claims have been tested internally, not independently reviewed, and [some are not yet proven](https://github.com/jc9-duck/conceptchat#not-yet-proven). It’s open source, so test it yourself and tell us what you find by [filing a GitHub issue](https://github.com/jc9-duck/conceptchat/issues/new). Found a security flaw? [Report it privately](https://github.com/jc9-duck/conceptchat/security/advisories/new), not in a public issue.
+<!-- about:end -->
+
+## Project status
+
 ConceptChat (formerly OpenChat) is a working name.
 
-ConceptChat is a public, open-source reference implementation for running a ChatGPT/Claude-style chat experience without depending on closed consumer AI products.
+**Status: proof of concept.** Working today: Google sign-in limited to approved accounts, streamed chat with a choice of [open-weight models](config/README.md) that the app finds and tests on Amazon Bedrock (the newest working NVIDIA Nemotron by default), a daily and monthly chat cap, memories you add yourself, opt-in saving of conversations behind a Zero Data Retention toggle, custom instructions and projects (deployed, but not tried signed in), and, if the deployer turns them on, [tools from approved MCP servers](docs/mcp-tools-design.md) and [web search](docs/web-search-design.md) (AWS's Web Search, outside Zero Data Retention), where each call and each query waits for the user's approval. The owner's copy is deployed; see [current status](#current-status). What is left before a first release is on the [v1.0.0 checklist](https://github.com/jc9-duck/conceptchat/issues/273). GitHub Actions checks pull requests but deploys nothing.
 
-**Status: proof of concept.** Working today: Google sign-in limited to approved accounts, streamed chat with a choice of [open-weight models](config/README.md) that the app finds and tests on Amazon Bedrock (the newest working NVIDIA Nemotron by default), a daily and monthly chat cap, memories you add yourself, opt-in saving of conversations behind a Zero Data Retention toggle, and, if the deployer turns them on, [tools from approved MCP servers](docs/mcp-tools-design.md) and [web search](docs/web-search-design.md) (AWS's Web Search, outside Zero Data Retention), where each call and each query waits for the user's approval. The owner's copy is deployed; see [current status](#current-status). What is left before a first release is on the [v1.0.0 checklist](https://github.com/jc9-duck/conceptchat/issues/273). GitHub Actions checks pull requests but deploys nothing.
+## Not yet proven
 
-**Not yet proven.** These are built, but not shown to work live:
+These are built, but not shown to work live:
+
+- **Custom instructions and projects (#285, #284):** deployed on 2026-12-31 (version 0.54.0), not tried signed in.
+- **A user's own KMS key** (`kms_key_arn`, [named by the deployer](infra/README.md#saved-conversations-139)): no live test is recorded.
 
 - **Most of web search's controls:** the owner searched from the app and it worked, but a refusal, Zero Data Retention on and off, both caps, and hostile text in a result are not recorded ([#244](https://github.com/jc9-duck/conceptchat/issues/244)).
 - **Parts of the site check (#245, #262):** the owner saw a named piracy site refused and passed sources shown, but not a result dropped, the deployer's block list, or a saved conversation reopened ([#244](https://github.com/jc9-duck/conceptchat/issues/244)).
@@ -16,6 +69,8 @@ ConceptChat is a public, open-source reference implementation for running a Chat
 - **Spending budgets and usage records:** their [live checks](infra/README.md#spending-budgets-228) are not recorded, including a refusal when a budget is used up.
 
 The [threat model](docs/threat-model.md#highest-risks) lists the other gaps.
+
+## Try it or deploy your own
 
 <!-- SCREENSHOT OF THE CHAT SCREEN. The owner supplies the image.
      Save it as docs/images/chat.png, check that it shows no name, email address, or profile picture
@@ -37,18 +92,7 @@ The [threat model](docs/threat-model.md#highest-risks) lists the other gaps.
 
 A first deploy of everything into an empty AWS account, in one pass, has not been tried.
 
-**If you were invited to try it:**
-
-- ConceptChat is a proof of concept of a ChatGPT/Claude-style chat on AWS serverless services, not a commercial product.
-- It offers only [open-weight models](config/README.md), meaning the model itself can be downloaded. That is not always open source: some licenses restrict use (Gemma 3's, for example).
-- Expensive models are left out to keep the demo's cost down.
-- Zero Data Retention is on for every new conversation, so the app does not save that conversation. A memory you add is saved either way. It still keeps some [records](docs/adr/0001-zero-data-retention.md), and Amazon Bedrock processes every message.
-- Tools, where offered, are off until you turn them on, and each call waits for your approval. What an approved call sends, which can include your words, goes to that tool's server, outside this app, which has its own retention rules.
-- Web search, where offered, is off until you turn it on, and you approve each query. **It is not covered by Zero Data Retention:** the query goes to AWS's web search service, and AWS does not say how long it keeps it. Results are written by strangers and can be wrong or hostile. A message that names a blocked site is refused with a short note. Website names in your message and in the results are checked with Cloudflare and domain registries; a link you can click is one nothing was found against, which is not the same as safe. Your memories are not used while search is on.
-- Everyone shares a daily and a monthly chat limit, and each approval of a tool call or search uses one more chat. Searches have their own limits too.
-- Models can be wrong.
-
-Before sign-in, the site shows a [main page](src/web/README.md#main-page-283) with a short version of this. The app says more in a welcome screen after sign-in (the **?** beside the title reopens it).
+Before sign-in, the site shows a [main page](src/web/README.md#main-page-283) with the text at the top of this page. The app says more in a welcome screen after sign-in (the **?** beside the title reopens it).
 
 To run the web app with Node.js 22 LTS (22.13 or later):
 
@@ -86,8 +130,8 @@ The first release is intentionally bounded: responsive text chat for a few appro
 | [API](src/api/README.md) and [streamed chat](infra/README.md#chat-f-29-f-30) with a [model picker](config/README.md) and a spending cap | Deployed |
 | [Saved conversations](infra/README.md#saved-conversations-139), one KMS key per user ([ADR 0001](docs/adr/0001-zero-data-retention.md)) | Deployed on 2026-12-27. The backend was [tested live](infra/README.md#live-smoke-test); the owner confirmed saving works in the [web UI](src/web/README.md#saving-and-zero-data-retention). A second device and a second user have not been tested. A delete now also cleans up after a save that raced it (#180): automated tests only. Setting up new users automatically is [proposed](docs/automatic-user-setup-design.md) (#234), not built |
 | [Memory](src/web/README.md#memory): things you ask it to remember, signed and encrypted with your key (#165) | Deployed on 2026-12-29 (owner). Its [live checks](infra/README.md#memory-165) are not recorded |
-| [Custom instructions](src/web/README.md#custom-instructions): how you want replies written, encrypted with your key (#285) | Built; not yet deployed or tried live |
-| [Projects](docs/projects-design.md): chats grouped under a name, with their own instructions (#284), for accounts that can save | Built, with automated tests. Not deployed or tried live |
+| [Custom instructions](src/web/README.md#custom-instructions): how you want replies written, encrypted with your key (#285) | Deployed on 2026-12-31 (version 0.54.0). Not tried signed in |
+| [Projects](docs/projects-design.md): chats grouped under a name, with their own instructions (#284), for accounts that can save | Deployed on 2026-12-31 (version 0.54.0). Automated tests; not tried signed in |
 | [Deployed version](infra/README.md#deployed-version-151) shown in the app and at `/version.json` (#151) | Deployed |
 | [Daily model check](config/README.md#daily-check) that leaves failing models out of the picker (#154) | Deployed |
 | [Discovery of open-weight models](config/README.md#which-models-are-offered), with no hand-picked list (#162, #171), grouped by publisher | Deployed |
@@ -119,15 +163,15 @@ This is not a click-by-click guide, because these screens change. Follow each pr
 
 ![As-built architecture. The browser loads the app through CloudFront and WAF from a private S3 bucket, signs in with Google through Cognito, loads the user's profile picture from Google, and calls API Gateway. A chat Lambda takes each request from the user's spending budget, counts each chat and each search, records its usage without content, calls Amazon Bedrock, reads the user's memories, custom instructions and projects, and, after the user approves a call, reaches the AWS Knowledge MCP server or the AWS Web Search tool through an AgentCore Gateway, and checks the sites in search results with Cloudflare and domain registries. A conversations Lambda stores saved chats, memories, custom instructions and projects in DynamoDB and S3 under a KMS key for each user, using a role the user's own ID token unlocks. A daily model check decides which models are offered.](docs/architecture/implemented.svg)
 
-This is what the code creates; [current status](#current-status) says what is deployed. The live site's `/version.json` reported 0.51.7 (commit `0faac88`) on 2026-12-31. See [the diagram's text version and source](docs/architecture/README.md).
+This is what the code creates; [current status](#current-status) says what is deployed. A running copy shows its version in the app and at `/version.json`. See [the diagram's text version and source](docs/architecture/README.md).
 
 | Area | Approach |
 | --- | --- |
 | Web client | React, Vite, TypeScript, and assistant-ui, with locally owned components |
 | API and compute | Amazon API Gateway REST API with response streaming to on-demand AWS Lambda functions running Node.js/TypeScript |
 | Identity | Cognito user pool with Google federation (Apple optional and off), authorization code flow with PKCE, and an allowlist of at most 10 approved Google accounts |
-| Data | Conversations a user chooses to save (DynamoDB entries and versioned, locked private S3 objects) and memories they add (DynamoDB) |
-| Encryption | A separate KMS key per user, usable only in that user's signed-in session; a user may bring their own |
+| Data | Conversations a user chooses to save (DynamoDB entries and versioned, locked private S3 objects) and the memories, custom instructions, and projects they add (DynamoDB) |
+| Encryption | A separate KMS key per user, usable only in that user's signed-in session; the deployer can [name a user's own key](infra/README.md#saved-conversations-139) (self-service is not built) |
 | Model access | Amazon Bedrock ConverseStream with open-weight models from approved families, each tested before it is offered |
 | Tools and web search (off by default) | Amazon Bedrock AgentCore Gateway, in front of approved MCP servers and AWS's Web Search connector; the user approves each call |
 | Frontend hosting | Private S3 origin behind CloudFront with Origin Access Control and AWS WAF |

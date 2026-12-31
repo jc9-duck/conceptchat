@@ -6,7 +6,7 @@
 #   bash .github/scripts/repository-checks.sh <base-sha> <head-sha>
 #
 # With no arguments, checks tracked files for unresolved conflict markers and
-# shell syntax. With base and head SHAs, also checks the PR diff for whitespace
+# shell syntax, and that the README's copy of docs/about.md matches. With base and head SHAs, also checks the PR diff for whitespace
 # errors. This script intentionally requires only Git and Bash.
 
 set -euo pipefail
@@ -168,7 +168,36 @@ check_shell_syntax() {
   fi
 }
 
+# The README carries a copy of docs/about.md, which the main page is built
+# from (#291).
+check_about_copy() {
+  local line inside blocks copy
+
+  inside=0
+  blocks=0
+  copy=
+
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=${line%$'\r'}
+    case "$line" in
+      '<!-- about:start'*) inside=1 ;;
+      '<!-- about:end -->')
+        [ "$inside" -eq 1 ] && blocks=$((blocks + 1))
+        inside=0
+        ;;
+      *) [ "$inside" -eq 1 ] && copy="${copy}${line}"$'\n' ;;
+    esac
+  done < README.md
+
+  # $(...) drops the trailing newlines on both sides.
+  if [ "$blocks" -ne 1 ] || [ "$(printf '%s' "$copy")" != "$(tr -d '\r' < docs/about.md)" ]; then
+    echo "repository-checks: FAIL: README.md and docs/about.md differ. Edit docs/about.md, then copy it between the about:start and about:end lines of README.md." >&2
+    return 1
+  fi
+}
+
 check_conflict_markers || status=1
+check_about_copy || status=1
 check_shell_syntax || status=1
 
 if [ "$status" -eq 0 ]; then
