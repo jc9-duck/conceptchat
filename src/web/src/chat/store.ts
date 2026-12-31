@@ -421,11 +421,12 @@ export function createChatStore(options: {
     set({ projects: { ...state.projects, list: change(state.projects.list ?? []), error: null } })
   }
 
-  /** The chat's project to ask in, or none. Unread, the server decides. */
-  const projectFor = async () => {
+  /** The project to ask in, or none if it is gone. Unread, the server decides. */
+  const stillThere = async (project: string | undefined) => {
+    if (!project) return undefined
     await readingProjects
-    const gone = state.projects.list !== null && projectOf(state) === null
-    return state.project && !gone ? state.project : undefined
+    const { list } = state.projects
+    return list && !list.some((entry) => entry.id === project) ? undefined : project
   }
 
   /** The token to ask with, or none if there is nothing to use or it is switched off. */
@@ -449,7 +450,7 @@ export function createChatStore(options: {
    */
   const receive = async (
     replyId: string,
-    { turns, choice, servers, memory, project }: Pick<Approval, 'turns' | 'choice' | 'servers' | 'memory' | 'project'>,
+    { turns, choice, servers, memory, project: inProject }: Pick<Approval, 'turns' | 'choice' | 'servers' | 'memory' | 'project'>,
     run?: { toolRun: ToolRun; approval: Approval },
   ) => {
     const of = epoch
@@ -466,6 +467,7 @@ export function createChatStore(options: {
     const searching = servers.includes(SEARCH_ID)
     if (searching) update(replyId, (reply) => ({ ...reply, unlinked: true }))
     const remember = memory && !searching ? await memoryToken() : undefined
+    const project = await stillThere(inProject)
     const idToken = project && !searching ? getIdToken() : undefined
     if (of !== epoch) return
     let given: number | undefined
@@ -626,7 +628,7 @@ export function createChatStore(options: {
           { id: replyId, role: 'assistant', text: '', pending: true },
         ],
       })
-      const project = await projectFor()
+      const project = state.project ?? undefined
       await receive(replyId, { turns, choice, servers: serversFor(choice.model), memory: state.memoryOn, project })
     },
 
@@ -661,7 +663,7 @@ export function createChatStore(options: {
       const lineage = parentMessageId ? { parentMessageId } : undefined
       update(reply.id, () => ({ id: replyId, role: 'assistant', text: '', pending: true, lineage, replaces: reply }))
       const { choice } = state
-      const project = await projectFor()
+      const project = state.project ?? undefined
       await receive(replyId, { turns, choice, servers: serversFor(choice.model), memory: state.memoryOn, project })
     },
 
@@ -801,6 +803,8 @@ export function createChatStore(options: {
       )
       const spent = [...counted, ...unseen]
       const saved = JSON.stringify(toSave(messages))
+      // Made on another device since the list was read, perhaps.
+      if (project && !state.projects.list?.some((entry) => entry.id === project)) void loadProjects()
       replace({ ...fresh(state.choice, id, project), messages, spent, reopened: true, retention: 'off', saved })
       return null
     },
