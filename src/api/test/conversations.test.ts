@@ -173,6 +173,40 @@ describe('two devices', () => {
     }
   }
 
+  // #180. A stopped function leaves the same state as a cleanup that fails.
+  const orphan = async () => {
+    just('PutObject', async () => {
+      await call('DELETE')
+      aws.state.fail = 'DeleteObject'
+    })
+    expect((await put(0)).status).toBe(404)
+    aws.state.fail = undefined
+    expect(aws.objects.has(`users/alice/${ID}.json`)).toBe(true)
+    logs.length = 0
+  }
+
+  test('listing removes a version that a racing save left after a delete', async () => {
+    await put(0, { id: OTHER })
+    await orphan()
+    expect(await listOf()).toEqual([expect.objectContaining({ id: OTHER })])
+    expect([...aws.objects.keys()]).toEqual([`users/alice/${OTHER}.json`])
+  })
+
+  test.each(['ListObjectVersions', 'DeleteObjects'])('a failed %s does not fail the list', async (op) => {
+    await orphan()
+    aws.state.fail = op
+    expect(await listOf()).toEqual([])
+    expect(logs).toEqual(['conversations: orphan_version'])
+    expect(aws.objects.size).toBe(1)
+  })
+
+  test('listing asks nothing of S3 when nothing was deleted', async () => {
+    await put(0)
+    aws.calls.length = 0
+    await listOf()
+    expect(aws.calls).not.toContain('ListObjectVersions')
+  })
+
   test.each(['PutItem', 'PutObject', 'UpdateItem'])('a delete during a first save, before its %s, wins', async (step) => {
     just(step, async () => expect((await call('DELETE')).status).toBe(200))
     expect((await put(0)).status).toBeGreaterThanOrEqual(400)
