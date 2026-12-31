@@ -48,7 +48,7 @@ A first deploy of everything into an empty AWS account, in one pass, has not bee
 - Everyone shares a daily and a monthly chat limit, and each approval of a tool call or search uses one more chat. Searches have their own limits too.
 - Models can be wrong.
 
-The app says more in a welcome screen after sign-in (the **?** beside the title reopens it).
+Before sign-in, the site shows a [main page](src/web/README.md#main-page-283) with a short version of this. The app says more in a welcome screen after sign-in (the **?** beside the title reopens it).
 
 To run the web app with Node.js 22 LTS (22.13 or later):
 

@@ -375,12 +375,12 @@ tofu -chdir=infra/dev init -backend-config=../backend.hcl
 
 `init` run from `main` uses `main`'s configuration; it only reads outputs here. Then, in a private window with developer tools open and **Preserve log** on:
 
-1. Open <http://localhost:5173/>. Only the sign-in page shows.
+1. Open <http://localhost:5173/>. Only the main page shows, with **Sign in with Google** at its top.
 2. Choose **Sign in with Google** and use the approved account. You land on `/` with the chat shell and your email. The `authorize` request has `code_challenge_method=S256`, `state`, and `nonce`; the `token` request has a `code_verifier`.
 3. Reload. You stay signed in.
 4. Leave the tab open for 16 minutes. A second `token` request appears and you stay signed in.
 5. In developer tools, change the `openchat.auth.refresh-token` value in session storage to `x` and reload. The page says your session has ended.
-6. Sign in again, open a second tab, and sign in there. Choose **Sign out** in one tab. You see a `revoke` request, then `/logout`; both tabs show the sign-in page, and a reload stays signed out.
+6. Sign in again, open a second tab, and sign in there. Choose **Sign out** in one tab. You see a `revoke` request, then `/logout`; both tabs show the main page, and a reload stays signed out.
 7. Sign in with the unlisted account. The page says the account isn't allowed, with no Cognito error text, and the address is `/`.
 8. Open <http://localhost:5173/auth/callback?code=x&state=y>. The page says sign-in didn't complete.
 
