@@ -102,7 +102,7 @@ export const subscribeFailures = (listener: () => void) => {
 /** Exactly what Copy puts on the clipboard. */
 export const reportOf = (version: string, list: readonly Failure[]) =>
   [
-    `OpenChat ${version}`,
+    `ConceptChat ${version}`,
     ...list.map(({ at, method, route, status, code, requestId }) =>
       [at, method, route, status ?? 'no response', code, requestId && `request ${requestId}`].filter(Boolean).join(' '),
     ),

@@ -3,7 +3,7 @@ import type { Offer } from '../chat/store'
 const NOTES = {
   loading: 'Loading the model list…',
   failed: 'The model list couldn’t be loaded. Reload the page to try again.',
-  unset: 'Chat isn’t set up for this copy of OpenChat.',
+  unset: 'Chat isn’t set up for this copy of ConceptChat.',
   empty: 'Chat isn’t ready yet: no model has passed a check.',
 }
 

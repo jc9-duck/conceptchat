@@ -1,6 +1,6 @@
 # Tools from MCP servers (#150): design
 
-**Status: built (steps 1 to 6) and deployed with one server.** The owner made approved tool calls in the app on 2026-12-28. Saving them has not been tested live. [Live checks](https://github.com/jc9-duck/openchat/issues/196) are open, and the [review](mcp-tools-review.md#after-the-build-2026-12-28) says what is met. With `tools_enabled`, `GET /models` lists the servers to the screen as `toolServers`. This design follows the [decisions on #150](https://github.com/jc9-duck/openchat/issues/150) and the [probe results](tool-use-results.md). AWS facts were read from AWS's documentation on 2026-12-28; the design itself deployed and called nothing. What could not be confirmed is listed under [Unverified](#unverified).
+**Status: built (steps 1 to 6) and deployed with one server.** The owner made approved tool calls in the app on 2026-12-28. Saving them has not been tested live. [Live checks](https://github.com/jc9-duck/conceptchat/issues/196) are open, and the [review](mcp-tools-review.md#after-the-build-2026-12-28) says what is met. With `tools_enabled`, `GET /models` lists the servers to the screen as `toolServers`. This design follows the [decisions on #150](https://github.com/jc9-duck/conceptchat/issues/150) and the [probe results](tool-use-results.md). AWS facts were read from AWS's documentation on 2026-12-28; the design itself deployed and called nothing. What could not be confirmed is listed under [Unverified](#unverified).
 
 ## In short
 
@@ -56,7 +56,7 @@ So the Knowledge server is the simpler one. Against it:
 
 **It works behind a Gateway:** the owner's check on 2026-12-28 listed its 5 tools and called both allowed ones. On paper a Gateway [MCP server target](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-target-MCPservers.html) fits: it needs tool capability and a supported protocol version (`2025-03-26` is one), and allows no authorization, which AWS does not recommend but is acceptable for a public read-only server.
 
-"No sign-in" is about the server. Deploying the Gateway still takes the owner's AWS sign-in, and users still sign in to OpenChat.
+"No sign-in" is about the server. Deploying the Gateway still takes the owner's AWS sign-in, and users still sign in to ConceptChat.
 
 ## Which models get tools
 

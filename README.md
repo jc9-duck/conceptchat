@@ -1,32 +1,34 @@
-# OpenChat
+# ConceptChat
 
-OpenChat is a public, open-source reference implementation for running a ChatGPT/Claude-style chat experience without depending on closed consumer AI products.
+ConceptChat (formerly OpenChat) is a working name.
+
+ConceptChat is a public, open-source reference implementation for running a ChatGPT/Claude-style chat experience without depending on closed consumer AI products.
 
 **Status: proof of concept.** Working today: Google sign-in limited to approved accounts, streamed chat with a choice of [open-weight models](config/README.md) that the app finds and tests on Amazon Bedrock (the newest working NVIDIA Nemotron by default), a daily and monthly chat cap, memories you add yourself, opt-in saving of conversations behind a Zero Data Retention toggle, and, if the deployer turns them on, [tools from approved MCP servers](docs/mcp-tools-design.md) and [web search](docs/web-search-design.md) (AWS's Web Search, outside Zero Data Retention), where each call and each query waits for the user's approval. The owner's copy is deployed; see [current status](#current-status). GitHub Actions checks pull requests but deploys nothing.
 
 **Not yet proven.** These are built, but not shown to work live:
 
-- **Most of web search's controls:** the owner searched from the app and it worked, but a refusal, Zero Data Retention on and off, both caps, and hostile text in a result are not recorded ([#244](https://github.com/jc9-duck/openchat/issues/244)).
-- **Parts of the site check (#245, #262):** the owner saw a named piracy site refused and passed sources shown, but not a result dropped, the deployer's block list, or a saved conversation reopened ([#244](https://github.com/jc9-duck/openchat/issues/244)).
-- **Two real users kept apart:** never tried, for saved conversations, memories, or tools ([#145](https://github.com/jc9-duck/openchat/issues/145), [#196](https://github.com/jc9-duck/openchat/issues/196), [#209](https://github.com/jc9-duck/openchat/issues/209)).
-- **Saving across two devices:** not tested ([#196](https://github.com/jc9-duck/openchat/issues/196), [web app checks](infra/README.md#check-the-web-app)).
-- **Memory:** none of its live checks is recorded ([#209](https://github.com/jc9-duck/openchat/issues/209)).
+- **Most of web search's controls:** the owner searched from the app and it worked, but a refusal, Zero Data Retention on and off, both caps, and hostile text in a result are not recorded ([#244](https://github.com/jc9-duck/conceptchat/issues/244)).
+- **Parts of the site check (#245, #262):** the owner saw a named piracy site refused and passed sources shown, but not a result dropped, the deployer's block list, or a saved conversation reopened ([#244](https://github.com/jc9-duck/conceptchat/issues/244)).
+- **Two real users kept apart:** never tried, for saved conversations, memories, or tools ([#145](https://github.com/jc9-duck/conceptchat/issues/145), [#196](https://github.com/jc9-duck/conceptchat/issues/196), [#209](https://github.com/jc9-duck/conceptchat/issues/209)).
+- **Saving across two devices:** not tested ([#196](https://github.com/jc9-duck/conceptchat/issues/196), [web app checks](infra/README.md#check-the-web-app)).
+- **Memory:** none of its live checks is recorded ([#209](https://github.com/jc9-duck/conceptchat/issues/209)).
 
 The [threat model](docs/threat-model.md#highest-risks) lists the other gaps.
 
 <!-- SCREENSHOT OF THE CHAT SCREEN. The owner supplies the image.
      Save it as docs/images/chat.png, check that it shows no name, email address, or profile picture
      you do not want public, and replace the line below with:
-     ![The OpenChat chat screen](docs/images/chat.png) -->
+     ![The ConceptChat chat screen](docs/images/chat.png) -->
 > **Screenshot of the chat screen: to be added.**
 
 **Deploy your own:** use a domain you own, or none and the CloudFront address. Follow [Deploy your own copy](infra/README.md#deploy-your-own-copy). You need an AWS account on the **Paid account plan**: the Free plan cannot subscribe to the CloudFront plan the site uses.
 
-**Before you do: it can cost you money, and nothing here stops the bill.** The chat cap counts chats. It is **not a spending cap**. In the code, though not deployed in the owner's copy yet, each account's [budget](infra/README.md#spending-budgets-228) limits its own model and search charges (USD 5, once), but not your other AWS costs, and you can exempt an account. These are estimates from list prices in `us-east-1`, not measurements.
+**Before you do: it can cost you money, and nothing here stops the bill.** The chat cap counts chats. It is **not a spending cap**. Each account's [budget](infra/README.md#spending-budgets-228) limits its own model and search charges (USD 5, once), but not your other AWS costs, and you can exempt an account. These are estimates from list prices in `us-east-1`, not measurements.
 
 **In normal use, the main cost is inference: the model calls to Amazon Bedrock.** The rest of the infrastructure costs little. A typical chat on the default model is about USD 0.0012 in model charges, and API Gateway and DynamoDB add a few millionths of a dollar each ([cost inventory](docs/cost.md#chat-f-29-f-30)). Two KMS keys are the one fixed charge. Web search, if you turn it on, adds a per-search charge after AWS's free allowance. The daily model check also calls models when nobody is chatting. Heavy abuse of the public API is the exception, where request charges dominate:
 
-- **The worst month at the default chat cap**, for models and the chat function, is about USD 21 for the conversation alone, **USD 33 with memory, USD 43 with tools, and USD 55 with both**, using today's models. A chat with web search is about the size of one with tools: with search on and tool servers off, the worst month is up to about USD 43, and with both on the figures above grow by at most about USD 0.25. A model offered later could cost more, up to about USD 61 under the price limit, which does not count memory settings above the defaults or your own tool servers ([arithmetic](docs/cost.md#worst-month-at-the-cap)). The cap has not been tried live ([#178](https://github.com/jc9-duck/openchat/issues/178)).
+- **The worst month at the default chat cap**, for models and the chat function, is about USD 21 for the conversation alone, **USD 33 with memory, USD 43 with tools, and USD 55 with both**, using today's models. A chat with web search is about the size of one with tools: with search on and tool servers off, the worst month is up to about USD 43, and with both on the figures above grow by at most about USD 0.25. A model offered later could cost more, up to about USD 61 under the price limit, which does not count memory settings above the defaults or your own tool servers ([arithmetic](docs/cost.md#worst-month-at-the-cap)). The cap has not been tried live ([#178](https://github.com/jc9-duck/conceptchat/issues/178)).
 - **Web searches are billed on top.** AWS gives 5,000 a month free, shared by your whole organization, then charges USD 7 per 1,000. The app caps searches at 50 a day per user and 4,000 a month: USD 0 if the free amount is unused elsewhere, up to USD 28 if it is used up. Searches made outside the app, such as the owner's check, are not counted ([cost](docs/web-search-design.md#cost)).
 - **If someone holds the public API at every throttle** for a month, API requests alone are about USD 520, plus data transfer, Lambda, and logs ([cost inventory](docs/cost.md#base-api-f-16-f-17)).
 - **These figures leave out** the [daily model check](docs/cost.md#model-check-154-162) (up to about USD 9 a month with today's prices), or two KMS keys (USD 2 a month at first, up to USD 6 after two yearly rotations).
@@ -36,7 +38,7 @@ A first deploy of everything into an empty AWS account, in one pass, has not bee
 
 **If you were invited to try it:**
 
-- OpenChat is a proof of concept of a ChatGPT/Claude-style chat on AWS serverless services, not a commercial product.
+- ConceptChat is a proof of concept of a ChatGPT/Claude-style chat on AWS serverless services, not a commercial product.
 - It offers only [open-weight models](config/README.md), meaning the model itself can be downloaded. That is not always open source: some licenses restrict use (Gemma 3's, for example).
 - Expensive models are left out to keep the demo's cost down.
 - Zero Data Retention is on for every new conversation, so the app does not save that conversation. A memory you add is saved either way. It still keeps some [records](docs/adr/0001-zero-data-retention.md), and Amazon Bedrock processes every message.
@@ -61,10 +63,10 @@ Chat is capped at 100 a day and 2,000 a month, which you can [change](infra/READ
 
 ## Vision
 
-OpenChat is an educational artifact, not a commercial competitor. It is intended to demonstrate:
+ConceptChat is an educational artifact, not a commercial competitor. It is intended to demonstrate:
 
 - A polished, desktop-first chat experience that remains usable in mobile browsers.
-- Open-weight models served through Amazon Bedrock. The owner approves model families, not single models: a new model in an [approved family](config/README.md#which-models-are-offered) is offered once it passes the rules and answers a test, **with no license or suitability review** ([#179](https://github.com/jc9-duck/openchat/issues/179)). Check a model's license before you rely on it.
+- Open-weight models served through Amazon Bedrock. The owner approves model families, not single models: a new model in an [approved family](config/README.md#which-models-are-offered) is offered once it passes the rules and answers a test, **with no license or suitability review** ([#179](https://github.com/jc9-duck/conceptchat/issues/179)). Check a model's license before you rely on it.
 - A serverless AWS architecture that can scale to zero where practical.
 - Multi-user isolation with Amazon Cognito and no application-managed passwords.
 - A concrete two-user encryption demonstration using separate AWS KMS customer-managed keys.
@@ -72,7 +74,7 @@ OpenChat is an educational artifact, not a commercial competitor. It is intended
 - A public delivery process using GitHub Projects, issues, pull requests, and AI-assisted Claude Code and OpenCode sessions.
 - Small, reviewable, demonstrable feature increments, with decisions, trade-offs, and limitations documented along the way.
 
-The first release is intentionally bounded: responsive text chat for two approved demo identities, with classic chat behaviors such as stop, copy, and last-response regeneration. A saved conversation is titled with the start of its first message; generated titles are planned ([#56](https://github.com/jc9-duck/openchat/issues/56)). Tools from approved MCP servers (#150), memory (#165) and web search (#46) were added after that plan. Native applications, arbitrary tools chosen by users, file uploads, RAG, image generation, and public self-service registration are outside the initial MVP.
+The first release is intentionally bounded: responsive text chat for two approved demo identities, with classic chat behaviors such as stop, copy, and last-response regeneration. A saved conversation is titled with the start of its first message; generated titles are planned ([#56](https://github.com/jc9-duck/conceptchat/issues/56)). Tools from approved MCP servers (#150), memory (#165) and web search (#46) were added after that plan. Native applications, arbitrary tools chosen by users, file uploads, RAG, image generation, and public self-service registration are outside the initial MVP.
 
 ## Current status
 
@@ -87,13 +89,13 @@ The first release is intentionally bounded: responsive text chat for two approve
 | [Daily model check](config/README.md#daily-check) that leaves failing models out of the picker (#154) | Deployed |
 | [Discovery of open-weight models](config/README.md#which-models-are-offered), with no hand-picked list (#162, #171), grouped by publisher | Deployed |
 | Markdown rendering, copy, last-reply regeneration, and [light and dark mode](src/web/README.md#light-and-dark-257) | Deployed |
-| [Tools from MCP servers](docs/mcp-tools-design.md) with approval of each call (#150), off unless the deployer sets [`tools_enabled`](infra/README.md#tools-gateway-150) | Deployed with the AWS Knowledge server; tool calls made in the app. Saving tool calls has not been tested live. [Live checks](https://github.com/jc9-duck/openchat/issues/196) are open |
-| [Web search](docs/web-search-design.md) with approval of each query (#46), off unless the deployer sets [`web_search_enabled`](infra/README.md#web-search-241) | Deployed on 2026-12-30 (version 0.48.2) and on in the owner's copy. The owner's `search:check` made one search through the Gateway. The owner also searched from the app while signed in; the other [live checks](https://github.com/jc9-duck/openchat/issues/244) are open. The [check of result sites](docs/web-search-design.md#the-check-of-the-sites-245) (#245, deployed 2026-12-30) and [refusing a blocked site](docs/web-search-design.md#refusing-a-blocked-site-262) (#262, deployed 2026-12-31, version 0.50.3) work for the owner: a named piracy site was refused, and sources that passed showed as checked |
-| [One-time spending budget per account](infra/README.md#spending-budgets-228) (#228), and up to 10 sign-in accounts | Built; **not deployed yet** and not tried against AWS |
+| [Tools from MCP servers](docs/mcp-tools-design.md) with approval of each call (#150), off unless the deployer sets [`tools_enabled`](infra/README.md#tools-gateway-150) | Deployed with the AWS Knowledge server; tool calls made in the app. Saving tool calls has not been tested live. [Live checks](https://github.com/jc9-duck/conceptchat/issues/196) are open |
+| [Web search](docs/web-search-design.md) with approval of each query (#46), off unless the deployer sets [`web_search_enabled`](infra/README.md#web-search-241) | Deployed on 2026-12-30 (version 0.48.2) and on in the owner's copy. The owner's `search:check` made one search through the Gateway. The owner also searched from the app while signed in; the other [live checks](https://github.com/jc9-duck/conceptchat/issues/244) are open. The [check of result sites](docs/web-search-design.md#the-check-of-the-sites-245) (#245, deployed 2026-12-30) and [refusing a blocked site](docs/web-search-design.md#refusing-a-blocked-site-262) (#262, deployed 2026-12-31, version 0.50.3) work for the owner: a named piracy site was refused, and sources that passed showed as checked |
+| [One-time spending budget per account](infra/README.md#spending-budgets-228) (#228), and up to 10 sign-in accounts | Deployed on 2026-12-31 (version 0.51.0); a refusal and the amount taken have not been checked live |
 | [Usage records without content](docs/data-kept.md), with cost per conversation (#254) | Deployed on 2026-12-30 (version 0.50.1). Its [checks](infra/README.md#usage-records-254) are not recorded |
-| [Generated conversation titles](https://github.com/jc9-duck/openchat/issues/56), deployment from GitHub Actions | Planned |
+| [Generated conversation titles](https://github.com/jc9-duck/conceptchat/issues/56), deployment from GitHub Actions | Planned |
 
-[GitHub Issues](https://github.com/jc9-duck/openchat/issues) hold the current scope. The pull request checks are `bash .github/scripts/repository-checks.sh`, the [web](src/web/README.md#commands) and [API](src/api/README.md#commands) commands, and the [OpenTofu checks](infra/README.md#credential-free-checks).
+[GitHub Issues](https://github.com/jc9-duck/conceptchat/issues) hold the current scope. The pull request checks are `bash .github/scripts/repository-checks.sh`, the [web](src/web/README.md#commands) and [API](src/api/README.md#commands) commands, and the [OpenTofu checks](infra/README.md#credential-free-checks).
 
 ## Some setup is by hand
 
@@ -103,7 +105,7 @@ Infrastructure as code does not cover everything. Expect to do a few one-time st
 - **Apple sign-in** (optional, paid membership): you create the identifiers and key in the Apple Developer portal.
 - **Amazon Bedrock:** depending on the model, you may have to accept a license or AWS Marketplace agreement, or submit a use-case form, before first use. See [model access](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html).
 
-This is not a click-by-click guide, because these screens change. Follow each provider's current documentation, and see the [OpenTofu runbook](infra/README.md) for the values OpenChat needs.
+This is not a click-by-click guide, because these screens change. Follow each provider's current documentation, and see the [OpenTofu runbook](infra/README.md) for the values ConceptChat needs.
 
 ## Architecture
 
@@ -149,7 +151,7 @@ Arguments and queries can include your words. Zero Data Retention covers only wh
 
 GitHub is the source of truth for current scope and status:
 
-- [GitHub Issues](https://github.com/jc9-duck/openchat/issues) contain scoped features, bugs, chores, and ideas.
+- [GitHub Issues](https://github.com/jc9-duck/conceptchat/issues) contain scoped features, bugs, chores, and ideas.
 - [GitHub Project](https://github.com/users/jc9-duck/projects/1) tracks status, priority, area, size, and milestone.
 - Milestones group the work from foundation through the MVP and later capabilities.
 

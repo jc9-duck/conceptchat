@@ -1,6 +1,6 @@
 # Web search (#46): design
 
-**Status: built and deployed.** The Gateway target ([#241](https://github.com/jc9-duck/openchat/issues/241)), the chat function's side of [the contract](#the-contract) ([#242](https://github.com/jc9-duck/openchat/issues/242)) and [the screen](#the-screen) ([#243](https://github.com/jc9-duck/openchat/issues/243)) were deployed to the owner's copy on 2026-12-30 (version 0.48.2) with `web_search_enabled` on, and a second plan showed no changes. The owner's `search:check` made one search through the Gateway. The owner also searched from the app while signed in (a weather question) and it worked. The other live checks are open on [#244](https://github.com/jc9-duck/openchat/issues/244). The [check of the sites](#the-check-of-the-sites-245) ([#245](https://github.com/jc9-duck/openchat/issues/245)) was deployed on 2026-12-30 (version 0.50.1); [refusing a blocked site](#refusing-a-blocked-site-262) ([#262](https://github.com/jc9-duck/openchat/issues/262)) followed on 2026-12-31 (version 0.50.3). That day the owner saw a named piracy site refused, and sources that passed shown without "Not checked". The rest of both is untried ([#244](https://github.com/jc9-duck/openchat/issues/244)).
+**Status: built and deployed.** The Gateway target ([#241](https://github.com/jc9-duck/conceptchat/issues/241)), the chat function's side of [the contract](#the-contract) ([#242](https://github.com/jc9-duck/conceptchat/issues/242)) and [the screen](#the-screen) ([#243](https://github.com/jc9-duck/conceptchat/issues/243)) were deployed to the owner's copy on 2026-12-30 (version 0.48.2) with `web_search_enabled` on, and a second plan showed no changes. The owner's `search:check` made one search through the Gateway. The owner also searched from the app while signed in (a weather question) and it worked. The other live checks are open on [#244](https://github.com/jc9-duck/conceptchat/issues/244). The [check of the sites](#the-check-of-the-sites-245) ([#245](https://github.com/jc9-duck/conceptchat/issues/245)) was deployed on 2026-12-30 (version 0.50.1); [refusing a blocked site](#refusing-a-blocked-site-262) ([#262](https://github.com/jc9-duck/conceptchat/issues/262)) followed on 2026-12-31 (version 0.50.3). That day the owner saw a named piracy site refused, and sources that passed shown without "Not checked". The rest of both is untried ([#244](https://github.com/jc9-duck/conceptchat/issues/244)).
 
 AWS facts were read from AWS's documentation on 2026-12-30, and some were then [seen live](#seen-live-on-2026-12-30). What could not be confirmed is under [Unverified](#unverified).
 
@@ -18,14 +18,14 @@ AWS facts were read from AWS's documentation on 2026-12-30, and some were then [
 
 ## Decisions
 
-From the [decisions on #46](https://github.com/jc9-duck/openchat/issues/46#issuecomment-8221084243).
+From the [decisions on #46](https://github.com/jc9-duck/conceptchat/issues/46#issuecomment-8221084243).
 
 | | Decision |
 | --- | --- |
-| Decided by the owner | AWS AgentCore Web Search for the MVP. Search is outside Zero Data Retention and the screen says so. Core search first, the domain reputation check after it ([#245](https://github.com/jc9-duck/openchat/issues/245)) |
+| Decided by the owner | AWS AgentCore Web Search for the MVP. Search is outside Zero Data Retention and the screen says so. Core search first, the domain reputation check after it ([#245](https://github.com/jc9-duck/conceptchat/issues/245)) |
 | Proposed, not objected to | Approve every search. Snippets only. Sources and model links not clickable. No memories while search is on. Save the query and links, not snippets. The two caps above |
 
-**Why AWS:** the free allowance, no key to keep, and AWS says queries are not sent to a third-party search engine or routed outside AWS. Brave, Tavily, Exa and self-hosted SearXNG were left out of the MVP. Page fetching is [#45](https://github.com/jc9-duck/openchat/issues/45).
+**Why AWS:** the free allowance, no key to keep, and AWS says queries are not sent to a third-party search engine or routed outside AWS. Brave, Tavily, Exa and self-hosted SearXNG were left out of the MVP. Page fetching is [#45](https://github.com/jc9-duck/conceptchat/issues/45).
 
 ## What AWS documents
 
@@ -66,7 +66,7 @@ browser ── POST /chat ──> chat function ── ConverseStream ──> Be
 
 ## Seen live on 2026-12-30
 
-From the owner's one search ([#241](https://github.com/jc9-duck/openchat/issues/241#issuecomment-8221441017), as recorded when it closed):
+From the owner's one search ([#241](https://github.com/jc9-duck/conceptchat/issues/241#issuecomment-8221441017), as recorded when it closed):
 
 - The target was created with connector version 1.3.1, a second plan showed no change, and `InvokeWebSearch` alone is enough for the role.
 - The search took 0.6 s. The reply was 8 KB for 5 results, each with about 1.4 KB of text.

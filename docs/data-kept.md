@@ -2,18 +2,18 @@
 
 The one list of what stays behind after a chat (#254). The app links here from the Zero Data Retention switch. Checked against the code on 2026-12-31; the behaviour of AWS's own services is from AWS's documentation and was not observed. Nothing here says that nothing is recorded.
 
-**In short: with Zero Data Retention (ZDR) on, OpenChat keeps no prompts or replies, but it does keep usage metadata, and each user's spending budget.**
+**In short: with Zero Data Retention (ZDR) on, ConceptChat keeps no prompts or replies, but it does keep usage metadata, and each user's spending budget.**
 
 ## With ZDR on
 
 | | |
 | --- | --- |
-| **Not kept by OpenChat** | Prompts, replies, titles, tool arguments and results, search queries, and, in the usage record, memory text |
+| **Not kept by ConceptChat** | Prompts, replies, titles, tool arguments and results, search queries, and, in the usage record, memory text |
 | **Kept in the usage record** (`metadata` mode, the default) | User ID, a random conversation ID, time, model, token counts, whether a tool ran and whether a search ran, whether ZDR was on, estimated cost. One per reply, for 90 days by default, plus a running total per user that does not expire |
 | **Kept anyway, outside this feature** | The sign-in record (name, email address, picture address); a count of chats (shared, no user) and of each user's searches per day (7 days); API access logs (time, route, status; no user or address) and function logs (fixed codes), 14 days; the website firewall's short sample of requests, with IP addresses; AWS CloudTrail records of model calls (with token counts, made by the app's role, not a user) and of each use of a user's key (with the user ID) |
-| **Kept for the spending budget** ([#228](https://github.com/jc9-duck/openchat/issues/228), both audit modes) | User ID, the amount granted, what is left, and whether the owner exempted the account. One item per user, updated by every request to a model; it does not expire |
+| **Kept for the spending budget** ([#228](https://github.com/jc9-duck/conceptchat/issues/228), both audit modes) | User ID, the amount granted, what is left, and whether the owner exempted the account. One item per user, updated by every request to a model; it does not expire |
 | **Kept because the user asked** | Memories they added, whatever ZDR says |
-| **Outside OpenChat's control** | What a tool server or web search keeps, what Cloudflare and domain registries keep of the website names in search results and, with web search on, in your message ([the check](web-search-design.md#the-check-of-the-sites-245)), and AWS's abuse-detection policy |
+| **Outside ConceptChat's control** | What a tool server or web search keeps, what Cloudflare and domain registries keep of the website names in search results and, with web search on, in your message ([the check](web-search-design.md#the-check-of-the-sites-245)), and AWS's abuse-detection policy |
 
 With ZDR off, all of the above applies and the conversation is also saved, encrypted with the user's key ([ADR 0001](adr/0001-zero-data-retention.md)).
 
@@ -26,7 +26,7 @@ The deployer sets `usage_audit_mode`. Users cannot choose it.
 | Mode | Written by this feature |
 | --- | --- |
 | `metadata` (default) | The record and total above |
-| `strict` | No record and no usage total. The spending budget is still updated, so a running total of what each user has spent is kept (granted less left). The "kept anyway" and "outside OpenChat's control" rows still apply in full |
+| `strict` | No record and no usage total. The spending budget is still updated, so a running total of what each user has spent is kept (granted less left). The "kept anyway" and "outside ConceptChat's control" rows still apply in full |
 
 Turning `strict` on does not delete earlier records: each expires as it would have, and totals stay. The user still sees the cost of their conversation, worked out for the screen and not stored.
 

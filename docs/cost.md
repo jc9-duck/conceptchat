@@ -1,6 +1,6 @@
 # Cost inventory
 
-What OpenChat is expected to be charged for. **In the owner's deployment, the OpenTofu state bucket, static frontend, Cognito sign-in, the base API, chat (F-29, F-30), saved conversations (#139), the model check, the tools Gateway (#150), memory (#165), web search (#46, 2026-12-30), usage records (#254), and the check of result sites (#245) have been applied.** No costs have been measured per service: every figure here is an expectation. It lists cost drivers from the approved plan; check the linked AWS pricing pages for current rates and free-tier terms. Update it in the same PR as any change that adds a cost driver.
+What ConceptChat is expected to be charged for. **In the owner's deployment, the OpenTofu state bucket, static frontend, Cognito sign-in, the base API, chat (F-29, F-30), saved conversations (#139), the model check, the tools Gateway (#150), memory (#165), web search (#46, 2026-12-30), usage records (#254), and the check of result sites (#245) have been applied.** No costs have been measured per service: every figure here is an expectation. It lists cost drivers from the approved plan; check the linked AWS pricing pages for current rates and free-tier terms. Update it in the same PR as any change that adds a cost driver.
 
 ## Inventory
 
@@ -50,7 +50,7 @@ Nothing added is billed while idle. New: one function, one on-demand DynamoDB ta
 
 **Usage records (#254)** add one on-demand table and no fixed charge: no point-in-time recovery, streams, or index. Each model request takes about 8 write units in all (two items, written twice, at double rate in a transaction), so 2,000 requests a month are about 16,000, around USD 0.01 at USD 0.625 per million ([pricing](https://aws.amazon.com/dynamodb/pricing/on-demand/), not measured). Records are a few hundred bytes and expire after 90 days; the totals are one item per user.
 
-**Spending budgets (#228)** add one on-demand table and no fixed charge. **Not deployed yet.** Each model request adds two transactional writes of one item (4 write units) and about one read, well under a US cent a month at the chat cap.
+**Spending budgets (#228)** add one on-demand table and no fixed charge. **Deployed on 2026-12-31** (version 0.51.0). Each model request adds two transactional writes of one item (4 write units) and about one read, well under a US cent a month at the chat cap.
 
 Each account may spend USD 5 once on models and searches (`tester_budget_usd`), so nine testers are at most about USD 45 in all, however long the test runs. The shared caps below still apply, and an exempt account is limited only by them. A budget does not cover saving, memory, KMS keys, or any other AWS cost, and is counted from list prices.
 
@@ -137,7 +137,7 @@ Example, Nemotron 3 Super with tools and memory: 121,600 x 0.15 / 1,000,000 = US
 
 #### The limits
 
-**The [price limit](../config/README.md#which-models-are-offered) counts the largest request** ([#217](https://github.com/jc9-duck/openchat/issues/217)). It admits a model if 121,582 input tokens (the tools and memory case above) and 4,096 output tokens cost at most USD 0.03. The size comes from the code's constants, the memory defaults and `config/tools.json`, and is counted with tools on or off. It does **not** count higher memory settings, your own tool servers, or tokens a model adds itself, so with any of those one chat can cost more than USD 0.03. It was USD 0.01 for 32,768 input tokens until 2026-12-29; against that day's price list, the same models pass both. Gemma 3 27B is closest to the new limit, at USD 0.0295, so a small price rise would remove it.
+**The [price limit](../config/README.md#which-models-are-offered) counts the largest request** ([#217](https://github.com/jc9-duck/conceptchat/issues/217)). It admits a model if 121,582 input tokens (the tools and memory case above) and 4,096 output tokens cost at most USD 0.03. The size comes from the code's constants, the memory defaults and `config/tools.json`, and is counted with tools on or off. It does **not** count higher memory settings, your own tool servers, or tokens a model adds itself, so with any of those one chat can cost more than USD 0.03. It was USD 0.01 for 32,768 input tokens until 2026-12-29; against that day's price list, the same models pass both. Gemma 3 27B is closest to the new limit, at USD 0.0295, so a small price rise would remove it.
 
 **The worst case does not fit the budget.** To keep it under USD 20 with today's models, the monthly cap would have to be about 930 chats on the default model with tools and memory, 730 with the dearest tool model, and 650 for any model the price limit admits. The cap has not been changed. To change a limit, see the [runbook](../infra/README.md#chat-f-29-f-30).
 
@@ -193,7 +193,7 @@ The IAM roles, OIDC provider, and STS calls have no charge. There is no point-in
 
 [AWS Budgets](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html) alerts are informational. They **do not stop or cap spending**, and billing data lags actual usage. Limiting spend needs application limits, service quotas, and someone acting on the alert. The Free plan has no overage charges for what it covers; everything else in this inventory can still be billed by use. The owner monitors billing.
 
-The account has one budget: USD 20 a month, alerting by email at 85% and 100% of actual and 100% of forecast spend, with no budget actions. It covers the whole account, not only OpenChat. On 2026-12-24 all three alerts were in `ALARM`; the cause has not been analyzed.
+The account has one budget: USD 20 a month, alerting by email at 85% and 100% of actual and 100% of forecast spend, with no budget actions. It covers the whole account, not only ConceptChat. On 2026-12-24 all three alerts were in `ALARM`; the cause has not been analyzed.
 
 ## Static frontend (F-12)
 

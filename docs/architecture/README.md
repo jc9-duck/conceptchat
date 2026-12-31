@@ -1,6 +1,6 @@
-# OpenChat architecture diagram
+# ConceptChat architecture diagram
 
-[`implemented.drawio`](implemented.drawio) is the source and [`implemented.svg`](implemented.svg) the export. It shows what the code and OpenTofu on `main` create, drawn at `7b1a43b` with the changes of #254, #245, #262 and #228 (last on 2026-12-31). #228, the spending budget, is not deployed yet. What is deployed and tested is in the [README](../../README.md#current-status).
+[`implemented.drawio`](implemented.drawio) is the source and [`implemented.svg`](implemented.svg) the export. It shows what the code and OpenTofu on `main` create, drawn at `7b1a43b` with the changes of #254, #245, #262 and #228 (last on 2026-12-31). What is deployed and tested is in the [README](../../README.md#current-status).
 
 The F-60 target diagram (the plan as of 2026-12-22) was removed in #201: most of it is built, some of it differently. Git history keeps it.
 
@@ -38,7 +38,7 @@ When the architecture changes, update both files, the text version above, and th
 
 The diagram uses the **AWS Architecture Icons, release 07312026**, obtained from the official [AWS Architecture Icons page](https://aws.amazon.com/architecture/icons/). The page and terms were reviewed on **2026-12-22**.
 
-The AWS page states that customers and partners may use the toolkits and assets to create architecture diagrams and to include icons in materials such as whitepapers, presentations, data sheets, and posters. The icons remain Amazon Web Services property and are subject to AWS copyright, trademark, and site terms. They are used here only to identify AWS services; their use does not imply AWS endorsement of OpenChat.
+The AWS page states that customers and partners may use the toolkits and assets to create architecture diagrams and to include icons in materials such as whitepapers, presentations, data sheets, and posters. The icons remain Amazon Web Services property and are subject to AWS copyright, trademark, and site terms. They are used here only to identify AWS services; their use does not imply AWS endorsement of ConceptChat.
 
 Required attribution is included in the diagram footer and repeated here:
 

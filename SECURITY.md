@@ -1,14 +1,14 @@
 # Security Policy
 
-OpenChat is a proof of concept and educational artifact. It does not have a production service-level agreement or a supported production release. Security reports are still welcome and will be handled in good faith.
+ConceptChat is a proof of concept and educational artifact. It does not have a production service-level agreement or a supported production release. Security reports are still welcome and will be handled in good faith.
 
 ## Reporting a vulnerability
 
 Report it privately with GitHub's
-[Report a vulnerability](https://github.com/jc9-duck/openchat/security/advisories/new)
+[Report a vulnerability](https://github.com/jc9-duck/conceptchat/security/advisories/new)
 form (the repository's **Security** tab). Private vulnerability reporting is
 turned on. A check that someone who is not a collaborator can open the form is
-not recorded ([#175](https://github.com/jc9-duck/openchat/issues/175)). If the
+not recorded ([#175](https://github.com/jc9-duck/conceptchat/issues/175)). If the
 form does not open for you, open an issue that only asks for a private way to
 report, with no details.
 
@@ -45,14 +45,14 @@ In the code, and deployed in the owner's copy unless noted (version 0.50.3 on
 - Saved conversations and memories locked to each user's own KMS key ([ADR 0001](docs/adr/0001-zero-data-retention.md)). Two real users have not been tested.
 - Memories signed by the server, so an altered one is not sent to a model ([what signing cannot stop](src/api/README.md#memory)).
 - Tools off unless the deployer turns them on, and each call approved by the user ([review](docs/mcp-tools-review.md)). Not independently reviewed.
-- Web search off unless the deployer turns it on, each query approved by the user. A source can be clicked only if automated checks found nothing against its site, which does not mean it is safe. A request that names a blocked site is refused; a site named without its domain is not caught. Outside Zero Data Retention, with most live checks still open ([#244](https://github.com/jc9-duck/openchat/issues/244), [review](docs/web-search-design.md#threat-review)).
+- Web search off unless the deployer turns it on, each query approved by the user. A source can be clicked only if automated checks found nothing against its site, which does not mean it is safe. A request that names a blocked site is refused; a site named without its domain is not caught. Outside Zero Data Retention, with most live checks still open ([#244](https://github.com/jc9-duck/conceptchat/issues/244), [review](docs/web-search-design.md#threat-review)).
 - Logs without prompts, replies, or tokens.
 - A usage record of metadata only, never content ([what is kept](docs/data-kept.md)).
 - No secrets, account identifiers, or OpenTofu state in source control.
 
 With the CloudFront address instead of a custom domain, the site accepts TLS 1.0 and later ([why](infra/README.md#choose-your-address)).
 
-The API sets no minimum TLS version. AWS's [default for a Regional REST API](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-security-policies-list.html) accepts TLS 1.0 and later; what the deployed API accepts has not been checked ([#218](https://github.com/jc9-duck/openchat/issues/218)).
+The API sets no minimum TLS version. AWS's [default for a Regional REST API](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-security-policies-list.html) accepts TLS 1.0 and later; what the deployed API accepts has not been checked ([#218](https://github.com/jc9-duck/conceptchat/issues/218)).
 
 Not in place: deployment from GitHub Actions with OIDC, and dependency, secret, or infrastructure scanning in CI.
 

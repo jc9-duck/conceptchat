@@ -125,7 +125,7 @@ test('failures from every route are copied without any of the excluded values', 
   const copied = await navigator.clipboard.readText()
 
   const [first, ...lines] = copied.split('\n')
-  expect(first).toBe('OpenChat Development build')
+  expect(first).toBe('ConceptChat Development build')
   expect(lines).toHaveLength(getFailures().length)
   for (const line of lines) expect(line).toMatch(LINE)
   for (const secret of SECRETS) expect(copied).not.toContain(secret)

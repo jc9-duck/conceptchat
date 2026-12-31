@@ -1,14 +1,14 @@
-# Contributing to OpenChat
+# Contributing to ConceptChat
 
-Thanks for your interest in OpenChat. This project is a proof of concept and educational artifact, and its scope is intentionally limited. Please read this guide before opening an issue or pull request.
+Thanks for your interest in ConceptChat. This project is a proof of concept and educational artifact, and its scope is intentionally limited. Please read this guide before opening an issue or pull request.
 
 ## Current stage
 
-OpenChat is a proof of concept. The repository has a [web chat](src/web/README.md), its [API](src/api/README.md), [OpenTofu configuration](infra/README.md) you can [deploy to your own AWS account](infra/README.md#deploy-your-own-copy), and PR checks. There are no deployment workflows: each owner deploys by hand. The [README](README.md#current-status) says what is built and deployed. Do not assume a command or directory exists until it is present in the repository.
+ConceptChat is a proof of concept. The repository has a [web chat](src/web/README.md), its [API](src/api/README.md), [OpenTofu configuration](infra/README.md) you can [deploy to your own AWS account](infra/README.md#deploy-your-own-copy), and PR checks. There are no deployment workflows: each owner deploys by hand. The [README](README.md#current-status) says what is built and deployed. Do not assume a command or directory exists until it is present in the repository.
 
 ## Start with an issue
 
-- Use [GitHub Issues](https://github.com/jc9-duck/openchat/issues) for features, bugs, chores, and ideas.
+- Use [GitHub Issues](https://github.com/jc9-duck/conceptchat/issues) for features, bugs, chores, and ideas.
 - Check the [GitHub Project](https://github.com/users/jc9-duck/projects/1) and existing issues before starting work.
 - For a new idea, provide a short title and the idea or problem; motivation and links are optional. Ideas start in the Idea inbox and are triaged before becoming committed scope.
 - Every issue includes the task **Review and update relevant docs and diagrams**, including open issues whose text lacks it.

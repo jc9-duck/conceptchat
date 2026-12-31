@@ -80,15 +80,15 @@ export function App({
         <header className="header">
           <div>
             <div className="brand-row">
-              <h1 className="brand">OpenChat</h1>
+              <h1 className="brand">ConceptChat</h1>
               {/* Beside the title, so that a phone's header stays one row. */}
               <button
                 type="button"
                 className="about"
                 ref={aboutButton}
                 aria-haspopup="dialog"
-                aria-label="About OpenChat"
-                title="About OpenChat"
+                aria-label="About ConceptChat"
+                title="About ConceptChat"
                 onClick={() => setWelcome(true)}
               >
                 ?
