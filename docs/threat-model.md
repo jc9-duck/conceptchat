@@ -27,7 +27,7 @@ The gaps with the worst outcome if they go wrong, and where each is tracked. The
 | Isolation between two real users has never been tried, for saved conversations, memories or tools | #145, #196, #209 |
 | Script running in the page (injected, or from a bad dependency) could act as the user: read saved data, add memories that steer later chats, and approve tool calls | #6, #178 |
 | A compromised chat function could reach the saved data of a user who uses memory | #210, #6 |
-| A compromised dependency would run with the owner's AWS rights during a deploy | #177, #6 |
+| A compromised dependency could change the app that gets deployed; during a deploy it has no sandbox off macOS, and the owner's `npm run` scripts still run dependencies with AWS rights | #6 |
 | An unreviewed change can reach `main`, and an agent's limits are partly only instructions | #7 |
 | The shared cap counts chats, not money, and one user can use all of it (each account's money is limited by its budget, #228, unless exempt); the worst month is over the budget (up to about USD 55 with today's models); the cap has not been tried live | #160, #36, #178 |
 | Web search's controls have mostly not been tried live; queries leave outside Zero Data Retention, web pages can mislead the model, and anyone in the account allowed to call the Gateway can search outside the caps. A clickable source is only "not known bad" | #244 |
@@ -177,8 +177,8 @@ One record per reply and a running total per user, without content, written by t
 | Unreviewed code reaches `main` | A pull request is required, also for administrators; force pushes and deletion are blocked | No approval is required, and only the application checks are required to pass (#7) | Settings **Live**, read 2026-12-29 |
 | A coding agent merges, deploys or reads secrets | Rules in [AGENTS.md](../AGENTS.md); OpenCode also has permission rules | For Claude Code these are instructions, not technical limits, on a computer that also deploys | **No** |
 | The wrong or a modified checkout is deployed | `deploy.sh` requires a clean, current `main` and shows the plan before applying | `--yes` skips the reading; the check is only as good as the reading. Ignored files such as `config/tools.local.json` are built in | **No** automated test |
-| A dependency runs with the owner's AWS rights | | `deploy.sh` installs and builds with the AWS session available (#177) | **No** |
-| A pull request from a fork reaches secrets | Workflows get read-only access and no AWS credentials (`.github/workflows`) | One workflow uses a movable action tag (#177) | **No** |
+| A dependency runs with the owner's AWS rights during a deploy | `deploy.sh` installs and builds through [`isolate.sh`](../infra/isolate.sh) (#177): none of the shell's variables, and on macOS a sandbox that cannot read the AWS, SSH and `~/.config` files, the keychain or `infra/`, and writes only the build's own folders | Off macOS the AWS files can still be read. It can use the network, read other files, and change what gets deployed. The owner's scripts in `src/api` run those packages with AWS rights, with no sandbox. Apple has deprecated `sandbox-exec` | **Code**; the sandbox test runs only on macOS, so not in CI |
+| A pull request from a fork reaches secrets | Workflows get read-only access and no AWS credentials, and every action is pinned to a commit (`.github/workflows`) | | **No** |
 | Secrets get into Git | Ignore rules; GitHub secret scanning and push protection are on | | **No** |
 | State or saved plans expose secrets | Private, encrypted, versioned state bucket; `deploy.sh` removes its plan | Anyone allowed to read that bucket reads the secrets, including both signing keys. The keys are also in function settings | **No** |
 | A finder cannot report privately | GitHub private vulnerability reporting is turned on, and `SECURITY.md` points to it | A check that someone who is not a collaborator can open the report form is not recorded (#175) | Setting **Live**, read 2026-12-29; the form is **No** |
@@ -248,7 +248,6 @@ The chat function now receives the ID token when a user has memory in use. It na
 | #36, #160 | Abuse and spending controls |
 | #175 | Check that a non-collaborator can open the private report form |
 | #176 | Check the Bedrock settings Zero Data Retention depends on |
-| #177 | Keep AWS credentials away from install and build |
 | #178 | Run the checks only tested in code |
 | #179 | Tighten what discovery can offer and call |
 | #180 | Delete racing a save |

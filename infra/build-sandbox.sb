@@ -1,0 +1,28 @@
+(version 1)
+; #177: what isolate.sh allows an install or build on macOS. Later rules win.
+(allow default)
+
+; The keychain, launchd and other apps are reached through these.
+(deny mach-lookup)
+(deny appleevent-send)
+(deny lsopen)
+(deny job-creation)
+
+(deny file-read*
+  (subpath (param "AWS_DIR"))
+  (subpath (param "SSH_DIR"))
+  (subpath (param "CONFIG_DIR"))
+  (subpath (param "KEYCHAINS"))
+  (literal (param "AWS_CONFIG"))
+  (literal (param "AWS_CREDENTIALS"))
+  (subpath (param "INFRA")))
+
+(deny file-write*)
+(allow file-write*
+  (subpath (param "MODULES"))
+  (subpath (param "DIST"))
+  (literal (param "BUILDINFO"))
+  (subpath (param "TMP"))
+  (literal "/dev/null"))
+
+(deny file-read* file-write* file-ioctl (regex #"^/dev/tty"))
