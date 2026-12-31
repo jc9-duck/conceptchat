@@ -29,3 +29,9 @@ export function useClosePanel(open: boolean, close: () => void) {
     }
   }, [open, close])
 }
+
+/**
+ * The API has already said this account has no saving key, when the memories
+ * were read (#232). Any other failure may pass, so it blocks nothing.
+ */
+export const cannotSave = ({ retention, memories }: Snapshot) => retention === 'on' && memories.error === 'saving_unavailable'

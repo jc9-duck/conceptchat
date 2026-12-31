@@ -1151,7 +1151,7 @@ p {
   fill: currentColor;
 }
 
-.icon-button-search {
+.icon-button-amber {
   border-color: currentColor;
   color: light-dark(#92400e, #fbbf24);
 }

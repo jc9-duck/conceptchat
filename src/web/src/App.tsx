@@ -164,6 +164,7 @@ export function App({
                     onPress={() => press('search')}
                   />
                   <PrivacyButton
+                    store={store}
                     state={state}
                     open={panel === 'privacy'}
                     seen={!!seen.privacy}
