@@ -24,6 +24,7 @@ const convertMessage = (message: ChatMessage): ThreadMessageLike => ({
         approval: message.approval,
         memories: message.memories,
         memoryMissed: message.memoryMissed,
+        projectMissed: message.projectMissed,
         unlinked: message.unlinked,
       },
     },
@@ -60,7 +61,9 @@ export function useChatRuntime(
 
   // Read once at the start, so that the chat can say how many are in use.
   useEffect(() => {
-    if (apiUrl && getAccessToken()) void store.loadMemories()
+    if (!apiUrl || !getAccessToken()) return
+    void store.loadMemories()
+    void store.loadProjects()
   }, [apiUrl, getAccessToken, store])
 
   // Signing out removes the chat, so end any request with it.

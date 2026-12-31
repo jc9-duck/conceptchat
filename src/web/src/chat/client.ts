@@ -108,9 +108,16 @@ export async function streamReply(options: {
    * text is never sent from here.
    */
   memoryToken?: string
+  /**
+   * The chat's project (#284), with the token that lets the server read its
+   * instructions. Their text is never sent from here.
+   */
+  project?: { id: string; token: string }
+  onProject?: (applied: boolean) => void
   onMemory?: (count: number, unavailable: boolean) => void
 }): Promise<Notice | null> {
-  const { apiUrl, token, turns, choice, signal, onText, onUsage, tools, toolRun, onToolCalls, onToolResult, onBlocked, memoryToken, onMemory, session, zdr } = options
+  const { apiUrl, token, turns, choice, signal, onText, onUsage, tools, toolRun, onToolCalls, onToolResult, onBlocked, memoryToken, onMemory, project, onProject, session, zdr } = options
+  const idToken = memoryToken ?? project?.token
   if (!token) return 'expired'
 
   const idle = new AbortController()
@@ -138,7 +145,7 @@ export async function streamReply(options: {
         headers: {
           authorization: `Bearer ${token}`,
           'content-type': 'application/json',
-          ...(memoryToken && { 'x-id-token': memoryToken }),
+          ...(idToken && { 'x-id-token': idToken }),
         },
         body: JSON.stringify({
           messages: turns,
@@ -148,6 +155,7 @@ export async function streamReply(options: {
           ...(tools?.length && { tools }),
           ...(toolRun && { toolRun }),
           ...(memoryToken && { memory: true }),
+          ...(project && { project: project.id }),
         }),
         cache: 'no-store',
         credentials: 'omit',
@@ -188,6 +196,8 @@ export async function streamReply(options: {
             onText(event.text)
           } else if (event.type === 'memory' && isCount(event.count)) {
             onMemory?.(event.count, event.unavailable === true)
+          } else if (event.type === 'project') {
+            onProject?.(event.applied === true)
           } else if (event.type === 'tool_calls') {
             const calls = readCalls(event.calls)
             if (calls && typeof event.state === 'string') onToolCalls?.(calls, event.state)

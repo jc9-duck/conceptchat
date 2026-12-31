@@ -573,6 +573,7 @@ p {
   margin-block: 0.5rem;
 }
 
+.memory-form input,
 .memory-form textarea {
   width: 100%;
   padding: 0.5rem;

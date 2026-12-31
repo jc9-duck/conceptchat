@@ -11,6 +11,7 @@ import { useClosePanel, type Panel } from './components/panels'
 import { MemoryButton, MemoryPanel } from './components/Memory'
 import { ModelPicker } from './components/ModelPicker'
 import { ModelChecked, ModelStatus } from './components/ModelStatus'
+import { ProjectLine, ProjectsPanel } from './components/Projects'
 import { Retention } from './components/Retention'
 import { SavedList } from './components/SavedList'
 import { SearchPanel } from './components/Search'
@@ -39,11 +40,25 @@ export function App({
   // `opened` starts a fresh panel for each new draft.
   const [memory, setMemory] = useState<{ draft: string; opened: number } | null>(null)
   const memoryButton = useRef<HTMLButtonElement>(null)
+  // Projects (#284), in that place too. `id` is the one being shown, if any.
+  const [projects, setProjects] = useState<{ id: string | null; opened: number } | null>(null)
+  const projectsButton = useRef<HTMLButtonElement>(null)
+  const openProjects = (id: string | null = null) => {
+    if (deleting) return
+    setListOpen(false)
+    setMemory(null)
+    setProjects((was) => ({ id, opened: (was?.opened ?? 0) + 1 }))
+  }
+  const closeProjects = () => {
+    setProjects(null)
+    projectsButton.current?.focus()
+  }
   // The list stays open during a delete from it, so its outcome is always seen.
   const [deleting, setDeleting] = useState<string | null>(null)
   const openMemory = (draft = '') => {
     if (deleting) return
     setListOpen(false)
+    setProjects(null)
     setMemory((was) => ({ draft, opened: (was?.opened ?? 0) + 1 }))
   }
   const { runtime, store, state, api } = useChatRuntime(
@@ -118,12 +133,23 @@ export function App({
             disabled={deleting !== null}
             onClick={() => {
               setMemory(null)
+              setProjects(null)
               setListOpen((open) => !open)
             }}
           >
             Saved<span className="wide-only"> conversations</span>
           </button>
-          <button type="button" className="button" disabled={state.busy !== null} onClick={store.newChat}>
+          <button
+            type="button"
+            className="button"
+            ref={projectsButton}
+            aria-expanded={projects !== null}
+            disabled={deleting !== null}
+            onClick={() => (projects ? closeProjects() : openProjects())}
+          >
+            Projects
+          </button>
+          <button type="button" className="button" disabled={state.busy !== null} onClick={() => store.newChat()}>
             New chat
           </button>
           <div className="account">
@@ -135,7 +161,19 @@ export function App({
             <ThemeButton />
           </div>
         </header>
-        <div className={listOpen || memory ? 'body body-with-list' : 'body'}>
+        <div className={listOpen || memory || projects ? 'body body-with-list' : 'body'}>
+          {projects && (
+            <ProjectsPanel
+              key={projects.opened}
+              api={api}
+              store={store}
+              state={state}
+              initial={projects.id}
+              onClose={closeProjects}
+              // Back to the chat, so that it can be seen on a narrow screen.
+              onChat={() => setProjects(null)}
+            />
+          )}
           {memory && (
             <MemoryPanel key={memory.opened} store={store} state={state} draft={memory.draft} onClose={closeMemory} />
           )}
@@ -179,6 +217,7 @@ export function App({
               }}
               above={
                 <>
+                  <ProjectLine state={state} onShow={openProjects} />
                   <SearchPanel store={store} state={state} open={panel === 'search'} />
                   <Retention store={store} state={state} open={panel === 'privacy'} />
                   <div className={panel === 'details' ? 'panel' : undefined} hidden={panel !== 'details'}>

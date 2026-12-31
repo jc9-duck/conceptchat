@@ -1,4 +1,4 @@
-// The saved-conversation and memory routes (src/api/README.md). A
+// The saved-conversation, memory and project routes (src/api/README.md). A
 // success is reported only when the API's own reply confirms it. Server error
 // text is never carried, and nothing is logged; a failure is noted for the
 // user's own report (diagnostics/log.ts).
@@ -81,6 +81,32 @@ const isMemory = (value: unknown): value is Memory => {
   )
 }
 
+/** One project (#284). Only the user writes them. */
+export interface Project {
+  id: string
+  createdAt: string
+  updatedAt: string
+  /** Both null if the record is not verified or could not be decrypted. */
+  name: string | null
+  instructions: string | null
+  /** False if the server did not sign the record as it is. It is never sent to a model. */
+  verified: boolean
+}
+
+export interface ProjectList {
+  projects: Project[]
+  limits: { maxProjects: number; maxInstructionChars: number }
+}
+
+const isProject = (value: unknown): value is Project => {
+  const { id, createdAt, updatedAt, name, instructions, verified } = (value ?? {}) as Partial<Project>
+  return (
+    [id, createdAt, updatedAt].every((field) => typeof field === 'string') &&
+    [name, instructions].every((field) => field === null || typeof field === 'string') &&
+    typeof verified === 'boolean'
+  )
+}
+
 export const textOf = (message: SavedMessage) => message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('')
 
 const isSource = (value: unknown) => {
@@ -118,6 +144,8 @@ export interface Summary {
   version: number
   state: 'saved' | 'incomplete' | 'deleting'
   updatedAt: string
+  /** The project it was started in (#284), which may since be deleted. */
+  projectId?: string
 }
 
 export type ConversationsApi = ReturnType<typeof createConversationsApi>
@@ -181,12 +209,20 @@ export function createConversationsApi(
     read: (id: string) =>
       call('GET', '/conversations/{id}', (body) =>
         typeof body?.version === 'number' && Array.isArray(body.messages) && body.messages.every(isMessage)
-          ? { version: body.version, messages: body.messages as SavedMessage[] }
+          ? {
+              version: body.version,
+              messages: body.messages as SavedMessage[],
+              ...(typeof body.projectId === 'string' && { projectId: body.projectId }),
+            }
           : null,
         { id },
       ),
-    save: (id: string, expected: number, messages: SavedMessage[]) =>
-      call('PUT', '/conversations/{id}', version, { id, body: { version: expected, messages } }),
+    /** `projectId` is kept by the first save only. */
+    save: (id: string, expected: number, messages: SavedMessage[], projectId?: string) =>
+      call('PUT', '/conversations/{id}', version, {
+        id,
+        body: { version: expected, messages, ...(projectId && expected === 0 && { projectId }) },
+      }),
     remove: (id: string) => call('DELETE', '/conversations/{id}', deleted, { id }),
     memories: () =>
       call('GET', '/memories', (body) => {
@@ -203,5 +239,19 @@ export function createConversationsApi(
       }),
     removeMemory: (id: string) => call('DELETE', '/memories/{id}', deleted, { id: encodeURIComponent(id) }),
     removeMemories: () => call('DELETE', '/memories', deleted),
+    projects: () =>
+      call('GET', '/projects', (body) => {
+        const { projects, limits } = (body ?? {}) as Partial<ProjectList>
+        return Array.isArray(projects) && projects.every(isProject) && typeof limits?.maxInstructionChars === 'number'
+          ? { projects, limits }
+          : null
+      }),
+    /** `updatedAt` is what was last seen, for an edit. */
+    saveProject: (id: string, fields: { name: string; instructions: string }, updatedAt?: string) =>
+      call('PUT', '/projects/{id}', (body) => (isProject(body) ? body : null), {
+        id,
+        body: { ...fields, ...(updatedAt !== undefined && { updatedAt }) },
+      }),
+    removeProject: (id: string) => call('DELETE', '/projects/{id}', deleted, { id: encodeURIComponent(id) }),
   }
 }

@@ -108,7 +108,10 @@ export function Retention({ store, state, open }: { store: ChatStore; state: Sna
         </p>
       )}
       {state.memories.error !== 'saving_unavailable' && (
-        <p className="memory-note" hidden={!open}>Memories you add are saved, even when this is On.</p>
+        <>
+          <p className="memory-note" hidden={!open}>Memories you add are saved, even when this is On.</p>
+          <p className="memory-note" hidden={!open}>So are your projects’ names and instructions.</p>
+        </>
       )}
       <p className="memory-note" hidden={!open}>
         {RECORDS[state.offer.usageRecords ?? 'unknown']}{' '}
@@ -135,7 +138,7 @@ export function Retention({ store, state, open }: { store: ChatStore; state: Sna
           approve it. This setting does not cover what that server keeps. With web search on, each query you approve is
           sent to AWS's web search service, and AWS does not say how long it keeps it. Website names in your
           message and in the results may be sent to Cloudflare and to domain registries, to check them. Memories you add
-          are saved, encrypted, until you delete them, whether this is On or Off.
+          and projects you create are saved, encrypted, until you delete them, whether this is On or Off.
         </p>
       </details>
     </div>
