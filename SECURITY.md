@@ -35,7 +35,7 @@ Public credit can be given with the reporter's permission.
 
 ## Security posture
 
-In the code, and deployed in the owner's copy unless noted (version 0.51.7 on
+In the code, and deployed in the owner's copy unless noted (version 0.54.0 on
 2026-12-31):
 
 - A private S3 origin behind CloudFront with security headers, and an AWS WAF rate limit per IP address (not load tested).

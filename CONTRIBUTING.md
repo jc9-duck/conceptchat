@@ -42,7 +42,7 @@ Security vulnerabilities should be reported privately as described in [SECURITY.
 
 ## Version numbers
 
-The [deployed version](infra/README.md#deployed-version-151) is `0.y.z`, computed from Git history when the owner deploys.
+The [deployed version](infra/README.md#deployed-version-151) is `x.y.z`, computed from Git history when the owner deploys.
 
 - `y` goes up only for a new feature, once per feature, and `z` resets to 0.
 - Everything else (later parts of a feature, fixes, docs, tests, chores) raises `z`. This is the default: do nothing.
@@ -52,6 +52,7 @@ The [deployed version](infra/README.md#deployed-version-151) is `0.y.z`, compute
   Release: minor
   ```
 
+- `x` is 0 until the first release. Only the owner decides to raise it, with the line `Release: major` alone in a commit message ([releasing](docs/releases/README.md)). It resets `y` and `z`. Do not put that line in any other commit: it cannot be taken back, even by a revert.
 - Say in the PR body that it is marked. The PR title and body are not read. If you squash or rewrite commits, check that the line is still there; it cannot be added after the merge without another pull request.
 
 ## Quality and security expectations

@@ -170,7 +170,7 @@ Permissions live in `opencode.jsonc` as one small shared policy (issue #88). The
 
 ## Version numbers
 
-Versions are `0.y.z`, computed from Git by `infra/version.mjs` (#151, #251); no file holds them. `y` goes up only for a new feature, once per feature. Everything else raises `z`, the default. Add the line `Release: minor` to a commit message only when the scoped issue is a new feature or says so, and say so in the PR. See [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers).
+Versions are `x.y.z`, computed from Git by `infra/version.mjs` (#151, #251); no file holds them. `x` is 0 until the owner releases 1.0.0 ([releasing](docs/releases/README.md), #42): never add `Release: major` yourself, and never start a line of a commit message with it unless the owner asks for that release. `y` goes up only for a new feature, once per feature. Everything else raises `z`, the default. Add the line `Release: minor` to a commit message only when the scoped issue is a new feature or says so, and say so in the PR. See [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers).
 
 ## Verification expectations
 
@@ -184,6 +184,7 @@ Versions are `0.y.z`, computed from Git by `infra/version.mjs` (#151, #251); no 
 
 - **Every issue includes the task "Review and update relevant docs and diagrams",** including issues already open whose text lacks it.
 - **Every PR says which docs and diagrams it updated, or why none needed it.**
+- When a change alters what the product does, update [`docs/about.md`](docs/about.md) in the same PR: the description, status, limits, and notices. The main page is built from it, and the README carries a copy between its `about:start` and `about:end` lines, which the repository checks compare.
 - Update affected documentation in the same PR as the implementation. A feature is not complete if its public behavior, setup, or operational guidance is stale.
 - Record significant architecture decisions as ADRs under `docs/adr/`.
 - Keep `AGENTS.md` stable: project purpose, sources of truth, security rules, conventions, workflow, and verification expectations. Send changing scope and status to GitHub Issues/Projects.

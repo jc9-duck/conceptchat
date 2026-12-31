@@ -1,11 +1,13 @@
 // #151, #251: the deployed version, computed from Git. Prints one line of JSON,
-// {"version":"0.<minor>.<patch>","commit":"<full SHA>","date":"YYYY-MM-DD"}, for
+// {"version":"<major>.<minor>.<patch>","commit":"<full SHA>","date":"YYYY-MM-DD"}, for
 // deploy.sh to stamp into the build. Anything Git cannot answer is null.
 //
 // Each first-parent commit since the commit named in version-baseline, on main
 // one for each merged pull request, moves the number. Up to PATCH_FROM each one
 // raised <minor>. After it, one raises <patch>, unless a commit it brings in has
-// the line "Release: minor", which raises <minor> and resets <patch>.
+// the line "Release: minor", which raises <minor> and resets <patch>. The line
+// "Release: major" raises <major> and resets both; <major> stays 0 until then,
+// and only the owner decides to add it (#42).
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -25,18 +27,24 @@ function versionNumber(git, baseline, patchFrom) {
   if (sinceBaseline <= 0) return null
 
   const later = line.slice(0, Math.max(line.indexOf(patchFrom), 0))
+  let major = 0
   let minor = sinceBaseline - later.length
   let patch = 0
   for (const commit of later.reverse()) {
     // The commit itself and, for a merge, everything it brings in.
-    if (/^Release: minor\s*$/m.test(git('log', '--format=%B', `${commit}^1..${commit}`))) {
+    const messages = git('log', '--format=%B', `${commit}^1..${commit}`)
+    if (/^Release: major\s*$/m.test(messages)) {
+      major += 1
+      minor = 0
+      patch = 0
+    } else if (/^Release: minor\s*$/m.test(messages)) {
       minor += 1
       patch = 0
     } else {
       patch += 1
     }
   }
-  return `0.${minor}.${patch}`
+  return `${major}.${minor}.${patch}`
 }
 
 export function computeVersion(cwd, baseline, patchFrom = PATCH_FROM) {
