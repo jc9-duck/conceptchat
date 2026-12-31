@@ -13,7 +13,17 @@
 #
 # A deploy that applies changes and completes sends one notice to the alarms
 # topic (#269), which emails whoever has subscribed to it.
+#
+# The dependency installs and builds run through isolate.sh, without the AWS
+# session (#177). That needs the sandbox macOS has; elsewhere they only lose
+# the shell's variables, and can still read the AWS files on disk.
 set -euo pipefail
+
+# macOS lets one program read another's environment, but not a system program's.
+# A bash installed some other way would show this shell's to the build.
+if [ "$(uname)" = "Darwin" ] && [ "$BASH" != "/bin/bash" ]; then
+  exec /bin/bash "$0" "$@"
+fi
 
 die() {
   echo "deploy: $*" >&2
@@ -89,11 +99,8 @@ if [ -n "$login_url" ] && [ -z "$api_url" ]; then
 fi
 
 step "Building the API functions"
-(
-  cd src/api
-  npm ci
-  npm run build
-)
+/bin/bash infra/isolate.sh src/api npm ci
+/bin/bash infra/isolate.sh src/api npm run build
 
 step "Building the web app"
 # #151: this checkout is a clean, current main, so its number is the deployed one.
@@ -111,18 +118,19 @@ commit_date="$(stamp_value date)"
 [ -n "$version" ] ||
   echo "WARNING: no version number; this clone may be shallow. The site will show \"Unknown version\"."
 echo "Version ${version:-unknown}, commit ${commit:0:7}, committed $commit_date"
-(
-  cd src/web
-  npm ci
+/bin/bash infra/isolate.sh src/web npm ci
+/bin/bash infra/isolate.sh src/web \
   VITE_COGNITO_LOGIN_URL="$login_url" \
-    VITE_COGNITO_CLIENT_ID="$client_id" \
-    VITE_COGNITO_ISSUER="$issuer" \
-    VITE_API_URL="$api_url" \
-    VITE_APP_VERSION="$version" \
-    VITE_APP_COMMIT="$commit" \
-    VITE_APP_COMMIT_DATE="$commit_date" \
-    npm run build
-)
+  VITE_COGNITO_CLIENT_ID="$client_id" \
+  VITE_COGNITO_ISSUER="$issuer" \
+  VITE_API_URL="$api_url" \
+  VITE_APP_VERSION="$version" \
+  VITE_APP_COMMIT="$commit" \
+  VITE_APP_COMMIT_DATE="$commit_date" \
+  npm run build
+# OpenTofu follows links, with your rights, so a link here could publish any file.
+links="$(find src/api/dist src/web/dist -type l)" || die "could not check the build output"
+[ -z "$links" ] || die "the build left a symbolic link, so nothing was planned: $links"
 # Published with the site, and compared with the live file after the apply.
 printf '%s\n' "$stamp" >src/web/dist/version.json
 

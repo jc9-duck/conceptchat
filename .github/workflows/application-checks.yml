@@ -55,6 +55,12 @@ jobs:
         working-directory: .
         run: node --test tests/infra/version.test.mjs
 
+      # The sandbox test is skipped here: it needs macOS.
+      - name: Test the build isolation
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: node --test tests/infra/isolate.test.mjs
+
       # Each API step runs even if a web check failed, so one run reports
       # every problem.
       - name: Install locked API dependencies

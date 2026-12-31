@@ -186,6 +186,13 @@ bash infra/deploy.sh
 
 [`deploy.sh`](deploy.sh) stops unless `main` is clean and matches `origin/main` and the AWS session works. It then runs `init`, reads the public sign-in settings from the OpenTofu outputs, builds the site with them, runs `plan`, and applies only after you type `yes`. It deletes the saved plan, checks that the site returns 200, and checks that `/version.json` [matches the deployed commit](#deployed-version-151). A run that applied changes and got that far then sends a [deployment email](#deployment-email-269).
 
+**The installs and builds do not get your AWS session** (#177). They run third-party code, so `deploy.sh` runs each through [`isolate.sh`](isolate.sh), which passes none of your shell's variables and gives it an empty home directory.
+
+- On macOS a [sandbox](build-sandbox.sb) also stops that code reading `~/.aws`, `~/.ssh`, `~/.config`, the keychain and `infra/`, or writing anywhere but `node_modules`, `dist`, and the TypeScript build file.
+- **On Linux there is no sandbox**, and it says so: the code can still read the AWS files on disk.
+- Packages are downloaded again on every deploy, and `~/.npmrc` and proxy variables are not read. A registry or proxy set there does not apply.
+- It can still use the network and read your other files. `npm ci` and `npm run` commands you run yourself are not sandboxed.
+
 - OpenTofu publishes whatever is in `dist`. If you run `tofu` directly instead of the script, build first and do not rebuild between `plan` and `apply`. A build without the [sign-in settings](../src/web/README.md#sign-in-settings) publishes a site nobody can sign in to, and so does a local `.env.local` pointing elsewhere, so prefer the script.
 - On a first Cognito apply there are no outputs yet: the script warns, and you run it a second time.
 - The first apply waits for certificate validation and for the distribution to deploy, which takes several minutes.
