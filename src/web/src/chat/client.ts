@@ -34,6 +34,7 @@ export const NOTICES = {
   tools_unavailable: 'This model cannot use tools right now. Turn them off, or pick another.',
   tool_limit: 'The reply reached its limit of 5 tool calls.',
   tool_refused: 'The model asked for a tool that is not available.',
+  blocked_site: "That site isn't allowed here, so I didn't search for it.",
   approval_lost: 'The approval expired or no longer matches. Ask again.',
   no_room: 'The model used up its reply limit before answering. Try a lower effort or another model.',
   empty: 'The model finished without writing an answer. Try again, or try a lower effort or another model.',
@@ -97,6 +98,8 @@ export async function streamReply(options: {
   toolRun?: ToolRun
   onToolCalls?: (calls: ToolCall[], state: string) => void
   onToolResult?: (result: ToolResult) => void
+  /** The deployer's wording for a refused site (#262). */
+  onBlocked?: (message: string) => void
   /**
    * Present to use saved memories (#165): it lets the server read them. Their
    * text is never sent from here.
@@ -104,7 +107,7 @@ export async function streamReply(options: {
   memoryToken?: string
   onMemory?: (count: number, unavailable: boolean) => void
 }): Promise<Notice | null> {
-  const { apiUrl, token, turns, choice, signal, onText, onUsage, tools, toolRun, onToolCalls, onToolResult, memoryToken, onMemory, session, zdr } = options
+  const { apiUrl, token, turns, choice, signal, onText, onUsage, tools, toolRun, onToolCalls, onToolResult, onBlocked, memoryToken, onMemory, session, zdr } = options
   if (!token) return 'expired'
 
   const idle = new AbortController()
@@ -194,6 +197,10 @@ export async function streamReply(options: {
             if (tokens) onUsage(tokens, typeof cost === 'number' && cost >= 0 ? cost : undefined)
             // Waiting for the user: not an empty reply.
             if (event.stopReason === 'tool_use') return null
+            if (event.stopReason === 'blocked_site') {
+              if (typeof event.message === 'string' && event.message) onBlocked?.(event.message)
+              return 'blocked_site'
+            }
             if (event.stopReason === 'tool_limit' || event.stopReason === 'tool_refused') return event.stopReason
             if (event.stopReason === 'max_tokens') return received ? 'max_tokens' : 'no_room'
             return received ? null : 'empty'

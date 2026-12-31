@@ -5,6 +5,7 @@ import { STSClient } from '@aws-sdk/client-sts'
 import type { APIGatewayProxyEvent, Context } from 'aws-lambda'
 import type { Writable } from 'node:stream'
 import { handleChat } from './chat/handle'
+import { LIST_FILE, readBlockedList } from './tools/blocked'
 import { domainChecker } from './tools/domain-check'
 import { gatewayClient } from './tools/gateway'
 import { LAMBDA_SERVERS } from './tools/servers'
@@ -45,6 +46,7 @@ const tools =
     ? {
         signingKey,
         checkDomains: domainChecker(process.env),
+        blockedDomains: readBlockedList(new URL(LIST_FILE, import.meta.url)),
         servers: offeredServers(process.env, LAMBDA_SERVERS),
         request: gatewayClient(
           gatewayUrl,

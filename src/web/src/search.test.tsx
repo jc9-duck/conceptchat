@@ -312,3 +312,25 @@ test('sends the mark and the count back as they came', async () => {
   const { steps } = sent(2).toolRun as { steps: { results?: object[] }[] }
   expect(steps[0]!.results).toEqual([{ id: 'c1', status: 'ran', text: SNIPPET, sources: PASSED, dropped: 1 }])
 })
+
+test('shows a refused site as one short line, counts nothing, and never resends it', async () => {
+  const message = "That site isn't allowed here, so I didn't search for it."
+  replies = [[{ type: 'done', stopReason: 'blocked_site', message }], says('Sunny.')]
+  const user = await start()
+  await ask(user, 'a movie from thepiratebay.org')
+  expect(await screen.findByText(message)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
+  expect(messages()).not.toHaveTextContent(/usage|tokens/i)
+
+  await ask(user, 'the weather')
+  await screen.findByText('Sunny.')
+  expect(sent(1).messages).toEqual([{ role: 'user', content: 'the weather' }])
+})
+
+test('ends a reply whose next search is refused with the same line, and its usage', async () => {
+  replies = [[{ type: 'done', stopReason: 'blocked_site', message: 'Not allowed here.', usage }]]
+  const user = await start()
+  await ask(user, 'pirate movies')
+  expect(await screen.findByText('Not allowed here.')).toBeInTheDocument()
+  expect(messages()).toHaveTextContent('10 input tokens')
+})

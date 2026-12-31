@@ -40,7 +40,7 @@ export function Thread({
       >
         <ThreadPrimitive.Messages>
           {({ message }) => {
-            const { notice, waiting, usage, steps, tail = '', approval, memories, memoryMissed, unlinked } = message.metadata.custom as {
+            const { notice, waiting, usage, steps, tail = '', approval, memories, memoryMissed, unlinked, free } = message.metadata.custom as {
               notice?: string
               waiting?: boolean
               usage?: Spend
@@ -50,6 +50,7 @@ export function Thread({
               memories?: number
               memoryMissed?: boolean
               unlinked?: boolean
+              free?: boolean
             }
             const text = message.content.map((part) => (part.type === 'text' ? part.text : '')).join('')
             const reply = message.role === 'assistant'
@@ -92,7 +93,7 @@ export function Thread({
                     Some or all of your memories couldn't be read, so this reply didn't use them.
                   </p>
                 )}
-                {reply && !arriving && !approval && <ReplyUsage usage={usage} memories={memories} />}
+                {reply && !arriving && !approval && !free && <ReplyUsage usage={usage} memories={memories} />}
                 {!arriving && !approval && (
                   <div className="message-actions">
                     {copied !== '' && <CopyButton label="Copy message" getText={() => copied} />}

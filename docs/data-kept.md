@@ -12,7 +12,7 @@ The one list of what stays behind after a chat (#254). The app links here from t
 | **Kept in the usage record** (`metadata` mode, the default) | User ID, a random conversation ID, time, model, token counts, whether a tool ran and whether a search ran, whether ZDR was on, estimated cost. One per reply, for 90 days by default, plus a running total per user that does not expire |
 | **Kept anyway, outside this feature** | The sign-in record (name, email address, picture address); a count of chats (shared, no user) and of each user's searches per day (7 days); API access logs (time, route, status; no user or address) and function logs (fixed codes), 14 days; the website firewall's short sample of requests, with IP addresses; AWS CloudTrail records of model calls (with token counts, made by the app's role, not a user) and of each use of a user's key (with the user ID) |
 | **Kept because the user asked** | Memories they added, whatever ZDR says |
-| **Outside OpenChat's control** | What a tool server or web search keeps, what Cloudflare and domain registries keep of the website names in search results ([the check](web-search-design.md#the-check-of-the-sites-245)), and AWS's abuse-detection policy |
+| **Outside OpenChat's control** | What a tool server or web search keeps, what Cloudflare and domain registries keep of the website names in search results and, with web search on, in your message ([the check](web-search-design.md#the-check-of-the-sites-245)), and AWS's abuse-detection policy |
 
 With ZDR off, all of the above applies and the conversation is also saved, encrypted with the user's key ([ADR 0001](adr/0001-zero-data-retention.md)).
 
@@ -38,7 +38,7 @@ Turning `strict` on does not delete earlier records: each expires as it would ha
 - **A reply with no token counts** (stopped before Bedrock reported them, failed, timed out, or refused by Bedrock) is recorded at the most it could cost: every byte sent counted as a token, and a full-length reply. It is marked as such. This reads high, on purpose.
 - **A reply with tool calls** is one record, over all its requests.
 - **If the record cannot be written, the chat is refused**, and no model or tool is called. If only the later correction fails, the record keeps the higher figure.
-- A chat refused before any model is called (by a cap, or as invalid) has no record.
+- A chat refused before any model is called (by a cap, as invalid, or for [naming a blocked site](web-search-design.md#refusing-a-blocked-site-262)) has no record.
 - Expired records are removed by DynamoDB some time after they expire, typically within a few days; the owner's command leaves them out.
 - There is no backup or point-in-time recovery of this table.
 
