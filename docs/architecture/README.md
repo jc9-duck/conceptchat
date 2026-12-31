@@ -1,6 +1,6 @@
 # OpenChat architecture diagram
 
-[`implemented.drawio`](implemented.drawio) is the source and [`implemented.svg`](implemented.svg) the export. It shows what the code and OpenTofu on `main` create, drawn at `7b1a43b` with the changes of #254 on 2026-12-30. What is deployed and tested is in the [README](../../README.md#current-status).
+[`implemented.drawio`](implemented.drawio) is the source and [`implemented.svg`](implemented.svg) the export. It shows what the code and OpenTofu on `main` create, drawn at `7b1a43b` with the changes of #254, #245 and #262 (last on 2026-12-31). What is deployed and tested is in the [README](../../README.md#current-status).
 
 The F-60 target diagram (the plan as of 2026-12-22) was removed in #201: most of it is built, some of it differently. Git history keeps it.
 
