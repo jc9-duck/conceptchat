@@ -1,0 +1,92 @@
+# Security and IAM review (#38)
+
+Done on 2026-12-31 by a coding agent, from the code and OpenTofu on `main` at commit `287e2ce`. It is not an independent audit (#168 was the adversarial review), and **nothing was run against AWS or the deployed app**. "Code" below means read or tested in the repository; what the live account does is for the [owner's checks](#for-the-owner-to-check-live).
+
+The repository is public. Anything exploitable and not yet fixed is left out of this page and reported to the owner privately, so this page is not a statement that nothing else was found.
+
+## Changed by this review
+
+The two APIs set no security policy, so AWS's default accepted TLS 1.0 and later (#218). `infra/dev/api.tf` now requires TLS 1.2 or later with forward secrecy. It costs nothing extra. **Not deployed or checked live.**
+
+The plan should show each REST API **updated in place**, with the same ID and so the same `execute-api` address. AWS says a change to [`SecurityPolicy` or `EndpointAccessMode`](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-apigateway-restapi.html) needs no interruption, and [an API can still be invoked while its policy updates](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-security-policies.html), which takes about 15 minutes. The AWS provider version used here (6.75.0) [changes both with `UpdateRestApi`](https://github.com/hashicorp/terraform-provider-aws/blob/v6.75.0/internal/service/apigateway/rest_api.go) and does not force a replacement. A new API deployment is expected too, because `api.tf` changed.
+
+## IAM and KMS
+
+Each row is what the OpenTofu grants. "Own logs" means `logs:CreateLogStream` and `logs:PutLogEvents` on one log group.
+
+| Principal | May do |
+| --- | --- |
+| `/health`, `/me`, saved-conversations and pre-sign-up functions | Own logs |
+| Model list function | Own logs; `GetItem` on the model list and budget tables |
+| Chat function | Own logs; stream from the approved model families; `GetItem` on the model list; `UpdateItem` on the count, budget and usage record tables (none on the last in `strict` mode); invoke the one Gateway, if tools or search are on |
+| Model check | Own logs; stream from the same families; `bedrock:ListFoundationModels` (`*`, AWS offers no narrower resource); `GetItem` and `PutItem` on the model list |
+| Its schedule | Invoke the model check; trusted only for this account's default schedule group |
+| Gateway role | Nothing, or `InvokeWebSearch` on AWS's search tool; trusted only for this account and Gateway name |
+| Signed-in user's role | S3 and DynamoDB under the token's own `sub` only; trusted only for this app's ID tokens from mapped users |
+| Each user's KMS key | The account may administer it but not use it; only the role above, with the owner's `sub`, may encrypt and decrypt |
+| API Gateway logging role | AWS's managed policy, for every API in the account and Region (AWS requires one account-wide role) |
+
+Functions are invoked only by their own API routes, user pool or schedule. No IAM users or access keys are created.
+
+**Broader than the minimum, and left so:**
+
+| Grant | Why it stays | Tracked |
+| --- | --- | --- |
+| The chat function can update any user's budget and usage items | It serves every user, so IAM cannot narrow it to one | [Threat model](threat-model.md#chat-and-its-caps-denial-of-wallet) |
+| Chat and the check may call any model of an approved family, not only the offered ones | Models are discovered, not listed | #179 |
+| The chat role may call every tool behind the Gateway | IAM cannot allow one tool and not another | #197 |
+| With a user's ID token, the chat function could ask for that user's full data role; the narrowing for memory is in its code | Needs a design change | #210 |
+| The user's role also has `s3:GetObject` (the app reads by version) and `kms:DescribeKey` | Own data only; removing them would mean testing saved data again | |
+| An account administrator can change key, bucket and trust policies | True of one account with one owner | [Threat model](threat-model.md#what-the-two-keys-do-and-do-not-show) |
+
+## Browser, edge and logs
+
+| Area | Found in code |
+| --- | --- |
+| CORS | One exact origin for each API, set by OpenTofu; the request's `Origin` is never read; no credentials mode. The `localhost` API and sign-in callbacks are public and live, for development |
+| CSP and headers | Scripts, styles and connections limited to the site, the sign-in domain and the API; images also from `data:` and Google's avatar host; no framing, plugins or inline script. CloudFront error responses (400 and above) carry the managed headers, which have no CSP. API responses add no `nosniff` or HSTS header of their own |
+| Browser storage | Refresh token and one sign-in's `state`, `nonce` and verifier in `sessionStorage`; theme and "don't show the welcome" in `localStorage`; access and ID tokens in memory; the app sets no cookie |
+| Logging | API access logs hold no address, header, query or body; execution logging and data tracing are off; functions log fixed codes; 14 days. The firewall keeps a short sample of site requests |
+| Public exposure | The site (private S3 bucket behind CloudFront), the sign-in domain, and the two APIs, where only `/health` and preflight need no token. All three S3 buckets block public access. No Lambda function URLs. The Gateway requires IAM |
+
+## Cross-user and injection tests
+
+All passed on this branch: API 557, web 234, infrastructure 21, with lint, type checks, builds, `tofu fmt -check` and `tofu validate`.
+
+| Case | Test files |
+| --- | --- |
+| Another user's ID or token, for saved conversations, memories and tool approvals | `conversations.test.ts`, `memory.test.ts`, `chat.test.ts`, `tool-loop.test.ts` |
+| Instructions planted in tool or search results run nothing without approval; altered or forged approvals are refused | `tool-loop.test.ts`, `web-search.test.ts`, `chat.test.ts` |
+| Model output cannot add HTML, images or unsafe links | `polish.test.tsx`, `avatar.test.tsx`, `tools.test.tsx`, `search.test.tsx` |
+| Only listed, verified Google accounts are created | `tests/infra/pre-sign-up.test.mjs` |
+
+These use simulated AWS: they show what the code asks for, not what AWS enforces. **Two real users have still not been tried (#145).**
+
+## Infrastructure and secret scans
+
+Trivy 0.69.1, Checkov 3.2.440 and gitleaks 8.30.0 (whole history: no leaks), run by hand; CI scanning is #6. `infra/dev` must be scanned with placeholder values that set `enable_cognito`, `tools_enabled` and `web_search_enabled` to `true` (`trivy config --tf-vars`, `checkov --var-file`): with the defaults, both tools silently skip sign-in, saved data and most of the backend. One Trivy CloudFront rule was skipped as too new for this version. Dependency audit warnings were cleared separately (#279).
+
+No finding was changed. All are accepted:
+
+| Finding | Why |
+| --- | --- |
+| No customer-managed key for the state and site buckets, tables, log groups, function settings or schedule (AWS-0132, 0017, 0025, CKV_AWS_119, 158, 173, 297) | Each key is a fixed monthly cost. AWS encrypts these at rest with its own keys. Anyone allowed to read the settings or state can read the signing keys ([threat model](threat-model.md#deployment-and-development)) |
+| The saved-conversations bucket defaults to AES256 (AWS-0132) | A backstop only: its policy refuses any write not encrypted with the owner's own KMS key |
+| Alarm topic not encrypted (AWS-0095, CKV_AWS_26) | Alarms and deployment notices hold no user data, and CloudWatch cannot publish to a topic that uses AWS's managed SNS key, so it would take a paid key |
+| No point-in-time recovery on any table (AWS-0024, CKV_AWS_28) | Deliberate for saved data and usage records, so that a delete is final; the others are not backed up either ([data kept](data-kept.md)) |
+| Site bucket not versioned (AWS-0090) | Rebuilt from the repository on each deploy |
+| No reserved concurrency on functions (CKV_AWS_115) | It takes from the account's shared pool; chat's can be set with `chat_reserved_concurrency` |
+| Logs kept 14 days, not a year (CKV_AWS_338) | Deliberate: keep little |
+| No S3 or CloudFront access logs, and no X-Ray (AWS-0089, 0066, 0003, CKV_AWS_50, 73, 86) | More stored data and cost. The trade-off: after an incident there is no per-request record of the site or the buckets |
+| No VPC, dead-letter queue or code signing for functions (CKV_AWS_116, 117, 272) | A VPC needs paid networking; calls are synchronous or deliberately not retried; deploys are from the owner's computer |
+| No API caching (AWS-0190, CKV_AWS_120, 225) | Billed by the hour, and answers are per user |
+| No Log4j firewall rule, origin failover or geographic limit (CKV_AWS_192, 310, 374) | Static files and no Java; one Region by design |
+| No create-before-destroy on the REST APIs (CKV_AWS_237) | A replacement would change the address either way |
+| Everything in `infra/tag-test` (AWS-0065, CKV_AWS_7 and the same rules as above) | A temporary test stack, not deployed by `deploy.sh` |
+
+## For the owner to check live
+
+- [ ] **TLS (#218).** Before deploying, run `curl --tlsv1.1 --tls-max 1.1 "$(tofu -chdir=infra/dev output -raw api_url)/health"` and note the result. The plan must show both REST APIs **updated in place**, not replaced; stop if it says replaced. About 15 minutes after the deploy, the same command must fail, plain `curl` must still answer, and a chat from the site must work. If the command failed before the deploy too, your `curl` cannot offer TLS 1.1: check with another client.
+- [ ] **Drift.** A `tofu plan` after the deploy shows no changes, so the live roles and policies match this review.
+- [ ] **Headers.** `curl -sI` on the site shows the CSP, and the browser console shows no violation while signing in and chatting.
+- [ ] Two real users (#145), the checks in #178, and the Bedrock account settings (#176).

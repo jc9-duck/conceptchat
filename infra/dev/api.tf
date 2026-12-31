@@ -244,6 +244,12 @@ resource "aws_api_gateway_rest_api" "main" {
   endpoint_configuration {
     types = ["REGIONAL"]
   }
+
+  # #218: TLS 1.2 or later, with forward secrecy. The default for a Regional API
+  # accepts TLS 1.0. AWS requires an access mode with this kind of policy; BASIC
+  # adds no other check on requests.
+  security_policy      = "SecurityPolicy_TLS13_1_2_PFS_PQ_2025_09"
+  endpoint_access_mode = "BASIC"
 }
 
 resource "aws_api_gateway_authorizer" "cognito" {

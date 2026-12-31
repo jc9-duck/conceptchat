@@ -2,7 +2,7 @@
 
 What could go wrong with ConceptChat, what stops it, and what does not (#37).
 
-Written on 2026-12-28 and reviewed again on 2026-12-29, from the code and OpenTofu on `main` at commit `793e295`, not from the plan. The rows on links after a tool call were updated with the #197 fix, the rows on private vulnerability reporting with #212, web search was added with #46 (code at `005e2ec`), and the check of result sites with #245. It is a proof of concept's own review, not an independent audit (#168) or an IAM review (#38). Nothing was run against AWS to write it: "live" results below come from the repository's records. The usage record rows were added with #254. On 2026-12-31 the rows affected by #221, #222, #223, #226, #229, #231 and #262 were checked against `main` at `ac56ff4`; the other rows were not re-read. Later that day the rows for #180, #177, #228, #269 and #272 were compared with the changes up to `0faac88`.
+Written on 2026-12-28 and reviewed again on 2026-12-29, from the code and OpenTofu on `main` at commit `793e295`, not from the plan. The rows on links after a tool call were updated with the #197 fix, the rows on private vulnerability reporting with #212, web search was added with #46 (code at `005e2ec`), and the check of result sites with #245. It is a proof of concept's own review, not an independent audit (#168). The IAM review is [separate](security-review.md) (#38). Nothing was run against AWS to write it: "live" results below come from the repository's records. The usage record rows were added with #254. On 2026-12-31 the rows affected by #221, #222, #223, #226, #229, #231 and #262 were checked against `main` at `ac56ff4`; the other rows were not re-read. Later that day the rows for #180, #177, #228, #269 and #272 were compared with the changes up to `0faac88`.
 
 The repository is public, so this page leaves out detail that would help someone attack a running copy. Report vulnerabilities as [SECURITY.md](../SECURITY.md) says.
 
@@ -85,6 +85,7 @@ Lines a request crosses:
 | Using the wrong kind of token, or another app's | The route requires a scope, and the code requires an access token for this client (`claims.ts`, `handlers.test.ts`) | | ID token **Live**; another client is Code only |
 | Naming another user in a request | Identity comes only from verified claims; unexpected fields are refused (`claims.ts`, `limits.ts`) | | **Code** |
 | Another website calling the API in a user's browser | Each API allows one origin; tokens are sent as headers, not cookies (`http.ts`, `api.tf`) | CORS does not limit non-browser clients; tokens do | Foreign origin **Live** on 2026-12-25; `X-Id-Token` on `/chat` is newer |
+| A connection with an old TLS version | The APIs require TLS 1.2 or later (`api.tf`, #218) | Not yet deployed or checked | **No** |
 | Leaking detail in errors or logs | Fixed codes only; access logs hold no headers, bodies or addresses (`handle.ts`, `api.tf`, `chat.test.ts`) | | Access log **Live**; function logs are Code |
 | Flooding the API | Per-method throttles (`api.tf`); chat's burst is 8 (live) and 6 (local) with tools or web search on | They are shared by everyone, so heavy traffic can affect real use, and they are [not a spending cap](cost.md#budgets-are-not-a-spending-cap). No WAF on the API (#36, #160) | **No** |
 
