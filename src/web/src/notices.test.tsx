@@ -45,6 +45,32 @@ test('one panel is open at a time, and Escape closes it', async () => {
   expect(screen.getByText('Usage and estimated cost')).not.toBeVisible()
 })
 
+const zdr = () => screen.getByRole('switch', { name: 'Zero Data Retention', hidden: true })
+
+test('the first press of the shield in an empty chat turns saving on, and only the first', async () => {
+  const user = userEvent.setup()
+  show()
+  expect(zdr()).toBeChecked()
+
+  await user.click(privacy())
+  expect(zdr()).not.toBeChecked()
+  expect(privacy()).toHaveTextContent('Saved')
+  expect(privacy()).toHaveAccessibleName('Privacy: Zero Data Retention is off. Details')
+  expect(screen.getByText('Off: this chat is saved, encrypted with your key, until you delete it.')).toBeVisible()
+
+  // Closing and opening again changes nothing.
+  await user.click(privacy())
+  await user.click(privacy())
+  expect(zdr()).not.toBeChecked()
+
+  // The switch turns it back on, and the icon does not turn it off again.
+  await user.click(zdr())
+  await user.click(privacy())
+  await user.click(privacy())
+  expect(zdr()).toBeChecked()
+  expect(privacy()).not.toHaveTextContent('Saved')
+})
+
 test('an open panel has no automatically detectable accessibility violations', async () => {
   const user = userEvent.setup()
   const { baseElement } = show()

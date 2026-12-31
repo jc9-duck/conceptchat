@@ -101,6 +101,8 @@ Nothing is written under the message box unless something is wrong. Text that us
 | Shield, filled while Zero Data Retention is on | The switch, save status, what is recorded and kept |
 | **i** | Memory, spending budget, usage and estimated cost, when the models were checked |
 
+The first press of the globe in a tab turns search on. The first press of the shield in a tab turns Zero Data Retention off, but only in an empty chat (#272); while off it is amber and says "Saved". It never turns it on, and where this account cannot save, or saving is busy, it only opens the panel.
+
 One panel is open at a time. It closes on its icon, on **Escape**, or on going back to the chat or the message box. A failed or unconfirmed save, a model list problem, a failed API check and recent errors are still shown without opening anything. A dot on the shield means there is something to read; pulses stop after three and are off with Reduce Motion.
 
 ## Memory

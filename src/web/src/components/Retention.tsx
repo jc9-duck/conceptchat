@@ -2,7 +2,7 @@ import { useId } from 'react'
 import type { Code } from '../conversations/api'
 import { REASONS } from '../conversations/messages'
 import { toSave, type ChatStore, type Snapshot } from '../chat/store'
-import { saveAttention } from './panels'
+import { cannotSave, saveAttention } from './panels'
 
 const DATA_KEPT = 'https://github.com/jc9-duck/conceptchat/blob/main/docs/data-kept.md'
 const ABUSE_DETECTION = 'https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html'
@@ -22,12 +22,6 @@ const NOTICES = {
   deleted_elsewhere: 'The saved copy was deleted elsewhere. This conversation is not saved.',
   unavailable: `Nothing was saved. ${REASONS.saving_unavailable}`,
 }
-
-/**
- * The API has already said this account has no saving key, when the memories
- * were read (#232). Any other failure may pass, so it blocks nothing.
- */
-const cannotSave = ({ retention, memories }: Snapshot) => retention === 'on' && memories.error === 'saving_unavailable'
 
 /** Says what the API has confirmed, and nothing more. */
 function describe(state: Snapshot): string {
@@ -108,6 +102,11 @@ export function Retention({ store, state, open }: { store: ChatStore; state: Sna
           </button>
         )}
       </div>
+      {retention === 'off' && (
+        <p className="memory-note" hidden={!open}>
+          Off: this chat is saved, encrypted with your key, until you delete it.
+        </p>
+      )}
       {state.memories.error !== 'saving_unavailable' && (
         <p className="memory-note" hidden={!open}>Memories you add are saved, even when this is On.</p>
       )}
