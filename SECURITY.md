@@ -53,7 +53,7 @@ In the code, and deployed in the owner's copy unless noted (version 0.51.7 on
 
 With the CloudFront address instead of a custom domain, the site accepts TLS 1.0 and later ([why](infra/README.md#choose-your-address)).
 
-The API sets no minimum TLS version. AWS's [default for a Regional REST API](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-security-policies-list.html) accepts TLS 1.0 and later; what the deployed API accepts has not been checked ([#218](https://github.com/jc9-duck/conceptchat/issues/218)).
+The APIs require TLS 1.2 or later in the code. It was added on 2026-12-31 and what the deployed API accepts has not been checked ([#218](https://github.com/jc9-duck/conceptchat/issues/218)). The [security and IAM review](docs/security-review.md) lists what was checked from code and what still needs a live check.
 
 Not in place: deployment from GitHub Actions with OIDC, and dependency, secret, or infrastructure scanning in CI.
 

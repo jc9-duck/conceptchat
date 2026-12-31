@@ -183,7 +183,7 @@ The current OpenCode workflow uses plain `git` and `gh` commands for routine wor
 
 Start with an issue and follow the [contributing guide](CONTRIBUTING.md). Work happens on isolated branches with pull requests; agents may open PRs, but nothing merges to `main` without the repository owner's instruction.
 
-Please also review the [Code of Conduct](CODE_OF_CONDUCT.md), [security policy](SECURITY.md), and [threat model](docs/threat-model.md).
+Please also review the [Code of Conduct](CODE_OF_CONDUCT.md), [security policy](SECURITY.md), [threat model](docs/threat-model.md), and [security and IAM review](docs/security-review.md).
 
 ## License
 
