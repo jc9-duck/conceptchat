@@ -43,11 +43,11 @@ It uses [`react-markdown`](https://github.com/remarkjs/react-markdown), which bu
 
 ### Tools
 
-Where the deployer turned them on (#150), a **Tools** button under the message box lists the servers, for a model that passed the tool test. All are off for every new or opened conversation, and a notice says where content goes while one is on. Each call shows the server, the tool and the full arguments, with **Approve** and **Don't allow**; nothing runs without a click, and a new message leaves the call unrun. Results are closed, plain text. From the first call on, links in every reply of the conversation are written out and cannot be clicked, including later replies with tools off (#197): they get the earlier text as history, which can carry what a result told the model. A call that was denied, refused or failed counts too. A new chat starts clean. Tool calls are held in this tab, and saved only with the conversation.
+Where the deployer turned them on (#150), a **Tools** button under the message box lists the servers, for a model that passed the tool test. All are off for every new or opened conversation, and the menu holds a notice saying where content goes while one is on; each approval says it too. Each call shows the server, the tool and the full arguments, with **Approve** and **Don't allow**; nothing runs without a click, and a new message leaves the call unrun. Results are closed, plain text. From the first call on, links in every reply of the conversation are written out and cannot be clicked, including later replies with tools off (#197): they get the earlier text as history, which can carry what a result told the model. A call that was denied, refused or failed counts too. A new chat starts clean. Tool calls are held in this tab, and saved only with the conversation.
 
 ### Web search
 
-Where the deployer turned it on (#243, [design](../../docs/web-search-design.md#the-screen)), a **Web search** switch is under the message box for a model that passed the tool test, off for every new or opened conversation. While it is on a notice says what leaves this app, that web results may be wrong or hostile, and that memories are off; no memory flag or ID token is sent.
+Where the deployer turned it on (#243, [design](../../docs/web-search-design.md#the-screen)), a globe icon is in the message box for a model that passed the tool test. It opens a panel with the **Web search** switch, off for every new or opened conversation; the first press in a tab also turns search on. While it is on the globe is amber and the panel's notice says what leaves this app, that web results may be wrong or hostile, and that memories are off; no memory flag or ID token is sent.
 
 - Each search shows its exact query, with **Approve** and **Don't allow**.
 - The sources are listed under the reply, always in view: the site first, then title, date and full address ([`Sources.tsx`](src/components/Sources.tsx)). Everything in them was written by strangers, so it is shown as text. An address is a link only if the API marked its source `checked` ([the check](../../docs/web-search-design.md#the-check-of-the-sites-245)); otherwise it says **Not checked**. A call says how many results were removed. **Copy message** copies the sources too.
@@ -57,7 +57,7 @@ Where the deployer turned it on (#243, [design](../../docs/web-search-design.md#
 
 ### Layout
 
-The header holds only **Saved conversations**, **New chat**, the [profile picture](#profile-picture-202) and name, **Sign out**, the [theme button](#light-and-dark-257) in the top right corner, and a small **?** beside the title. The model and effort menus, Zero Data Retention, and usage sit under the message box. On a narrow screen the header is one row, **Saved conversations** shows as **Saved**, the name is hidden and the picture stays, and the keyboard hint is left to screen readers. The API access check is shown only if it fails.
+The header holds only **Saved conversations**, **New chat**, the [profile picture](#profile-picture-202) and name, **Sign out**, the [theme button](#light-and-dark-257) in the top right corner, and a small **?** beside the title. The model and effort menus sit in the message box with the [icons](#the-icons-in-the-message-box-263). On a narrow screen the header is one row, **Saved conversations** shows as **Saved**, the name is hidden and the picture stays, and the keyboard hint is left to screen readers. The API access check is shown only if it fails.
 
 ### Light and dark (#257)
 
@@ -91,9 +91,21 @@ The **Model** and **Effort** menus, inside the message box under the text, list 
 
 The Model button opens a list by publisher, A to Z, newest first by the date each model arrived on Bedrock. It is read once from `GET /models` when the app loads; until it arrives, the message box is disabled. A line under the box says when the list is loading, could not be loaded, or has no model yet, and another says when the models were last checked.
 
+## The icons in the message box (#263)
+
+Nothing is written under the message box unless something is wrong. Text that used to sit there is one press away, in a panel over the box ([`DockButtons.tsx`](src/components/DockButtons.tsx)):
+
+| Icon | Panel |
+| --- | --- |
+| Globe (only where search is offered) | The web search switch and notice |
+| Shield, filled while Zero Data Retention is on | The switch, save status, what is recorded and kept |
+| **i** | Memory, spending budget, usage and estimated cost, when the models were checked |
+
+One panel is open at a time. It closes on its icon, on **Escape**, or on going back to the chat or the message box. A failed or unconfirmed save, a model list problem, a failed API check and recent errors are still shown without opening anything. A dot on the shield means there is something to read; pulses stop after three and are off with Reduce Motion.
+
 ## Memory
 
-**Memory**, under the message box, opens a panel ([`Memory.tsx`](src/components/Memory.tsx)) listing every saved record with its date, to edit, delete, or delete all. **Add to memory** on one of your own messages puts its text in the panel; nothing is saved until you press **Save memory**. Adding works with Zero Data Retention on, and the panel says it is still saved.
+**Memory**, in the chat details panel, opens a panel ([`Memory.tsx`](src/components/Memory.tsx)) listing every saved record with its date, to edit, delete, or delete all. **Add to memory** on one of your own messages puts its text in the panel; nothing is saved until you press **Save memory**. Adding works with Zero Data Retention on, and the panel says it is still saved.
 
 A message that starts with "remember" (or "please remember") also opens the panel with your own words in the box ([`remember.ts`](src/chat/remember.ts)). It is plain matching in the browser: other phrasings are missed, questions are ignored, and nothing is saved until you press **Save memory**. The message is still sent as usual.
 

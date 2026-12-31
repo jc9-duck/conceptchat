@@ -89,7 +89,7 @@ export function ConversationUsage({ state }: { state: Snapshot }) {
       <p>
         Cost is an estimate of model tokens and web searches, not a bill. It includes replies that were regenerated or
         discarded in this tab. This page forgets these figures when the tab closes, unless the conversation is saved.
-        What the server records is under the Zero Data Retention switch.
+        What the server records is under the shield icon.
       </p>
     </details>
   )

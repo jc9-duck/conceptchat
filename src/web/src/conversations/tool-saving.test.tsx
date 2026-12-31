@@ -95,7 +95,7 @@ async function start(keep = true) {
   const user = userEvent.setup()
   const view = render(<App models={models} account={account} apiUrl={apiUrl} />)
   await user.click(screen.getByRole('checkbox', { name: 'AWS Knowledge' }))
-  if (keep) await user.click(screen.getByRole('switch', { name: 'Zero Data Retention' }))
+  if (keep) await user.click(screen.getByRole('switch', { name: 'Zero Data Retention', hidden: true }))
   return { user, ...view }
 }
 

@@ -2,6 +2,7 @@ import { useId } from 'react'
 import type { Code } from '../conversations/api'
 import { REASONS } from '../conversations/messages'
 import { toSave, type ChatStore, type Snapshot } from '../chat/store'
+import { saveAttention } from './panels'
 
 const DATA_KEPT = 'https://github.com/jc9-duck/conceptchat/blob/main/docs/data-kept.md'
 const ABUSE_DETECTION = 'https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html'
@@ -59,30 +60,38 @@ function describe(state: Snapshot): string {
   return 'Not saved yet. It is saved as you chat.'
 }
 
-export function Retention({ store, state }: { store: ChatStore; state: Snapshot }) {
+/**
+ * The privacy panel. A problem with saving is shown even while it is closed, and
+ * the status is always there to be announced.
+ */
+export function Retention({ store, state, open }: { store: ChatStore; state: Snapshot; open: boolean }) {
   const { retention, busy, problem, id } = state
   const failed = problem !== null && busy === null
   const statusId = useId()
   const blocked = cannotSave(state)
+  const attention = saveAttention(state)
+  const status = failed ? 'save-status save-status-failed' : 'save-status'
 
   return (
-    <div className="retention">
+    <div className={open ? 'retention panel' : 'retention'}>
       <div className="retention-row">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={retention === 'on'}
-          className="switch"
-          disabled={busy !== null || blocked}
-          aria-describedby={blocked ? statusId : undefined}
-          onClick={store.toggleRetention}
-        >
-          <span className="switch-track" aria-hidden="true" />
-          Zero Data Retention
-        </button>
+        <span hidden={!open}>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={retention === 'on'}
+            className="switch"
+            disabled={busy !== null || blocked}
+            aria-describedby={blocked ? statusId : undefined}
+            onClick={store.toggleRetention}
+          >
+            <span className="switch-track" aria-hidden="true" />
+            Zero Data Retention
+          </button>
+        </span>
         <p
           id={statusId}
-          className={failed ? 'save-status save-status-failed' : 'save-status'}
+          className={open || attention ? status : `${status} visually-hidden`}
           role="status"
           aria-label="Save status"
         >
@@ -100,15 +109,15 @@ export function Retention({ store, state }: { store: ChatStore; state: Snapshot 
         )}
       </div>
       {state.memories.error !== 'saving_unavailable' && (
-        <p className="memory-note">Memories you add are saved, even when this is On.</p>
+        <p className="memory-note" hidden={!open}>Memories you add are saved, even when this is On.</p>
       )}
-      <p className="memory-note">
+      <p className="memory-note" hidden={!open}>
         {RECORDS[state.offer.usageRecords ?? 'unknown']}{' '}
         <a href={DATA_KEPT} target="_blank" rel="noreferrer">
           What is and is not kept
         </a>
       </p>
-      <details className="kept">
+      <details className="kept" hidden={!open}>
         <summary>What is still kept when this is On</summary>
         <p>
           Your messages and title are not stored by this app. It still keeps your sign-in record (including your name,

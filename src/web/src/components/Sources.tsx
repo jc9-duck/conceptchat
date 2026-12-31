@@ -1,5 +1,5 @@
-// The source list under a reply that searched (#243). Always in view, the site
-// first. An address can be clicked only if the API says its site passed every
+// The source list under a reply that searched (#243). Folded until asked for
+// (#263), the site first. An address can be clicked only if the API says its site passed every
 // check (#245), and that is never saved.
 import { domainOf, type Search } from '../chat/sources'
 import { visible } from '../chat/tools'
@@ -7,8 +7,8 @@ import { visible } from '../chat/tools'
 export function Sources({ searches }: { searches: Search[] }) {
   if (!searches.length) return null
   return (
-    <div className="sources">
-      <h3>Sources</h3>
+    <details className="sources">
+      <summary>Sources ({searches.reduce((total, { sources }) => total + sources.length, 0)})</summary>
       <p className="sources-note">
         A link can be clicked only if automated checks found nothing against its site. That does not mean it is safe.
       </p>
@@ -46,6 +46,6 @@ export function Sources({ searches }: { searches: Search[] }) {
           </ol>
         </div>
       ))}
-    </div>
+    </details>
   )
 }

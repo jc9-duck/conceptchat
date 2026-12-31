@@ -1,28 +1,28 @@
-// The web search switch and its notice (#243, docs/web-search-design.md). Off for
-// every new or opened conversation.
+// The web search panel: its switch and notice (#243, #263,
+// docs/web-search-design.md). Off for every new or opened conversation.
 import { canSearch, searchOn, type ChatStore, type Snapshot } from '../chat/store'
 import { SEARCH_ID } from '../chat/tools'
 
 /** Shown only where search is offered and the chosen model can use it. */
-export function SearchSwitch({ store, state }: { store: ChatStore; state: Snapshot }) {
+export function SearchPanel({ store, state, open }: { store: ChatStore; state: Snapshot; open: boolean }) {
   if (!canSearch(state)) return null
+  const on = searchOn(state)
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={searchOn(state)}
-      className="switch"
-      onClick={() => store.toggleTool(SEARCH_ID)}
-    >
-      <span className="switch-track" aria-hidden="true" />
-      Web search
-    </button>
+    <div className="panel" hidden={!open}>
+      <button type="button" role="switch" aria-checked={on} className="switch" onClick={() => store.toggleTool(SEARCH_ID)}>
+        <span className="switch-track" aria-hidden="true" />
+        Web search
+      </button>
+      {on ? (
+        <SearchNotice />
+      ) : (
+        <p>Off. When on, each query you approve leaves Zero Data Retention and goes to AWS's web search service.</p>
+      )}
+    </div>
   )
 }
 
-/** Stays in view while search is on. */
-export function SearchNotice({ state }: { state: Snapshot }) {
-  if (!searchOn(state)) return null
+function SearchNotice() {
   return (
     <div className="search-note" role="status" aria-label="Web search notice">
       <p>

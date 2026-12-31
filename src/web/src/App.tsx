@@ -1,20 +1,22 @@
 import { AssistantRuntimeProvider } from '@assistant-ui/react'
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { ApiStatus } from './api/ApiStatus'
 import type { Account } from './auth/AuthGate'
 import type { Availability } from './chat/availability'
 import { toRemember } from './chat/remember'
 import { useChatRuntime } from './chat/useChatRuntime'
 import { Avatar } from './components/Avatar'
+import { DetailsButton, PrivacyButton, SearchButton } from './components/DockButtons'
+import { useClosePanel, type Panel } from './components/panels'
 import { MemoryButton, MemoryPanel } from './components/Memory'
 import { ModelPicker } from './components/ModelPicker'
-import { ModelStatus } from './components/ModelStatus'
+import { ModelChecked, ModelStatus } from './components/ModelStatus'
 import { Retention } from './components/Retention'
 import { SavedList } from './components/SavedList'
-import { SearchNotice, SearchSwitch } from './components/Search'
+import { SearchPanel } from './components/Search'
 import { ThemeButton } from './components/ThemeButton'
 import { Thread } from './components/Thread'
-import { ToolMenu, ToolNotice } from './components/Tools'
+import { ToolMenu } from './components/Tools'
 import { BudgetLeft, ConversationUsage } from './components/Usage'
 import { Welcome } from './components/Welcome'
 import { welcomeHidden } from './components/welcomeChoice'
@@ -61,6 +63,17 @@ export function App({
     setWelcome(false)
     aboutButton.current?.focus()
   }
+  // One panel over the message box at a time (#263).
+  const [panel, setPanel] = useState<Panel | null>(null)
+  const [seen, setSeen] = useState<Partial<Record<Panel, boolean>>>({})
+  const press = (which: Panel) => {
+    setPanel((was) => (was === which ? null : which))
+    setSeen((was) => ({ ...was, [which]: true }))
+  }
+  useClosePanel(
+    panel !== null,
+    useCallback(() => setPanel(null), []),
+  )
   const closeList = () => {
     if (deleting) return
     setListOpen(false)
@@ -143,29 +156,48 @@ export function App({
                 <>
                   <ModelPicker store={store} state={state} />
                   <ToolMenu store={store} state={state} />
-                  <SearchSwitch store={store} state={state} />
+                  <SearchButton
+                    store={store}
+                    state={state}
+                    open={panel === 'search'}
+                    seen={!!seen.search}
+                    onPress={() => press('search')}
+                  />
+                  <PrivacyButton
+                    state={state}
+                    open={panel === 'privacy'}
+                    seen={!!seen.privacy}
+                    onPress={() => press('privacy')}
+                  />
+                  <DetailsButton open={panel === 'details'} onPress={() => press('details')} />
                 </>
               }
               tools={{
                 serverName: (id) => state.offer.toolServers?.find((server) => server.id === id)?.name ?? id,
                 onDecide: (replyId, callId, decision) => void store.decide(replyId, callId, decision),
               }}
+              above={
+                <>
+                  <SearchPanel store={store} state={state} open={panel === 'search'} />
+                  <Retention store={store} state={state} open={panel === 'privacy'} />
+                  <div className={panel === 'details' ? 'panel' : undefined} hidden={panel !== 'details'}>
+                    {apiUrl && (
+                      <MemoryButton
+                        ref={memoryButton}
+                        state={state}
+                        expanded={memory !== null}
+                        onClick={() => (memory ? closeMemory() : openMemory())}
+                      />
+                    )}
+                    <BudgetLeft budget={state.offer.budget} />
+                    <ConversationUsage state={state} />
+                    <ModelChecked offer={state.offer} />
+                  </div>
+                </>
+              }
               below={
                 <>
-                  <SearchNotice state={state} />
-                  <ToolNotice state={state} />
-                  {apiUrl && (
-                    <MemoryButton
-                      ref={memoryButton}
-                      state={state}
-                      expanded={memory !== null}
-                      onClick={() => (memory ? closeMemory() : openMemory())}
-                    />
-                  )}
                   <ModelStatus offer={state.offer} />
-                  <Retention store={store} state={state} />
-                  <BudgetLeft budget={state.offer.budget} />
-                  <ConversationUsage state={state} />
                   {apiUrl && <ApiStatus apiUrl={apiUrl} getAccessToken={account.getAccessToken} />}
                   <Diagnostics />
                 </>

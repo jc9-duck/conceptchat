@@ -1,0 +1,31 @@
+// Which panel over the message box is open, and when one should be (#263).
+import { useEffect } from 'react'
+import type { Snapshot } from '../chat/store'
+
+export type Panel = 'search' | 'privacy' | 'details'
+
+/** Something about saving that the user should see without opening anything. */
+export const saveAttention = ({ retention, problem, busy, notice }: Snapshot) =>
+  (problem !== null && busy === null) ||
+  retention === 'removing' ||
+  notice === 'unavailable' ||
+  notice === 'deleted_elsewhere'
+
+/** Closes the open panel on Escape, or when the user goes back to the chat. */
+export function useClosePanel(open: boolean, close: () => void) {
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && close()
+    const onElsewhere = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest('.viewport, .composer-input')) close()
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onElsewhere)
+    document.addEventListener('focusin', onElsewhere)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onElsewhere)
+      document.removeEventListener('focusin', onElsewhere)
+    }
+  }, [open, close])
+}

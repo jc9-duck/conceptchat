@@ -60,7 +60,7 @@ afterEach(() => {
 
 const log = () => screen.getByRole('log', { name: 'Messages' })
 const button = (name: string) => screen.getByRole('button', { name })
-const toggle = () => screen.getByRole('switch', { name: 'Zero Data Retention' })
+const toggle = () => screen.getByRole('switch', { name: 'Zero Data Retention', hidden: true })
 const saveStatus = (text: string) =>
   waitFor(() => expect(screen.getByRole('status', { name: 'Save status' })).toHaveTextContent(text))
 const idle = () => screen.findByRole('button', { name: 'Send' })

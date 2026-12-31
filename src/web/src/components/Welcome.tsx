@@ -71,7 +71,7 @@ export function Welcome({ onClose }: { onClose: () => void }) {
         </p>
         <p>
           Usage details, not your messages, may also be recorded even while it is on: who, when, which model, token
-          counts, and estimated cost. The line under the switch says what this copy records.
+          counts, and estimated cost. The shield icon says what this copy records.
         </p>
         <p>
           Amazon Bedrock processes every message, and AWS may check it automatically for abuse. AWS does not list any

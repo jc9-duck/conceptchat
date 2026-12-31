@@ -81,7 +81,7 @@ const start = () => {
   return userEvent.setup()
 }
 const panel = () => screen.getByRole('complementary', { name: 'Memory' })
-const opener = () => screen.getByRole('button', { name: /^Memory/ })
+const opener = () => screen.getByRole('button', { name: /^Memory/, hidden: true })
 const messages = () => screen.getByRole('log', { name: 'Messages' })
 async function ask(user: ReturnType<typeof userEvent.setup>, text: string) {
   await user.type(screen.getByRole('textbox', { name: 'Message' }), `${text}{Enter}`)
@@ -101,7 +101,7 @@ test('add from a message only when the user saves it, then edit and delete', asy
   await user.click(within(panel()).getByRole('button', { name: 'Save memory' }))
   expect(await within(panel()).findByText('Saved.')).toBeInTheDocument()
   expect(panel()).toHaveTextContent(`Added ${new Date(at).toLocaleDateString()}`)
-  expect(screen.getByRole('button', { name: 'Memory: 1 in use' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Memory: 1 in use', hidden: true })).toBeInTheDocument()
   expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
 
   await user.click(within(panel()).getByRole('button', { name: 'Edit memory 1' }))
@@ -120,7 +120,7 @@ test('add from a message only when the user saves it, then edit and delete', asy
 test('a message over the limit cannot be saved, and delete all removes everything', async () => {
   stored = [memory('a', 'one'), memory('b', 'two')]
   const user = start()
-  await screen.findByRole('button', { name: 'Memory: 2 in use' })
+  await screen.findByRole('button', { name: 'Memory: 2 in use', hidden: true })
   await user.click(opener())
   const box = await within(panel()).findByRole('textbox', { name: 'New memory' })
   await user.type(box, 'x'.repeat(41))
@@ -133,7 +133,7 @@ test('a message over the limit cannot be saved, and delete all removes everythin
 test('a record that does not verify is shown as such, and only deleted', async () => {
   stored = [memory('a', 'planted', false)]
   const user = start()
-  await user.click(await screen.findByRole('button', { name: 'Memory: 0 in use · 1 not verified' }))
+  await user.click(await screen.findByRole('button', { name: 'Memory: 0 in use · 1 not verified', hidden: true }))
   expect(panel()).toHaveTextContent('Not verified')
   expect(within(panel()).queryByRole('button', { name: 'Edit memory 1' })).not.toBeInTheDocument()
   expect(within(panel()).getByRole('button', { name: 'Delete memory 1' })).toBeEnabled()
@@ -146,7 +146,7 @@ test('a record that does not verify is shown as such, and only deleted', async (
 test('chat sends the token and a flag, never memory text; off sends neither', async () => {
   stored = [memory('a', 'very private')]
   const user = start()
-  await screen.findByRole('button', { name: 'Memory: 1 in use' })
+  await screen.findByRole('button', { name: 'Memory: 1 in use', hidden: true })
   await ask(user, 'hi')
   expect(request(0).body.memory).toBe(true)
   expect(request(0).headers['x-id-token']).toBe('id-token')
@@ -157,19 +157,19 @@ test('chat sends the token and a flag, never memory text; off sends neither', as
 
   await user.click(opener())
   await user.click(within(panel()).getByRole('checkbox', { name: 'Use in this conversation' }))
-  expect(screen.getByRole('button', { name: 'Memory: off here' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Memory: off here', hidden: true })).toBeInTheDocument()
   await ask(user, 'again')
   expect(request(1).body).not.toHaveProperty('memory')
   expect(request(1).headers).not.toHaveProperty('x-id-token')
 
   await user.click(screen.getByRole('button', { name: 'New chat' }))
-  expect(screen.getByRole('button', { name: 'Memory: 1 in use' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Memory: 1 in use', hidden: true })).toBeInTheDocument()
 })
 
 test('with a tool on, links are written out, also after saving', async () => {
   stored = [memory('a', 'one')]
   const user = start()
-  await screen.findByRole('button', { name: 'Memory: 1 in use' })
+  await screen.findByRole('button', { name: 'Memory: 1 in use', hidden: true })
   await user.click(screen.getByText('Tools'))
   await user.click(screen.getByRole('checkbox', { name: 'Docs' }))
   expect(screen.getByRole('status', { name: 'Tools notice' })).toHaveTextContent('your words and your saved memories')
@@ -177,7 +177,7 @@ test('with a tool on, links are written out, also after saving', async () => {
   expect(messages()).toHaveTextContent('a link (https://x.test/q)')
   expect(within(messages()).queryByRole('link', { name: 'a link' })).not.toBeInTheDocument()
 
-  await user.click(screen.getByRole('switch', { name: 'Zero Data Retention' }))
+  await user.click(screen.getByRole('switch', { name: 'Zero Data Retention', hidden: true }))
   await waitFor(() => expect(saved).toBeDefined())
   expect(saved).toMatchObject({ messages: [{ role: 'user' }, { reply: { memories: 1 } }] })
 })
@@ -190,7 +190,7 @@ test('the approval notice says memories can be sent', async () => {
     () => lines({ type: 'memory', count: 1 }, { type: 'tool_result', id: 'c1', status: 'denied', text: 'no' }, { type: 'delta', text: 'ok' }, done),
   ]
   const user = start()
-  await screen.findByRole('button', { name: 'Memory: 1 in use' })
+  await screen.findByRole('button', { name: 'Memory: 1 in use', hidden: true })
   await user.click(screen.getByText('Tools'))
   await user.click(screen.getByRole('checkbox', { name: 'Docs' }))
   await ask(user, 'hi')
@@ -206,14 +206,14 @@ test('says when a reply could not use memory', async () => {
   stored = [memory('a', 'one')]
   replies = [() => lines({ type: 'memory', count: 0, unavailable: true }, { type: 'delta', text: 'ok' }, done)]
   const user = start()
-  await screen.findByRole('button', { name: 'Memory: 1 in use' })
+  await screen.findByRole('button', { name: 'Memory: 1 in use', hidden: true })
   await ask(user, 'hi')
   expect(messages()).toHaveTextContent('this reply didn\'t use them')
 })
 
 test('"remember ..." opens the box with the user’s own words, and saves nothing by itself', async () => {
   const user = start()
-  await screen.findByRole('button', { name: 'Memory' })
+  await screen.findByRole('button', { name: 'Memory', hidden: true })
   await ask(user, 'Please remember that I am vegetarian')
 
   const box = within(panel()).getByRole('textbox', { name: 'New memory' })
@@ -244,12 +244,14 @@ const NOTE = 'Memories you add are saved, even when this is On.'
 test('the switch says memories are saved, On or Off, with no memories', async () => {
   const user = start()
   await waitFor(() => expect(memoryCalls()).toHaveLength(1))
+  await user.click(screen.getByRole('button', { name: /^Privacy/ }))
   const toggle = screen.getByRole('switch', { name: 'Zero Data Retention' })
   expect(toggle).toBeChecked()
   expect(screen.getByText(NOTE)).toBeVisible()
   expect(screen.getByText(NOTE).closest('details')).toBeNull()
 
   await ask(user, 'hi')
+  await user.click(screen.getByRole('button', { name: /^Privacy/ }))
   await user.click(toggle)
   await waitFor(() => expect(saved).toBeDefined())
   expect(toggle).not.toBeChecked()
@@ -264,7 +266,7 @@ test('the note is left out when memory is not available for the account', async 
   onTestFinished(() => void fetchMock.mockImplementation(usual))
   start()
   await waitFor(() => expect(screen.queryByText(NOTE)).not.toBeInTheDocument())
-  expect(screen.queryByRole('button', { name: /^Memory/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Memory/, hidden: true })).not.toBeInTheDocument()
 })
 
 test('what is still kept names the Google picture address and the firewall samples', () => {

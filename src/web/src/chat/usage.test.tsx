@@ -150,7 +150,7 @@ test.each([
   expect(panel()).not.toHaveTextContent('$0.00 ')
 })
 
-const zdr = () => screen.getByRole('switch', { name: 'Zero Data Retention' })
+const zdr = () => screen.getByRole('switch', { name: 'Zero Data Retention', hidden: true })
 const said = (role: SavedMessage['role'], text: string, more: Partial<SavedMessage> = {}): SavedMessage => ({
   role,
   parts: [{ type: 'text', text }],
