@@ -62,7 +62,8 @@ export function Welcome({ onClose }: { onClose: () => void }) {
           Memory is the exception, and only you add to it. What you save with <strong>Add to memory</strong> or under{' '}
           <strong>Memory</strong> is kept, encrypted with a key for your account, until you delete it, even while Zero
           Data Retention is on. Your memories are sent to the model with each message, so they add to its cost, and a
-          switch turns them off for a conversation.
+          switch turns them off for a conversation. What you save under <strong>Instructions</strong>, about how replies
+          should be written, is kept and sent the same way, until you switch it off or delete it.
         </p>
         <p>
           Some things are still kept: your sign-in record (including your name, email address, and the address of your

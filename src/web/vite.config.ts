@@ -8,7 +8,7 @@ export default defineConfig({
   // fs.allow: the model name comes from the reviewed config at the repository root,
   // and a test reads the defaults in variables.tf. That one file only: its folder
   // holds the ignored terraform.tfvars.
-  server: { port: 5173, strictPort: true, fs: { allow: ['.', '../../config', '../../infra/dev/variables.tf'] } },
+  server: { port: 5173, strictPort: true, fs: { allow: ['.', '../../config', '../../infra/dev/variables.tf', '../../infra/dev/variables.tf?raw'] } },
   preview: { port: 5173, strictPort: true },
   test: {
     environment: 'jsdom',
