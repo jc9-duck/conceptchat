@@ -35,7 +35,7 @@ Public credit can be given with the reporter's permission.
 
 ## Security posture
 
-In the code, and deployed in the owner's copy unless noted (version 0.54.0 on
+In the code, and deployed in the owner's copy unless noted (version 0.54.4 on
 2026-12-31):
 
 - A private S3 origin behind CloudFront with security headers, and an AWS WAF rate limit per IP address (not load tested).
@@ -53,7 +53,7 @@ In the code, and deployed in the owner's copy unless noted (version 0.54.0 on
 
 With the CloudFront address instead of a custom domain, the site accepts TLS 1.0 and later ([why](infra/README.md#choose-your-address)).
 
-The APIs require TLS 1.2 or later in the code. It was added on 2026-12-31 and what the deployed API accepts has not been checked ([#218](https://github.com/jc9-duck/conceptchat/issues/218)). The [security and IAM review](docs/security-review.md) lists what was checked from code and what still needs a live check.
+The APIs require TLS 1.2 or later. A live check on 2026-12-31 found that TLS 1.2 works and TLS 1.1 is refused ([#218](https://github.com/jc9-duck/conceptchat/issues/218)). The [security and IAM review](docs/security-review.md) lists what was checked from code and what still needs a live check.
 
 Not in place: deployment from GitHub Actions with OIDC, and dependency, secret, or infrastructure scanning in CI.
 
