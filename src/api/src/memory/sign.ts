@@ -19,17 +19,28 @@ export interface Signed {
   sealed: Uint8Array
 }
 
-const mac = (key: string, { sub, id, createdAt, updatedAt, sealed }: Signed) =>
+type Kind = 'memory' | 'project' | 'instructions'
+
+/** `kind` keeps one kind of record from passing as another. */
+const mac = (kind: Kind, key: string, { sub, id, createdAt, updatedAt, sealed }: Signed) =>
   createHmac('sha256', key)
-    .update(canonical(['memory', 1, sub, id, createdAt, updatedAt, Buffer.from(sealed).toString('base64')]))
+    .update(canonical([kind, 1, sub, id, createdAt, updatedAt, Buffer.from(sealed).toString('base64')]))
     .digest('base64url')
 
-export function signMemory(key: string, record: Signed): string {
+const signer = (kind: Kind) => (key: string, record: Signed): string => {
   if (!key) throw new Error('not configured')
-  return mac(key, record)
+  return mac(kind, key, record)
 }
 
-export function verifyMemory(key: string, signature: string | undefined, record: Signed): boolean {
+const verifier = (kind: Kind) => (key: string, signature: string | undefined, record: Signed): boolean => {
   if (!key || !signature || !/^[A-Za-z0-9_-]{43}$/.test(signature)) return false
-  return timingSafeEqual(Buffer.from(signature), Buffer.from(mac(key, record)))
+  return timingSafeEqual(Buffer.from(signature), Buffer.from(mac(kind, key, record)))
 }
+
+export const signMemory = signer('memory')
+export const verifyMemory = verifier('memory')
+/** Projects (#284) and custom instructions (#285) use the same key, each under its own label. */
+export const signProject = signer('project')
+export const verifyProject = verifier('project')
+export const signInstructions = signer('instructions')
+export const verifyInstructions = verifier('instructions')

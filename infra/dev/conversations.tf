@@ -51,6 +51,8 @@ locals {
     USER_KEYS        = jsonencode({ for slot, sub in local.conversation_subs : sub => local.conversation_key_arns[slot] })
     MAX_MEMORIES     = tostring(var.memory_max_count)
     MAX_MEMORY_CHARS = tostring(var.memory_max_chars)
+
+    INSTRUCTION_MAX_CHARS = tostring(var.instruction_max_chars)
   } : {}
 
   conversation_resources = {

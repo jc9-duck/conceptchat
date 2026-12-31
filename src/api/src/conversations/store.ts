@@ -16,9 +16,8 @@ import {
   PutObjectCommand,
   type S3Client,
 } from '@aws-sdk/client-s3'
-import { PREFIX as MEMORY_PREFIX } from '../memory/store'
 import { Refused } from '../session'
-import { messagesOf, schemaFor, type Message } from './format'
+import { isUuid, messagesOf, schemaFor, type Message } from './format'
 import { titleOf, type Limits, type SaveRequest } from './limits'
 
 /**
@@ -132,9 +131,10 @@ async function allEntries(store: Store, deleted?: Set<string>): Promise<Live[]> 
         ExclusiveStartKey: start,
       }),
     )
-    // Memories share the table and are not conversations, nor are deleted ones.
+    // Other items share the table and are not conversations, nor are deleted ones.
     for (const item of page.Items ?? []) {
-      if (item.id.S!.startsWith(MEMORY_PREFIX)) continue
+      // A conversation's ID is always a UUID; the other items' are not.
+      if (!isUuid(item.id.S)) continue
       if (item.state.S === 'deleted') deleted?.add(item.id.S!)
       else entries.push(toEntry(item) as Live)
     }

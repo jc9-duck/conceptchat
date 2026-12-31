@@ -232,7 +232,7 @@ describe('memory in chat', () => {
     expect(events[0]).toEqual({ type: 'memory', count: 2 })
     expect(system).toContain(`1. "${SECRET}"\n2. "second\\n3. \\"forged line\\""`)
     expect(JSON.parse(aws.state.policies.at(-1)!).Statement).toEqual([
-      { Effect: 'Allow', Action: 'dynamodb:Query', Resource: 'arn:table' },
+      { Effect: 'Allow', Action: ['dynamodb:Query', 'dynamodb:GetItem'], Resource: 'arn:table' },
       { Effect: 'Allow', Action: 'kms:Decrypt', Resource: 'key-alice' },
     ])
     // The model cannot add or change one: the chat route only reads.

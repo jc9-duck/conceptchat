@@ -469,3 +469,14 @@ variable "memory_max_chars" {
     error_message = "memory_max_chars must be a whole number from 1 to 1000."
   }
 }
+
+variable "instruction_max_chars" {
+  description = "Most characters in one set of saved instructions: a user's own (#285) or a project's (#284)."
+  type        = number
+  default     = 2000
+
+  validation {
+    condition     = var.instruction_max_chars >= 1 && var.instruction_max_chars <= 2500 && floor(var.instruction_max_chars) == var.instruction_max_chars
+    error_message = "instruction_max_chars must be a whole number from 1 to 2500."
+  }
+}
