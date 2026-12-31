@@ -33,9 +33,10 @@ resource "aws_iam_role_policy" "models" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Effect   = "Allow"
-      Action   = "dynamodb:GetItem"
-      Resource = aws_dynamodb_table.model_status[0].arn
+      Effect = "Allow"
+      Action = "dynamodb:GetItem"
+      # The model list, and the caller's own budget, to show what is left (#228).
+      Resource = [aws_dynamodb_table.model_status[0].arn, aws_dynamodb_table.tester_budget[0].arn]
     }]
   })
 }

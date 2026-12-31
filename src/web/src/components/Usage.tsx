@@ -19,6 +19,19 @@ export function ReplyUsage({ usage, memories }: { usage?: Spend; memories?: numb
   )
 }
 
+/** What the user has left to spend (#228). Nothing for an account with no limit. */
+export function BudgetLeft({ budget }: { budget?: { leftUsd: number; ofUsd: number } }) {
+  if (!budget) return null
+  const cents = (usd: number) => usd.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+  // Rounded down, so that it never promises more than there is.
+  const left = Math.floor(budget.leftUsd * 100 + 1e-6) / 100
+  return (
+    <p className="memory-note">
+      Spending budget: {cents(left)} left of {cents(budget.ofUsd)}. It does not renew.
+    </p>
+  )
+}
+
 /** Totals for this conversation, and the selected model's price and limit. */
 export function ConversationUsage({ state }: { state: Snapshot }) {
   const { choice, messages, spent, reopened } = state

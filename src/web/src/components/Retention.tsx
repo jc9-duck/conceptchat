@@ -113,7 +113,7 @@ export function Retention({ store, state }: { store: ChatStore; state: Snapshot 
         <p>
           Your messages and title are not stored by this app. It still keeps your sign-in record (including your name,
           email address, and the address of your Google picture), request details such as times and error codes, and
-          counts of chats and searches. {state.offer.usageRecords === 'strict'
+          counts of chats and searches, and your user ID with what is left of your spending budget. {state.offer.usageRecords === 'strict'
             ? 'This copy writes no per-reply usage record; earlier ones, if any, stay until they expire. '
             : 'It records each reply’s usage: your user ID, a random conversation ID, the time, model, token counts, whether a tool or search ran, whether this was On, and an estimated cost, plus a running total for you that does not expire. '}
           AWS’s own logs (CloudTrail) record each model call with its token counts, and each use of your saving key. The

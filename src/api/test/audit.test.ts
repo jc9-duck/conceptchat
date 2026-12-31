@@ -10,6 +10,7 @@ import { SERVERS } from '../src/tools/config'
 import { offeredServers } from '../src/tools/web-search'
 import { fakeAws, idToken, KEYS, ROLE } from './fake-aws'
 import { IDS, passed } from './offered'
+import { isBudget } from './fake-budget'
 
 const NOW = new Date('2026-12-30T12:00:00.000Z')
 const SESSION = '12345678-1234-4123-8123-123456789012'
@@ -33,6 +34,8 @@ const env: Record<string, string> = {
   DAILY_LIMIT: '100',
   MONTHLY_LIMIT: '2000',
   USAGE_TABLE: 'usage',
+  BUDGET_TABLE: 'budget',
+  TESTER_BUDGET_USD: '5',
   STATUS_TABLE: 'status',
   AUDIT_TABLE: 'audit',
   WEB_SEARCH_ENABLED: 'true',
@@ -148,6 +151,7 @@ async function run(setup: Setup = {}) {
       dynamo: {
         send: async (command: { constructor: { name: string }; input: { TransactItems: { Update: Update }[] } }) => {
           if (command.constructor.name === 'GetItemCommand') return { Item: { status: { S: JSON.stringify(tested) } } }
+          if (isBudget(command)) return {}
           const updates = command.input.TransactItems.map((item) => item.Update)
           if (updates[0]!.TableName !== 'audit') return {}
           order.push('audit')

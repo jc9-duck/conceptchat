@@ -22,7 +22,7 @@ OpenChat exists to show the difference between a consumer chat that keeps histor
 - *Rejected: compliance mode.* Nobody could delete until the lock expired, neither a user nor the owner taking the site down.
 - *Rejected: no versioning* (#139 as first written). A delete would be final, but a bad or malicious overwrite would be silent and permanent.
 
-**Usage is recorded without content, whatever the switch says ([#254](https://github.com/jc9-duck/openchat/issues/254)).** The owner has to be able to answer who used what, when, and at what cost. Zero Data Retention means no content is kept; it has never meant nothing is recorded, and the app says so by the switch. The deployer may set `strict` mode, which writes no such record. Users cannot choose it. [What is and is not kept](../data-kept.md) is the one list.
+**Usage is recorded without content, whatever the switch says ([#254](https://github.com/jc9-duck/openchat/issues/254)).** The owner has to be able to answer who used what, when, and at what cost. Zero Data Retention means no content is kept; it has never meant nothing is recorded, and the app says so by the switch. The deployer may set `strict` mode, which writes no such record. Users cannot choose it. In both modes each user's spending budget (#228) is kept: what was granted and what is left, so a running total even in `strict`. [What is and is not kept](../data-kept.md) is the one list.
 
 - *Rejected: record nothing while the switch is On.* The owner could not see cost or set budgets (#228), and a user could avoid both with one switch.
 - *Rejected: let the browser report cost.* A user could change it.

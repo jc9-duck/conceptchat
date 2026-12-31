@@ -5,6 +5,7 @@ import { handleChat, type Deps } from '../src/chat/handle'
 import { MAX_ASSISTANT_CHARS, MAX_MESSAGES, MAX_USER_CHARS, readRequest } from '../src/chat/limits'
 import { CHOICES, IDS, passed } from './offered'
 import { CANNOT_SAVE } from '../src/memory/chat'
+import { isBudget } from './fake-budget'
 
 const ORIGIN = 'https://chat.example.com'
 const SECRET = 'very-private-prompt'
@@ -16,6 +17,8 @@ const env = {
   DAILY_LIMIT: '100',
   MONTHLY_LIMIT: '2000',
   USAGE_TABLE: 'usage',
+  BUDGET_TABLE: 'budget',
+  TESTER_BUDGET_USD: '5',
   // Usage records have their own tests (audit.test.ts).
   AUDIT_MODE: 'strict',
   STATUS_TABLE: 'status',
@@ -75,6 +78,7 @@ async function run(setup: Setup = {}) {
     // `dynamo` counts only the usage table: reading the model list is not a cost.
     dynamo: {
       send: async (command: { constructor: { name: string } }) => {
+        if (isBudget(command)) return {}
         if (command.constructor.name !== 'GetItemCommand') return dynamo(command)
         if (setup.statusFailure) throw setup.statusFailure
         const status = setup.status === undefined ? passed : setup.status

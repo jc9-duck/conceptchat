@@ -22,9 +22,13 @@ hosted_zone_id   = "your-hosted-zone-id"
 # google_client_id      = "your-google-client-id"
 # google_client_secret  = "your-google-client-secret"
 #
-# F-14: the one or two Google accounts that may sign in. Personal data: real
+# F-14: the Google accounts that may sign in, at most 10. Personal data: real
 # addresses only in your ignored terraform.tfvars, never in Git.
 # allowed_sign_in_emails = ["first-user@example.com", "second-user@example.com"]
+#
+# #228: what each user may spend on models and web searches, once. See
+# "Spending budgets" in infra/README.md.
+# tester_budget_usd = 5
 #
 # Sign in with Apple is optional and needs a paid Apple Developer membership.
 # enable_apple          = true

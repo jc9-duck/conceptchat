@@ -8,6 +8,7 @@ import { TOOL_TEST_VERSION, type Status } from '../src/models/status'
 import { allowedTools, cut, toCall } from '../src/tools/chat-tools'
 import { SERVERS } from '../src/tools/config'
 import { IDS, passed } from './offered'
+import { isBudget } from './fake-budget'
 
 const NOW = new Date('2026-12-28T12:00:00Z')
 const KEY = 'k'.repeat(64)
@@ -20,6 +21,8 @@ const env = {
   DAILY_LIMIT: '100',
   MONTHLY_LIMIT: '2000',
   USAGE_TABLE: 'usage',
+  BUDGET_TABLE: 'budget',
+  TESTER_BUDGET_USD: '5',
   // Usage records have their own tests (audit.test.ts).
   AUDIT_MODE: 'strict',
   STATUS_TABLE: 'status',
@@ -80,6 +83,7 @@ async function run(setup: Setup) {
       bedrock: { send: model } as unknown as Deps['bedrock'],
       dynamo: {
         send: async (command: { constructor: { name: string } }) => {
+          if (isBudget(command)) return {}
           if (command.constructor.name === 'GetItemCommand') {
             return { Item: { status: { S: JSON.stringify(setup.status ?? tested) } } }
           }

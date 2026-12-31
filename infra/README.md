@@ -30,7 +30,7 @@ Nothing here is tied to the original owner's domain or AWS account. Work from yo
    cp infra/dev/terraform.tfvars.example infra/dev/terraform.tfvars
    ```
 
-6. For sign-in and chat, set up [Google and the Cognito values](#sign-in-f-13-f-14-cognito-with-google-two-approved-users). Without `enable_cognito = true` you get only the static page, which says sign-in isn't set up.
+6. For sign-in and chat, set up [Google and the Cognito values](#sign-in-f-13-f-14-cognito-with-google-approved-users). Without `enable_cognito = true` you get only the static page, which says sign-in isn't set up.
 7. Run `bash infra/deploy.sh`, read the plan, and type `yes`. With Cognito on, this first deploy also asks every model, which is billed.
 8. With Cognito on, run it **a second time**: the web build needs addresses that exist only after the first apply.
 9. Open the address from `tofu -chdir=infra/dev output -raw site_url`, sign in, and pick a model. If none is offered, see [If no model is offered](#if-no-model-is-offered).
@@ -271,7 +271,7 @@ Also load the site in a browser and confirm the console shows no errors.
 
 **Performance and sustainability.** Compression, edge caching, and HTTP/3 are on, and nothing runs while idle. `PriceClass_All` uses every edge location; under the flat rate this adds no charge.
 
-## Sign-in (F-13, F-14): Cognito with Google, two approved users
+## Sign-in (F-13, F-14): Cognito with Google, approved users
 
 `dev/cognito.tf` defines a user pool (Essentials plan), a public app client, a Google identity provider, and the login domain. `dev/pre-sign-up.tf` defines the sign-up allowlist (F-14). Sign in with Apple is defined but off unless `enable_apple` is `true`; it is deferred (#125).
 
@@ -284,7 +284,7 @@ Cognito creates a user for any Google account that completes a federated sign-in
 - the trigger is a federated sign-up (`PreSignUp_ExternalProvider`);
 - the provider is Google (so Apple users are denied, even with `enable_apple`);
 - the email is verified;
-- the email is one of the one or two addresses in `allowed_sign_in_emails`, compared without regard to case. Aliases such as `name+tag@` and dot variants do not match.
+- the email is one of the addresses in `allowed_sign_in_emails` (at most 10), compared without regard to case. Aliases such as `name+tag@` and dot variants do not match.
 
 A missing or malformed list denies everyone, and so does a function that fails or cannot be invoked. The function links no accounts and never marks anything confirmed or verified. It logs only `allow` or `deny` and a reason code, never an address or username.
 
@@ -321,7 +321,7 @@ The commands in this runbook also load `~/.config/openchat/google-env.sh` if it 
 | `enable_cognito` | `true` |
 | `cognito_domain_prefix` | Your login prefix (not secret) |
 | `google_client_id`, `google_client_secret` | From the Google OAuth client |
-| `allowed_sign_in_emails` | The one or two Google addresses that may sign in, as `["...", "..."]`. **Personal data:** never in Git, issues, PRs, logs, or chat |
+| `allowed_sign_in_emails` | The Google addresses that may sign in, at most 10, as `["...", "..."]`. **Personal data:** never in Git, issues, PRs, logs, or chat |
 | `enable_apple` | `true` only if you set up Apple; the `apple_*` values are needed only then |
 | `apple_services_id`, `apple_team_id`, `apple_key_id` | From Apple Developer |
 | `apple_private_key` | Contents of the `.p8` file |
@@ -405,7 +405,7 @@ Do not paste callback addresses, tokens, user details, or your addresses into is
 
 ### Removing access
 
-Removing an address from the list does **not** affect a user who already exists. To remove one:
+Removing an address from the list does **not** affect a user who already exists. To stop their spending at once, without a deploy, [remove their budget](#spending-budgets-228). To remove one:
 
 1. Remove the address from `allowed_sign_in_emails` and apply, so the user cannot be created again. The list cannot be empty; to remove everyone, set `local.sign_in_allowed` to `false` instead.
 2. In the Cognito console, open the user, choose **Disable user access**, then **Sign out** of all sessions. A disabled user cannot sign in. Sign-out stops their refresh tokens.
@@ -595,6 +595,7 @@ Set these in `dev/terraform.tfvars` (or `TF_VAR_*`) and apply. No code change is
 | `chat_monthly_limit` | `2000` | Chats per UTC month. See [cost](../docs/cost.md#chat-f-29-f-30) before raising |
 | `chat_max_output_tokens` | `4096` | Longest reply, reasoning included |
 | `chat_reserved_concurrency` | `-1` | Most chats at once; `-1` reserves nothing |
+| `tester_budget_usd` | `5` | What each user may spend, once ([spending budgets](#spending-budgets-228)) |
 | `usage_audit_mode` | `metadata` | `strict` writes no usage record ([what is kept](../docs/data-kept.md)) |
 | `usage_audit_retention_days` | `90` | Days a per-reply usage record is kept; applies to new ones |
 
@@ -669,7 +670,7 @@ Not verified: **Stop** and **New chat** against the deployed API, the daily and 
 
 ### Turning chat off, and recovery
 
-Set `chat_enabled = false` and apply; this also stops the model check's calls. To stop chat at once without applying, set the function's reserved concurrency to 0 (`aws lambda put-function-concurrency --function-name openchat-dev-api-chat --reserved-concurrent-executions 0`); the next apply puts it back. To reset a count, delete its item from the table.
+Set `chat_enabled = false` and apply; this also stops the model check's calls. To stop chat at once without applying, set the function's reserved concurrency to 0 (`aws lambda put-function-concurrency --function-name openchat-dev-api-chat --reserved-concurrent-executions 0`); the next apply puts it back. To reset a count, delete its item from the table. To stop one person's chats without applying, [remove their budget](#spending-budgets-228).
 
 ## Usage records (#254)
 
@@ -692,6 +693,62 @@ After merge, from `main`: `bash infra/deploy.sh`. Read the plan: expect the new 
 The user ID is the Cognito `sub`; `aws cognito-idp list-users --user-pool-id "$(tofu -chdir=infra/dev output -raw cognito_user_pool_id)"` shows whose it is.
 
 **Rolling back** to the earlier code leaves the records to expire. To remove the table itself, turn off its deletion protection first.
+
+## Spending budgets (#228)
+
+Every account has a **one-time budget for model calls and web searches**, USD 5 unless you change `tester_budget_usd`. It does not renew. It is given at the account's first chat, and **your own account has one too until you exempt it**. **Not applied yet.** No fixed cost: one on-demand table, `openchat-dev-tester-budget`.
+
+Before each request the server takes the most that request could cost, and gives back what was not used. So requests made at once cannot overspend, and someone with a few cents left can be refused before reaching zero. A refused message says so, and uses none of the shared chat count. If the budget cannot be read or written, chat is refused.
+
+**What a budget does not cover**, so these are on top of it: saved conversations and memories (storage and KMS requests), each KMS key (about USD 1 a month for each user who can save, used or not), Lambda, API Gateway, DynamoDB, logs, tool Gateway calls, and the daily model check. It counts from list prices, so it is an estimate, not your bill. The [shared chat caps](#chat-f-29-f-30) still apply: they and the request rate (one chat every 10 seconds) are for **everyone together**, so one person can use up the day.
+
+### After the first deploy
+
+From `main`: `bash infra/deploy.sh`. Read the plan: expect the new table and output, changes to the policies of the chat and model list roles, those two functions, the pre-sign-up function, and the site. Nothing should be destroyed or replaced. Then, **straight away**, exempt your own account:
+
+```bash
+export AWS_PROFILE=your-sso-profile
+aws sso login
+pool="$(tofu -chdir=infra/dev output -raw cognito_user_pool_id)"
+aws cognito-idp list-users --user-pool-id "$pool" --query 'Users[].{email:Attributes[?Name==`email`].Value|[0],sub:Attributes[?Name==`sub`].Value|[0]}' --output table
+cd src/api && npm ci
+table="$(tofu -chdir=../../infra/dev output -raw tester_budget_table_name)"
+npm run budget -- "$table" exempt <your sub>
+```
+
+The list shows names and addresses: keep it out of Git, issues, and chat.
+
+### Add a tester
+
+1. Add their Google address to `allowed_sign_in_emails` in the ignored `infra/dev/terraform.tfvars` (at most 10, yours included).
+2. `bash infra/deploy.sh`, with your Google values loaded as [above](#plan-and-apply). Expect a change to the pre-sign-up function's settings, and nothing destroyed.
+3. Send them the site's address. They sign in with that Google account and get USD 5 at their first message. **Chat only:** without a [`conversation_users` slot](#saved-conversations-139) they have no key, so nothing of theirs is saved, no key is billed, and the app says saving isn't available.
+4. To give a different amount, take their `sub` from the list above (they appear after their first sign-in) and `set` it.
+
+### Commands
+
+Run from `src/api` with your AWS credentials, `table` as above:
+
+| Command | Effect |
+| --- | --- |
+| `npm run budget -- "$table" list` | Each user's amount left, granted, and spent. A user appears after their first chat or a command |
+| `npm run budget -- "$table" set <sub> 10` | Their whole budget becomes USD 10, including what they have spent |
+| `npm run budget -- "$table" add <sub> 5` | Tops up by USD 5. Needs an existing budget |
+| `npm run budget -- "$table" remove <sub>` | Nothing left; they are not given a new one. A reply running just then can give back a few unused cents |
+| `npm run budget -- "$table" exempt <sub>` | No limit. `set` or `add` ends it |
+
+A user who is deleted in Cognito and signs up again gets a new `sub`, and so a new budget. Disable instead of deleting ([Removing access](#removing-access)).
+
+### Check after the deploy
+
+1. Sign in as yourself, before exempting: the composer area shows **Spending budget: $5.00 left of $5.00**. Send a message; the figure stays or drops by a cent. After `exempt` and a reload, the line is gone and chat works.
+2. Sign in with a tester account (or a second account of yours). It can chat; saving, saved conversations, and memory say they aren't available, and no reply says memory failed.
+3. `set <their sub> 0`, then send as them: the message is refused and says the budget is used up. `list` shows USD 0.00 left, and the daily chat count did not go up.
+4. `set <their sub> 5`: the next message works.
+5. With web search on, approve one search as the tester: `list` shows at least USD 0.007 more spent.
+6. The chat function's log holds no `chat_failed: budget` or `chat_budget: not_corrected` line.
+
+**Rolling back** to the earlier code leaves the table in place and unused. To remove it, turn off its deletion protection first.
 
 ## Model check (#154, #162)
 

@@ -29,7 +29,7 @@ The gaps with the worst outcome if they go wrong, and where each is tracked. The
 | A compromised chat function could reach the saved data of a user who uses memory | #210, #6 |
 | A compromised dependency would run with the owner's AWS rights during a deploy | #177, #6 |
 | An unreviewed change can reach `main`, and an agent's limits are partly only instructions | #7 |
-| The cap counts chats, not money; one user can use all of it; the worst month is over the budget (up to about USD 55 with today's models); the cap has not been tried live | #160, #36, #178 |
+| The shared cap counts chats, not money, and one user can use all of it (each account's money is limited by its budget, #228, unless exempt); the worst month is over the budget (up to about USD 55 with today's models); the cap has not been tried live | #160, #36, #178 |
 | Web search's controls have mostly not been tried live; queries leave outside Zero Data Retention, web pages can mislead the model, and anyone in the account allowed to call the Gateway can search outside the caps. A clickable source is only "not known bad" | #244 |
 | Text from a tool can mislead the model; most tool controls have not been tried live | #197, #196 |
 | Memory's tamper and delete controls have not been tried live | #209 |
@@ -92,7 +92,8 @@ Lines a request crosses:
 
 | Threat | What stops it today | What does not | Tested |
 | --- | --- | --- | --- |
-| Endless chats | A shared daily and monthly count, taken before the model is called; if counting fails, nothing is called (`usage.ts`, `chat.test.ts`) | One user can use everyone's allowance (#160). It counts chats, not money | **Code**; not live (#178) |
+| One account spends without limit | A one-time budget per account, in money, taken in one conditional write before any model or search call; chat is refused if it cannot be read or written; the user ID comes only from the token (`budget.ts`, `budget.test.ts`) | Exempt accounts have no limit. It is an estimate from list prices and leaves out saving, memory, keys and other AWS costs. A new Cognito user (deleted and signed up again) gets a new budget. The chat role can update any user's item, so a compromised function could restore a budget | **Code**; not live |
+| Endless chats | A shared daily and monthly count, taken before the model is called; if counting fails, nothing is called (`usage.ts`, `chat.test.ts`) | One user can use everyone's allowance, within their budget (#160). It counts chats, not money | **Code**; not live (#178) |
 | One very expensive chat | 32 KB request (64 KB when continuing a tool reply), 20 messages, output limit set by the server, a price ceiling on offered models (conversation only), 180-second timeout (`limits.ts`, `discovery.ts`, `api.tf`) | Tool results (up to 24 KB) and memory (up to 10,000 characters, about 30 KB) add input, and the price ceiling counts neither (#217). A stopped or abandoned reply still counts and may still be billed: [Lambda does not stop a streamed function when the client disconnects](https://docs.aws.amazon.com/lambda/latest/dg/configuration-response-streaming.html) | Limits **Code** |
 | Choosing a model or setting the owner did not offer | Only a model and level from the last check; anything else is refused before counting (`handle.ts`, `discovery.test.ts`) | IAM is broader than the offered list: it allows each approved family (#179) | **Code** |
 | Spending outside the cap | Otherwise only the model check (daily, on the deploy that creates it, or with `--check-models`) and the owner's probe scripts call models (`model-check.tf`, `deploy.sh`, AGENTS.md) | Their cost is not counted, tool tests included. Probes run with the owner's own rights | **No** |

@@ -22,6 +22,7 @@ export type Route =
 /** The codes the app itself uses. Anything else is reported as `failed`. */
 const CODES = [
   'broken',
+  'budget_used',
   'day_limit',
   'delete_incomplete',
   'disabled',

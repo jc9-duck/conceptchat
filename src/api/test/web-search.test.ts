@@ -13,6 +13,7 @@ import type { DomainCheck, Verdict } from '../src/tools/domain-check'
 import { gatewayClient } from '../src/tools/gateway'
 import { offeredServers, publishedDate, searchNote, searchOutput, searchServer, sourceUrl } from '../src/tools/web-search'
 import { passed } from './offered'
+import { isBudget } from './fake-budget'
 
 const NOW = new Date('2026-12-30T12:00:00Z')
 const SEARCH = 'web-search___WebSearch'
@@ -23,6 +24,8 @@ const env: Record<string, string> = {
   DAILY_LIMIT: '100',
   MONTHLY_LIMIT: '2000',
   USAGE_TABLE: 'usage',
+  BUDGET_TABLE: 'budget',
+  TESTER_BUDGET_USD: '5',
   // Usage records have their own tests (audit.test.ts).
   AUDIT_MODE: 'strict',
   STATUS_TABLE: 'status',
@@ -93,6 +96,7 @@ async function run(setup: Setup) {
       bedrock: { send: model } as unknown as Deps['bedrock'],
       dynamo: {
         send: async (command: { constructor: { name: string }; input: never }) => {
+          if (isBudget(command)) return {}
           if (command.constructor.name === 'GetItemCommand') return { Item: { status: { S: JSON.stringify(tested) } } }
           const { TransactItems } = command.input as { TransactItems: { Update: { Key: { period: { S: string } } } }[] }
           const periods = TransactItems.map((item) => item.Update.Key.period.S)
