@@ -1,6 +1,6 @@
 # Cost inventory
 
-What OpenChat is expected to be charged for. **In the owner's deployment, the OpenTofu state bucket, static frontend, Cognito sign-in, the base API, chat (F-29, F-30), saved conversations (#139), the model check, the tools Gateway (#150), memory (#165), and web search (#46, 2026-12-30) have been applied.** No costs have been measured per service: every figure here is an expectation. It lists cost drivers from the approved plan; check the linked AWS pricing pages for current rates and free-tier terms. Update it in the same PR as any change that adds a cost driver.
+What OpenChat is expected to be charged for. **In the owner's deployment, the OpenTofu state bucket, static frontend, Cognito sign-in, the base API, chat (F-29, F-30), saved conversations (#139), the model check, the tools Gateway (#150), memory (#165), web search (#46, 2026-12-30), usage records (#254), and the check of result sites (#245) have been applied.** No costs have been measured per service: every figure here is an expectation. It lists cost drivers from the approved plan; check the linked AWS pricing pages for current rates and free-tier terms. Update it in the same PR as any change that adds a cost driver.
 
 ## Inventory
 
@@ -50,7 +50,7 @@ Nothing added is billed while idle. New: one function, one on-demand DynamoDB ta
 
 **Usage records (#254)** add one on-demand table and no fixed charge: no point-in-time recovery, streams, or index. Each model request takes about 8 write units in all (two items, written twice, at double rate in a transaction), so 2,000 requests a month are about 16,000, around USD 0.01 at USD 0.625 per million ([pricing](https://aws.amazon.com/dynamodb/pricing/on-demand/), not measured). Records are a few hundred bytes and expire after 90 days; the totals are one item per user.
 
-**Spending budgets (#228)** add one on-demand table and no fixed charge. Each model request adds two transactional writes of one item (4 write units) and about one read, well under a US cent a month at the chat cap.
+**Spending budgets (#228)** add one on-demand table and no fixed charge. **Not deployed yet.** Each model request adds two transactional writes of one item (4 write units) and about one read, well under a US cent a month at the chat cap.
 
 Each account may spend USD 5 once on models and searches (`tester_budget_usd`), so nine testers are at most about USD 45 in all, however long the test runs. The shared caps below still apply, and an exempt account is limited only by them. A budget does not cover saving, memory, KMS keys, or any other AWS cost, and is counted from list prices.
 
