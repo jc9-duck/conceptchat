@@ -4,7 +4,7 @@ ConceptChat (formerly OpenChat) is a working name.
 
 ConceptChat is a public, open-source reference implementation for running a ChatGPT/Claude-style chat experience without depending on closed consumer AI products.
 
-**Status: proof of concept.** Working today: Google sign-in limited to approved accounts, streamed chat with a choice of [open-weight models](config/README.md) that the app finds and tests on Amazon Bedrock (the newest working NVIDIA Nemotron by default), a daily and monthly chat cap, memories you add yourself, opt-in saving of conversations behind a Zero Data Retention toggle, and, if the deployer turns them on, [tools from approved MCP servers](docs/mcp-tools-design.md) and [web search](docs/web-search-design.md) (AWS's Web Search, outside Zero Data Retention), where each call and each query waits for the user's approval. The owner's copy is deployed; see [current status](#current-status). GitHub Actions checks pull requests but deploys nothing.
+**Status: proof of concept.** Working today: Google sign-in limited to approved accounts, streamed chat with a choice of [open-weight models](config/README.md) that the app finds and tests on Amazon Bedrock (the newest working NVIDIA Nemotron by default), a daily and monthly chat cap, memories you add yourself, opt-in saving of conversations behind a Zero Data Retention toggle, and, if the deployer turns them on, [tools from approved MCP servers](docs/mcp-tools-design.md) and [web search](docs/web-search-design.md) (AWS's Web Search, outside Zero Data Retention), where each call and each query waits for the user's approval. The owner's copy is deployed; see [current status](#current-status). What is left before a first release is on the [v1.0.0 checklist](https://github.com/jc9-duck/conceptchat/issues/273). GitHub Actions checks pull requests but deploys nothing.
 
 **Not yet proven.** These are built, but not shown to work live:
 
@@ -13,6 +13,7 @@ ConceptChat is a public, open-source reference implementation for running a Chat
 - **Two real users kept apart:** never tried, for saved conversations, memories, or tools ([#145](https://github.com/jc9-duck/conceptchat/issues/145), [#196](https://github.com/jc9-duck/conceptchat/issues/196), [#209](https://github.com/jc9-duck/conceptchat/issues/209)).
 - **Saving across two devices:** not tested ([#196](https://github.com/jc9-duck/conceptchat/issues/196), [web app checks](infra/README.md#check-the-web-app)).
 - **Memory:** none of its live checks is recorded ([#209](https://github.com/jc9-duck/conceptchat/issues/209)).
+- **Spending budgets and usage records:** their [live checks](infra/README.md#spending-budgets-228) are not recorded, including a refusal when a budget is used up.
 
 The [threat model](docs/threat-model.md#highest-risks) lists the other gaps.
 
@@ -74,21 +75,24 @@ ConceptChat is an educational artifact, not a commercial competitor. It is inten
 - A public delivery process using GitHub Projects, issues, pull requests, and AI-assisted Claude Code and OpenCode sessions.
 - Small, reviewable, demonstrable feature increments, with decisions, trade-offs, and limitations documented along the way.
 
-The first release is intentionally bounded: responsive text chat for two approved demo identities, with classic chat behaviors such as stop, copy, and last-response regeneration. A saved conversation is titled with the start of its first message; generated titles are planned ([#56](https://github.com/jc9-duck/conceptchat/issues/56)). Tools from approved MCP servers (#150), memory (#165) and web search (#46) were added after that plan. Native applications, arbitrary tools chosen by users, file uploads, RAG, image generation, and public self-service registration are outside the initial MVP.
+The first release is intentionally bounded: responsive text chat for a few approved accounts (two demo identities in the plan, at most 10 since #228), with classic chat behaviors such as stop, copy, and last-response regeneration. A saved conversation is titled with the start of its first message; generated titles are planned ([#56](https://github.com/jc9-duck/conceptchat/issues/56)). Tools from approved MCP servers (#150), memory (#165) and web search (#46) were added after that plan. Native applications, arbitrary tools chosen by users, file uploads, RAG, image generation, and public self-service registration are outside the initial MVP.
 
 ## Current status
 
 | Area | State |
 | --- | --- |
-| [Site](infra/README.md#static-frontend-f-12) on CloudFront (Free plan) with WAF, custom domain or CloudFront address | Deployed with a custom domain. The CloudFront address mode has not been deployed |
+| [Site](infra/README.md#static-frontend-f-12) on CloudFront (Free plan) with WAF, custom domain or CloudFront address | Deployed with a custom domain. The owner confirmed on 2026-12-31 that the site works at its new address. The CloudFront address mode has not been deployed |
 | [Sign-in](infra/README.md#sign-in-f-13-f-14-cognito-with-google-approved-users) with Google through Cognito, with an allowlist | Deployed. Sign in with Apple is defined but off |
 | [API](src/api/README.md) and [streamed chat](infra/README.md#chat-f-29-f-30) with a [model picker](config/README.md) and a spending cap | Deployed |
-| [Saved conversations](infra/README.md#saved-conversations-139), one KMS key per user ([ADR 0001](docs/adr/0001-zero-data-retention.md)) | Deployed on 2026-12-27. The backend was [tested live](infra/README.md#live-smoke-test); the owner confirmed saving works in the [web UI](src/web/README.md#saving-and-zero-data-retention). A second device and a second user have not been tested. Setting up new users automatically is [proposed](docs/automatic-user-setup-design.md) (#234), not built |
+| [Saved conversations](infra/README.md#saved-conversations-139), one KMS key per user ([ADR 0001](docs/adr/0001-zero-data-retention.md)) | Deployed on 2026-12-27. The backend was [tested live](infra/README.md#live-smoke-test); the owner confirmed saving works in the [web UI](src/web/README.md#saving-and-zero-data-retention). A second device and a second user have not been tested. A delete now also cleans up after a save that raced it (#180): automated tests only. Setting up new users automatically is [proposed](docs/automatic-user-setup-design.md) (#234), not built |
 | [Memory](src/web/README.md#memory): things you ask it to remember, signed and encrypted with your key (#165) | Deployed on 2026-12-29 (owner). Its [live checks](infra/README.md#memory-165) are not recorded |
 | [Deployed version](infra/README.md#deployed-version-151) shown in the app and at `/version.json` (#151) | Deployed |
 | [Daily model check](config/README.md#daily-check) that leaves failing models out of the picker (#154) | Deployed |
 | [Discovery of open-weight models](config/README.md#which-models-are-offered), with no hand-picked list (#162, #171), grouped by publisher | Deployed |
 | Markdown rendering, copy, last-reply regeneration, and [light and dark mode](src/web/README.md#light-and-dark-257) | Deployed |
+| Notices behind icons, and a shield button for Zero Data Retention that works like the web search button (#263, #272) | Deployed on 2026-12-31. The owner says the new screen looks better; each control has not been checked live |
+| [Deployment email](infra/README.md#deployment-email-269) to the alarm subscribers (#269) | The owner received one on 2026-12-31 |
+| [Installs and builds during a deploy run without the AWS session](infra/README.md#deploy-or-update) (#177) | In `deploy.sh`. Sandboxed on macOS only; covered by [tests](tests/infra/isolate.test.mjs), with the sandbox test run only on macOS |
 | [Tools from MCP servers](docs/mcp-tools-design.md) with approval of each call (#150), off unless the deployer sets [`tools_enabled`](infra/README.md#tools-gateway-150) | Deployed with the AWS Knowledge server; tool calls made in the app. Saving tool calls has not been tested live. [Live checks](https://github.com/jc9-duck/conceptchat/issues/196) are open |
 | [Web search](docs/web-search-design.md) with approval of each query (#46), off unless the deployer sets [`web_search_enabled`](infra/README.md#web-search-241) | Deployed on 2026-12-30 (version 0.48.2) and on in the owner's copy. The owner's `search:check` made one search through the Gateway. The owner also searched from the app while signed in; the other [live checks](https://github.com/jc9-duck/conceptchat/issues/244) are open. The [check of result sites](docs/web-search-design.md#the-check-of-the-sites-245) (#245, deployed 2026-12-30) and [refusing a blocked site](docs/web-search-design.md#refusing-a-blocked-site-262) (#262, deployed 2026-12-31, version 0.50.3) work for the owner: a named piracy site was refused, and sources that passed showed as checked |
 | [One-time spending budget per account](infra/README.md#spending-budgets-228) (#228), and up to 10 sign-in accounts | Deployed on 2026-12-31 (version 0.51.0); a refusal and the amount taken have not been checked live |
@@ -111,7 +115,7 @@ This is not a click-by-click guide, because these screens change. Follow each pr
 
 ![As-built architecture. The browser loads the app through CloudFront and WAF from a private S3 bucket, signs in with Google through Cognito, loads the user's profile picture from Google, and calls API Gateway. A chat Lambda takes each request from the user's spending budget, counts each chat and each search, records its usage without content, calls Amazon Bedrock, reads the user's memories, and, after the user approves a call, reaches the AWS Knowledge MCP server or the AWS Web Search tool through an AgentCore Gateway, and checks the sites in search results with Cloudflare and domain registries. A conversations Lambda stores saved chats and memories in DynamoDB and S3 under a KMS key for each user, using a role the user's own ID token unlocks. A daily model check decides which models are offered.](docs/architecture/implemented.svg)
 
-This is what the code creates; [current status](#current-status) says what is deployed. The live site's `/version.json` reported 0.50.3 (commit `ac56ff4`) on 2026-12-31. See [the diagram's text version and source](docs/architecture/README.md).
+This is what the code creates; [current status](#current-status) says what is deployed. The live site's `/version.json` reported 0.51.7 (commit `0faac88`) on 2026-12-31. See [the diagram's text version and source](docs/architecture/README.md).
 
 | Area | Approach |
 | --- | --- |
