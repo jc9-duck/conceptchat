@@ -170,7 +170,7 @@ Permissions live in `opencode.jsonc` as one small shared policy (issue #88). The
 
 ## Version numbers
 
-Versions are `0.y.z`, computed from Git by `infra/version.mjs` (#151, #251); no file holds them. `y` goes up only for a new feature, once per feature. Everything else raises `z`, the default. Add the line `Release: minor` to a commit message only when the scoped issue is a new feature or says so, and say so in the PR. See [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers).
+Versions are `x.y.z`, computed from Git by `infra/version.mjs` (#151, #251); no file holds them. `x` is 0 until the owner releases 1.0.0 ([releasing](docs/releases/README.md), #42): never add `Release: major` yourself, and never start a line of a commit message with it unless the owner asks for that release. `y` goes up only for a new feature, once per feature. Everything else raises `z`, the default. Add the line `Release: minor` to a commit message only when the scoped issue is a new feature or says so, and say so in the PR. See [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers).
 
 ## Verification expectations
 
