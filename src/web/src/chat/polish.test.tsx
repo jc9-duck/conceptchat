@@ -259,9 +259,11 @@ test('untrusted markup stays inert: no HTML, no images, only safe links', () => 
 
 test('a reply too deeply nested to render is shown as text', () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  const { container } = render(<Markdown text={`${'>'.repeat(20_000)} deep`} />)
+  // Rendering overflows the stack from about 2,000 levels. Far deeper only makes
+  // the parse slow enough to time out in a full run.
+  const { container } = render(<Markdown text={`${'>'.repeat(5_000)} deep`} />)
 
-  expect(container).toHaveTextContent('deep')
+  expect(container.querySelector('.message-text')).toHaveTextContent('deep')
 })
 
 const unavailable = () => json(502, { code: 'model_unavailable' })
