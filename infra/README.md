@@ -1,6 +1,6 @@
 # OpenTofu configuration
 
-**Status of the owner's deployment:** the live site's `/version.json` reported version 0.51.7 (commit `0faac88`) on 2026-12-31. The owner confirmed that day that the site works at its new address. Applied does not mean tested. Dated records below say what was checked. A new copy starts at [Deploy your own copy](#deploy-your-own-copy).
+**Status of the owner's deployment:** the live site's `/version.json` reported version 0.51.7 (commit `0faac88`) on 2026-12-31. The owner confirmed that day that the site works at its new address. Applied does not mean tested. Dated records below say what was checked. A new copy starts at [Deploy your own copy](#deploy-your-own-copy). Running, revoking, incidents, and teardown: [operations guide](../docs/operations.md).
 
 | Directory | Purpose | State key |
 | --- | --- | --- |
@@ -416,7 +416,7 @@ Removing an address from the list does **not** affect a user who already exists.
 
 1. Remove the address from `allowed_sign_in_emails` and apply, so the user cannot be created again. The list cannot be empty; to remove everyone, set `local.sign_in_allowed` to `false` instead.
 2. In the Cognito console, open the user, choose **Disable user access**, then **Sign out** of all sessions. A disabled user cannot sign in. Sign-out stops their refresh tokens.
-3. A service that checks tokens locally still accepts an already-issued access or ID token until it expires (at most 15 minutes).
+3. A service that checks tokens locally still accepts an already-issued access or ID token until it expires (at most 15 minutes). AWS credentials the user obtained directly with their ID token last up to an hour, and reach only their own data ([more](../docs/operations.md#revoking-a-user)).
 
 Prefer disabling to deleting. The user's `sub` will be the tenant identifier, and a deleted user who signs in again gets a new one. If you do delete, finish step 1 first, or the next sign-in recreates the user.
 
@@ -608,7 +608,7 @@ Not verified: sign-in from a local dev server, the browser console on the live p
 - **Throttling.** Per method (every method except `POST /chat`, which is [lower](#settings)): 2 requests a second (burst 10) live, 1 (burst 5) local. It bounds cost and load for everyone together, so heavy abuse of `/health` or the API can also throttle real use. There is no WAF on the API.
 - **Logging.** Access logs hold request ID, time, method, route, status, size, latency, and error type, for 14 days. No addresses, headers, query strings, or bodies. Execution logging and data tracing are off.
 - **Endpoints.** The default `execute-api` addresses are public; there is no custom API domain.
-- **Recovery.** To roll back, revert on `main` and run `deploy.sh`. To close the API quickly, set both throttle limits in `api.tf` to 0 and apply.
+- **Recovery.** To roll back, revert on `main` and run `deploy.sh`. To close the API quickly, set all four limits of each API in `api.tf` (`rate_limit`, `burst`, `chat_rate_limit`, `chat_burst`) to 0 and apply; `POST /chat` has its own, so the first two do not close it.
 
 ## Chat (F-29, F-30)
 
@@ -1033,7 +1033,7 @@ owner_tag        = "<the Owner tag your resources already have>"
    tofu -chdir=infra/dev init -backend-config=../backend.hcl
    ```
 
-2. Turn off the guards. Add `conversation_teardown = true` to `terraform.tfvars`. In `infra/dev`, delete every `prevent_destroy = true` line (`grep -rn prevent_destroy infra/dev` lists them), in `cognito.tf` set `deletion_protection = "INACTIVE"`, and in `chat.tf` set `deletion_protection_enabled = false`. Then apply, after reading the plan. It also publishes the plain build from step 1, so the site stops working here.
+2. Turn off the guards. Add `conversation_teardown = true` to `terraform.tfvars`. In `infra/dev`, delete every `prevent_destroy = true` line (`grep -rn prevent_destroy infra/dev` lists them), in `cognito.tf` set `deletion_protection = "INACTIVE"`, and in `chat.tf` set both `deletion_protection_enabled` lines to `false`. Then apply, after reading the plan. It also publishes the plain build from step 1, so the site stops working here.
 
    ```bash
    tofu -chdir=infra/dev apply
@@ -1060,13 +1060,14 @@ owner_tag        = "<the Owner tag your resources already have>"
 
    Destroying the subscription cancels the [CloudFront Free plan](#if-the-subscription-fails), which AWS does immediately. If the distribution or web ACL still cannot be deleted, cancel the plan in the CloudFront console and run it again. KMS keys are deleted after a 30-day wait, and are not billed while waiting. A key you brought yourself is not touched. The API Gateway logging setting for the Region is cleared, which affects any other API in the account.
 
-5. Remove the state bucket, **only after step 4 succeeds**, because it holds that state. First move the bootstrap state back to a local file. Use the bucket name in `infra/backend.hcl`:
+5. Remove the state bucket, **only after step 4 succeeds** and `tofu -chdir=infra/dev state list` prints nothing, because the bucket holds that state. First move the bootstrap state back to a local file. In a new checkout, first recreate `backend.tf` and run `init` ([how](#using-a-new-checkout)). Use the bucket name in `infra/backend.hcl`:
 
    ```bash
    cd infra/bootstrap
    export TF_VAR_state_bucket_name="your-state-bucket-name"
    rm backend.tf
    tofu init -migrate-state   # answer yes
+   tofu state list            # must list the aws_s3_bucket* resources; if not, stop
    bucket="$TF_VAR_state_bucket_name"
    while batch="$(aws s3api list-object-versions --bucket "$bucket" --max-keys 500 --no-paginate --output json \
      --query '{Objects: [Versions[], DeleteMarkers[]][].{Key: Key, VersionId: VersionId}}')" &&
