@@ -85,7 +85,7 @@ Lines a request crosses:
 | Using the wrong kind of token, or another app's | The route requires a scope, and the code requires an access token for this client (`claims.ts`, `handlers.test.ts`) | | ID token **Live**; another client is Code only |
 | Naming another user in a request | Identity comes only from verified claims; unexpected fields are refused (`claims.ts`, `limits.ts`) | | **Code** |
 | Another website calling the API in a user's browser | Each API allows one origin; tokens are sent as headers, not cookies (`http.ts`, `api.tf`) | CORS does not limit non-browser clients; tokens do | Foreign origin **Live** on 2026-12-25; `X-Id-Token` on `/chat` is newer |
-| A connection with an old TLS version | The APIs require TLS 1.2 or later (`api.tf`, #218) | Not yet deployed or checked | **No** |
+| A connection with an old TLS version | The APIs require TLS 1.2 or later (`api.tf`, #218) | Deployed on 2026-12-31 (version 0.54.0); what the API accepts has not been checked | **No** |
 | Leaking detail in errors or logs | Fixed codes only; access logs hold no headers, bodies or addresses (`handle.ts`, `api.tf`, `chat.test.ts`) | | Access log **Live**; function logs are Code |
 | Flooding the API | Per-method throttles (`api.tf`); chat's burst is 8 (live) and 6 (local) with tools or web search on | They are shared by everyone, so heavy traffic can affect real use, and they are [not a spending cap](cost.md#budgets-are-not-a-spending-cap). No WAF on the API (#36, #160) | **No** |
 
