@@ -2,7 +2,7 @@
 // that nothing but a problem is written under the box.
 import { canSearch, searchOn, type ChatStore, type Snapshot } from '../chat/store'
 import { SEARCH_ID } from '../chat/tools'
-import { saveAttention } from './panels'
+import { cannotSave, saveAttention } from './panels'
 
 /**
  * The first press turns web search on and shows what that means. Later presses
@@ -28,7 +28,7 @@ export function SearchButton({
   return (
     <button
       type="button"
-      className={on ? 'icon-button icon-button-search pulse' : 'icon-button'}
+      className={on ? 'icon-button icon-button-amber pulse' : 'icon-button'}
       aria-expanded={open}
       aria-label={label}
       title={on ? 'Web search is on' : 'Web search'}
@@ -46,22 +46,34 @@ export function SearchButton({
   )
 }
 
-/** Filled while Zero Data Retention is on. A dot says there is something to read. */
+/**
+ * Like the globe: the first press in an empty chat turns Zero Data Retention
+ * off, so that the chat is saved, and shows what that means. It never turns it
+ * on, which deletes a copy, and never stores messages already there. Filled
+ * while on; a dot says there is something to read.
+ */
 export function PrivacyButton({
+  store,
   state,
   open,
   seen,
   onPress,
 }: {
+  store: ChatStore
   state: Snapshot
   open: boolean
   seen: boolean
   onPress: () => void
 }) {
   const on = state.retention === 'on'
+  const off = state.retention === 'off'
   const attention = saveAttention(state)
   const words = on ? 'Zero Data Retention is on' : 'Zero Data Retention is off'
-  const className = ['icon-button', on && 'icon-button-private', attention && 'pulse'].filter(Boolean).join(' ')
+  const startsSaving =
+    !seen && on && state.messages.length === 0 && state.busy === null && !cannotSave(state) && state.notice === null
+  const className = ['icon-button', on && 'icon-button-private', off && 'icon-button-amber', (off || attention) && 'pulse']
+    .filter(Boolean)
+    .join(' ')
   return (
     <button
       type="button"
@@ -69,11 +81,15 @@ export function PrivacyButton({
       aria-expanded={open}
       aria-label={`Privacy: ${words}. Details`}
       title={words}
-      onClick={onPress}
+      onClick={() => {
+        if (startsSaving) store.toggleRetention()
+        onPress()
+      }}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M12 3l8 3v6c0 4.6-3.3 8-8 9-4.7-1-8-4.4-8-9V6z" />
       </svg>
+      {off && !attention && <span>Saved</span>}
       {(attention || !seen) && <span className="icon-dot" aria-hidden="true" />}
     </button>
   )

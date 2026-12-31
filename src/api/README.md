@@ -219,7 +219,7 @@ The heaviest reply (five calls at these limits and 8,000 characters of text) is 
 | `conversation_max_bytes`, per request | 393,216 |
 | `conversation_max_versions`, saves of one conversation | 200 |
 
-**Order of a save:** record a new conversation first, so no content is ever unlisted; write the object; then point the entry at that version, only if the entry is unchanged. **Order of a delete:** mark the entry, creating it if there is none, remove every version, then replace the entry with a marker holding only the ID. Saving a deleted ID gives `404 not_found`, or `409` while the delete is still running ([why](../../docs/adr/0001-zero-data-retention.md)).
+**Order of a save:** record a new conversation first, so no content is ever unlisted; write the object; then point the entry at that version, only if the entry is unchanged. **Order of a delete:** mark the entry, creating it if there is none, remove every version, then replace the entry with a marker holding only the ID. A save that raced a delete can leave a version behind, so listing also removes anything stored under a deleted ID. A failure there is logged as `conversations: orphan_version` and does not fail the list. Saving a deleted ID gives `404 not_found`, or `409` while the delete is still running ([why](../../docs/adr/0001-zero-data-retention.md)).
 
 ## Adding a route
 

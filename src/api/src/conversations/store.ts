@@ -117,7 +117,8 @@ function live(entry: Entry | null): Live {
   return entry as Live
 }
 
-async function allEntries(store: Store): Promise<Live[]> {
+/** Every conversation not deleted. `deleted`, if given, collects the IDs of those that were. */
+async function allEntries(store: Store, deleted?: Set<string>): Promise<Live[]> {
   const entries: Live[] = []
   let start: Record<string, AttributeValue> | undefined
   do {
@@ -132,10 +133,11 @@ async function allEntries(store: Store): Promise<Live[]> {
       }),
     )
     // Memories share the table and are not conversations, nor are deleted ones.
-    const conversations = (page.Items ?? []).filter(
-      (item) => !item.id.S!.startsWith(MEMORY_PREFIX) && item.state.S !== 'deleted',
-    )
-    entries.push(...(conversations.map(toEntry) as Live[]))
+    for (const item of page.Items ?? []) {
+      if (item.id.S!.startsWith(MEMORY_PREFIX)) continue
+      if (item.state.S === 'deleted') deleted?.add(item.id.S!)
+      else entries.push(toEntry(item) as Live)
+    }
     start = page.LastEvaluatedKey
   } while (start)
   return entries
@@ -151,9 +153,64 @@ async function unseal(store: Store, entry: Entry): Promise<Sealed> {
   return sealed
 }
 
+type ObjectVersion = { Key: string; VersionId: string }
+
+/** Every version and delete marker of the objects whose key starts with `prefix`. */
+async function versionsUnder(store: Store, prefix: string): Promise<ObjectVersion[]> {
+  const found: ObjectVersion[] = []
+  let keyMarker: string | undefined
+  let versionMarker: string | undefined
+  do {
+    const page = await store.s3.send(
+      new ListObjectVersionsCommand({ Bucket: store.bucket, Prefix: prefix, KeyMarker: keyMarker, VersionIdMarker: versionMarker }),
+    )
+    for (const item of [...(page.Versions ?? []), ...(page.DeleteMarkers ?? [])]) {
+      found.push({ Key: item.Key!, VersionId: item.VersionId! })
+    }
+    keyMarker = page.IsTruncated ? page.NextKeyMarker : undefined
+    versionMarker = page.IsTruncated ? page.NextVersionIdMarker : undefined
+  } while (keyMarker)
+  return found
+}
+
+async function versionsOf(store: Store, id: string): Promise<ObjectVersion[]> {
+  const key = objectKey(store, id)
+  return (await versionsUnder(store, key)).filter((version) => version.Key === key)
+}
+
+async function erase(store: Store, versions: ObjectVersion[]): Promise<void> {
+  for (let at = 0; at < versions.length; at += 1000) {
+    const result = await store.s3.send(
+      new DeleteObjectsCommand({
+        Bucket: store.bucket,
+        BypassGovernanceRetention: true,
+        Delete: { Quiet: true, Objects: versions.slice(at, at + 1000) },
+      }),
+    )
+    if (result.Errors?.length) throw new Error('delete_failed')
+  }
+}
+
+/**
+ * Removes what a save that raced a delete left behind (#180). A deleted ID is
+ * never saved again, so anything still stored under one is unwanted. A failure
+ * is left for the next list.
+ */
+async function sweep(store: Store, deleted: Set<string>): Promise<void> {
+  try {
+    const unwanted = new Set([...deleted].map((id) => objectKey(store, id)))
+    const stored = await versionsUnder(store, `users/${store.sub}/`)
+    await erase(store, stored.filter((version) => unwanted.has(version.Key)))
+  } catch {
+    console.warn('conversations: orphan_version')
+  }
+}
+
 /** Newest first. A title that cannot be decrypted, such as with a disabled key, is null. */
 export async function list(store: Store): Promise<Summary[]> {
-  const entries = await allEntries(store)
+  const deleted = new Set<string>()
+  const entries = await allEntries(store, deleted)
+  if (deleted.size) await sweep(store, deleted)
   const results: Summary[] = []
   // A few at a time: each title is one KMS request.
   for (let at = 0; at < entries.length; at += 10) {
@@ -314,25 +371,6 @@ export async function save(store: Store, id: string, request: SaveRequest): Prom
   return summary({ ...entry, version, state: 'saved', updatedAt }, title)
 }
 
-/** Every version and delete marker of one conversation's object. */
-async function versionsOf(store: Store, id: string): Promise<string[]> {
-  const key = objectKey(store, id)
-  const found: string[] = []
-  let keyMarker: string | undefined
-  let versionMarker: string | undefined
-  do {
-    const page = await store.s3.send(
-      new ListObjectVersionsCommand({ Bucket: store.bucket, Prefix: key, KeyMarker: keyMarker, VersionIdMarker: versionMarker }),
-    )
-    for (const item of [...(page.Versions ?? []), ...(page.DeleteMarkers ?? [])]) {
-      if (item.Key === key) found.push(item.VersionId!)
-    }
-    keyMarker = page.IsTruncated ? page.NextKeyMarker : undefined
-    versionMarker = page.IsTruncated ? page.NextVersionIdMarker : undefined
-  } while (keyMarker)
-  return found
-}
-
 /**
  * Removes every version and leaves the marker. It needs no KMS, so it works with
  * a disabled key, and it sweeps even without an entry. Safe to repeat.
@@ -357,20 +395,7 @@ export async function remove(store: Store, id: string): Promise<void> {
       }),
     )
 
-    const versions = await versionsOf(store, id)
-    for (let at = 0; at < versions.length; at += 1000) {
-      const result = await store.s3.send(
-        new DeleteObjectsCommand({
-          Bucket: store.bucket,
-          BypassGovernanceRetention: true,
-          Delete: {
-            Quiet: true,
-            Objects: versions.slice(at, at + 1000).map((VersionId) => ({ Key: objectKey(store, id), VersionId })),
-          },
-        }),
-      )
-      if (result.Errors?.length) throw new Error('delete_failed')
-    }
+    await erase(store, await versionsOf(store, id))
     if ((await versionsOf(store, id)).length) throw new Error('versions_remain')
 
     // Replaces the whole entry: the title, hash and dates go.

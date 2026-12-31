@@ -8,7 +8,7 @@ ConceptChat exists to show the difference between a consumer chat that keeps his
 
 ## Decisions
 
-**No content is stored by default.** The chat route never writes content. It does write usage metadata ([#254](https://github.com/jc9-duck/conceptchat/issues/254), below). Saving uses separate routes that the browser calls only when the user turns Zero Data Retention off.
+**No content is stored by default.** The chat route never writes content. It does write usage metadata ([#254](https://github.com/jc9-duck/conceptchat/issues/254), below). Saving uses separate routes that the browser calls only when the user turns Zero Data Retention off. That is the switch, or the first press of the shield icon in a tab while the chat is still empty (#272): the button then reads "Saved" in amber and the panel says the chat is saved. The icon never stores messages that were already there.
 
 **One role, unlocked by the user's own token.** The function passes the caller's ID token to STS `AssumeRoleWithWebIdentity`. AWS verifies it, and the role's policy and each KMS key policy test the token's `sub`. The function's own role reaches no data.
 
@@ -39,6 +39,7 @@ ConceptChat exists to show the difference between a consumer chat that keeps his
 
 - **A delete cannot be undone**, and a lost or deleted key makes its conversations unreadable for good.
 - **Versioning is not a backup.** It keeps history until the conversation is deleted, then keeps only the marker above.
+- **A save that races a delete can leave an encrypted version behind for a while ([#180](https://github.com/jc9-duck/conceptchat/issues/180)).** The save writes its version first, so if the delete has already finished, and the function then stops or cannot remove it, the version stays. Loading the saved list removes anything stored under a deleted ID. Until the user next does that it stays in S3, unlisted and unreadable in the app. It is not swept for a conversation deleted before markers existed; repeating `DELETE` for its ID does that.
 - Deleting an ID that was never saved leaves a marker too, so a user can add markers without limit, among their own entries only.
 - A conversation deleted before markers existed has none, so a device still holding it unconfirmed can save it again.
 - **Rolling back** to the version before markers: each marker is listed as an untitled conversation dated 1970 and counts toward the conversation limit. It cannot be opened or saved. Deleting it removes the marker, and with it the protection for that ID.

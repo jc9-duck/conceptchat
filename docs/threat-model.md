@@ -110,7 +110,7 @@ A rough ceiling from [cost.md](cost.md#worst-month-at-the-cap), for 2,000 chats 
 | A bug in our function reaches data | Its own role cannot read or write saved data | While serving a request it holds the user's token and plaintext. The chat function now does too, for memory ([below](#memory)) | Role **No**; refusals **Live** |
 | An administrator reads saved data | Key policies give the account administration but not use; bucket and table refuse writes from anyone but a user session | The administrator can change those policies, the trust policy, or the code, and can delete or disable a key, which destroys access to the data. CloudTrail records changes; nothing alerts on them | Refusals **Live** |
 | A stored copy is swapped or rolled back | A hash and version are sealed with the user's key; object versions are locked (`store.ts`) | Someone who can change the table policy could restore an older entry unnoticed | **Code** |
-| "Delete" leaves a copy | Every version is removed and re-listed, and the entry is cut to a marker with the ID; no point-in-time recovery (`store.ts`) | A save racing a delete could leave an orphaned encrypted version (#180) | Delete **Live**; partial failures **Code** |
+| "Delete" leaves a copy | Every version is removed and re-listed, and the entry is cut to a marker with the ID; no point-in-time recovery. Loading the saved list removes versions stored under a deleted ID (`store.ts`, `conversations.test.ts`) | A save racing a delete can leave an encrypted version until the user next loads the list ([ADR 0001](adr/0001-zero-data-retention.md#consequences)) | Delete **Live**; partial failures and the sweep **Code** (#180) |
 | A deleted conversation is saved again by another device or a late save | The marker: its ID is refused from then on (`store.ts`, `conversations.test.ts`) | Conversations deleted before the marker existed have none | **Code** (#214) |
 | Deleted or lost by mistake | `prevent_destroy` on keys, bucket and pool; table deletion protection | There is no backup. A lost key makes its data unreadable | **No** |
 | An approved user skips the app's limits | Accepted in [ADR 0001](adr/0001-zero-data-retention.md): their own ID token gets credentials for their own data only | Through those credentials the app's size and count limits do not apply, so they can run up storage charges | Own-data limits **Live** |
@@ -136,6 +136,7 @@ With the toggle on, this app does not store the conversation: no messages, title
 | Content lands in the usage record (#254) | The record takes a fixed set of fields; the only one from the browser is a conversation ID in UUID form (`audit/record.ts`, `limits.ts`, `audit.test.ts`) | A change could add a field; tests cover today's | **Code** |
 | Content lands in logs | Fixed codes only; no error messages from Bedrock are logged | A change could add a log line; tests cover only today's paths | **Code** (#178) |
 | Bedrock keeps content | No invocation logging is configured by this project; offered families are not on AWS's abuse-retention list (read 2026-12-28) | Neither account setting is enforced. AWS may store and review suspected child sexual abuse material whatever the setting (#176) | Logging checked once by hand, 2026-12-26 |
+| Saving is turned on by someone who only meant to read about it | The first press of the shield turns it off only in an empty chat, once per tab; the button turns amber and says "Saved", and the panel shows the switch to undo it (#272, `DockButtons.tsx`, `notices.test.tsx`, `saving.test.tsx`) | A user may miss it, and what they then write is stored until they delete it | **Code** |
 | People read more into the name | The app and ADR say what is still kept: sign-in record, request metadata, firewall request samples, chat counts, usage records ([the list](data-kept.md), linked from the switch in the shield panel), memories (also said at the switch, #220), and what a tool server or web search keeps (said in the tool menu and search panel, and on every approval); the ADR also lists the search counts, which hold the user's ID for 7 days; the ADR also names CloudTrail key use | The browser still holds the conversation while the tab is open | **No** |
 
 ## Usage records
@@ -250,7 +251,6 @@ The chat function now receives the ID token when a user has memory in use. It na
 | #176 | Check the Bedrock settings Zero Data Retention depends on |
 | #178 | Run the checks only tested in code |
 | #179 | Tighten what discovery can offer and call |
-| #180 | Delete racing a save |
 | #196 | The owner's live checks for tools |
 | #197 | Gaps left after tools: server terms, untested paths |
 | #209 | Memory's live checks |
