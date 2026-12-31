@@ -1,6 +1,6 @@
 # OpenTofu configuration
 
-**Status of the owner's deployment:** the live site's `/version.json` reported version 0.50.3 (commit `ac56ff4`) on 2026-12-31. Applied does not mean tested. Dated records below say what was checked. A new copy starts at [Deploy your own copy](#deploy-your-own-copy).
+**Status of the owner's deployment:** the live site's `/version.json` reported version 0.51.7 (commit `0faac88`) on 2026-12-31. The owner confirmed that day that the site works at its new address. Applied does not mean tested. Dated records below say what was checked. A new copy starts at [Deploy your own copy](#deploy-your-own-copy).
 
 | Directory | Purpose | State key |
 | --- | --- | --- |
@@ -561,6 +561,8 @@ aws sns get-topic-attributes --region us-east-1 \
 
 If it prints `0`, run the `aws sns subscribe` command [above](#alarms-and-notification) with your address in place of the placeholder, open the message from AWS (check spam), and follow its confirmation link. Then run the check again: it should print `1`. Do not put your address in any file in this repository.
 
+**Record (2026-12-31, owner's deployment):** a deployment email arrived. Its version and commit were not recorded as compared, and no alarm has been test-fired.
+
 **Check after a deploy.** The script ends with `Sending the deployment notice` and `Published.`, and an email arrives within a few minutes whose version and commit match the script's `Version ..., commit ...` line.
 
 ### Live tests
@@ -769,7 +771,7 @@ A user who is deleted in Cognito and signs up again gets a new `sub`, and so a n
 
 ### Check after the deploy
 
-1. Sign in as yourself, before exempting: the composer area shows **Spending budget: $5.00 left of $5.00**. Send a message; the figure stays or drops by a cent. After `exempt` and a reload, the line is gone and chat works.
+1. Sign in as yourself, before exempting: the panel behind the **i** icon shows **Spending budget: $5.00 left of $5.00**. Send a message; the figure stays or drops by a cent. After `exempt` and a reload, the line is gone and chat works.
 2. Sign in with a tester account (or a second account of yours). It can chat; saving, saved conversations, and memory say they aren't available, and no reply says memory failed.
 3. `set <their sub> 0`, then send as them: the message is refused and says the budget is used up. `list` shows USD 0.00 left, and the daily chat count did not go up.
 4. `set <their sub> 5`: the next message works.
