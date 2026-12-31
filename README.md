@@ -136,6 +136,9 @@ The first release is intentionally bounded: responsive text chat for a few appro
 | [Daily model check](config/README.md#daily-check) that leaves failing models out of the picker (#154) | Deployed |
 | [Discovery of open-weight models](config/README.md#which-models-are-offered), with no hand-picked list (#162, #171), grouped by publisher | Deployed |
 | Markdown rendering, copy, last-reply regeneration, and [light and dark mode](src/web/README.md#light-and-dark-257) | Deployed |
+| [Main page](src/web/README.md#main-page-283) for signed-out visitors, with the architecture diagram (#283, #289), built from [docs/about.md](docs/about.md) (#291) | Deployed on 2026-12-31 |
+| Keyboard focus, phone layout and target size fixes (#39) | Deployed on 2026-12-31. Real phone, screen reader, Safari and Edge checks are [not done](https://github.com/jc9-duck/conceptchat/issues/39) |
+| TLS 1.2 minimum on the APIs (#218) | Deployed on 2026-12-31 and [checked live](https://github.com/jc9-duck/conceptchat/issues/218): TLS 1.2 works and TLS 1.1 is refused |
 | Notices behind icons, and a shield button for Zero Data Retention that works like the web search button (#263, #272) | Deployed on 2026-12-31. The owner says the new screen looks better; each control has not been checked live |
 | [Deployment email](infra/README.md#deployment-email-269) to the alarm subscribers (#269) | The owner received one on 2026-12-31 |
 | [Installs and builds during a deploy run without the AWS session](infra/README.md#deploy-or-update) (#177) | In `deploy.sh`. Sandboxed on macOS only; covered by [tests](tests/infra/isolate.test.mjs), with the sandbox test run only on macOS |
