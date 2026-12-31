@@ -27,6 +27,7 @@ One item per project in the conversations table, in the user's own partition, un
 | `mac` | The server's signature over the user, sort key, dates and `sealed`, with the memory signing key and a label of its own |
 | `state` | Always `deleted`, so that code from before projects skips the item instead of failing on it after a rollback |
 
+- A conversation's ID is always a UUID, so the saved list skips every item whose ID is not.
 - A record that does not verify is listed as such, can only be deleted, and is never sent to a model, as with memory.
 - No versions and no point-in-time recovery, so a delete removes every stored copy.
 - **A chat's membership** is one plain attribute, `project`, on the conversation's entry, set when the chat is first saved and never changed. The value is a random ID. The name it points to stays encrypted.
@@ -51,7 +52,7 @@ An account with no key mapped gets `403 saving_unavailable`, and the app says th
 
 ## Limits and cost
 
-- `project_max_count` (20, at most 50) and `project_max_instruction_chars` (2,000, at most 2,500).
+- `project_max_count` (20, at most 50) and `instruction_max_chars` (2,000, at most 2,500), which custom instructions (#285) share.
 - Names and instructions refuse the hidden and blank characters that memory refuses.
 - **Input size.** The conversation and the instructions together stay within the 32 KB a new message may send; the server leaves out the oldest exchanges to make room, the same way each time, so a continued tool reply sees the same ones. A continued reply also stays within 64 KB. So the largest request is no larger than before, and the price limit still counts it.
 - **Budget.** The instructions are part of the input the server counts before it takes from the tester's budget, and of the tokens Bedrock reports.

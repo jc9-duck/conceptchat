@@ -12,6 +12,8 @@ The Lambda functions behind the REST API (F-16, F-17, F-29). Infrastructure: [`i
 | `GET`, `PUT`, `DELETE /conversations/{id}` | Access and ID token | Read, save, or delete one |
 | `GET`, `DELETE /memories` | Access and ID token | List the caller's memories, or delete them all (see [Memory](#memory)) |
 | `PUT`, `DELETE /memories/{id}` | Access and ID token | Add or edit one, or delete it |
+| `GET /projects` | Access and ID token | List the caller's [projects](#projects) |
+| `PUT`, `DELETE /projects/{id}` | Access and ID token | Create or edit one, or delete it |
 
 ## Commands
 
@@ -129,9 +131,17 @@ Things the user asks to have remembered (#165), sent to the model with each mess
 
 Also not stopped: someone holding the user's session can add a memory through this API (it shows in the list), and whoever can read the function settings or the OpenTofu state holds the key and can forge one. This is tamper detection, not tamper proofing.
 
-**In chat.** The function trades the ID token for a session narrowed to `dynamodb:Query` and `kms:Decrypt`, checks signatures, and puts the text in the system prompt, oldest first. A model that takes no system message gets it before the first message instead. If memory cannot be read, the reply goes on without it and says so.
+**In chat.** The function trades the ID token for a session narrowed to `dynamodb:Query`, `dynamodb:GetItem` and `kms:Decrypt`, checks signatures, and puts the text in the system prompt, oldest first. A model that takes no system message gets it before the first message instead. If memory cannot be read, the reply goes on without it and says so.
 
 **"Remember this".** Every message, with memory or without, tells the model that it cannot save one and to point to **Add to memory** (#206). Without memories that note is all the system prompt holds, and a model that refuses it is asked again without it. A model may still not follow it.
+
+## Projects
+
+A named group of chats with instructions (#284). [The design](../../docs/projects-design.md) has the data model, routes, limits and threats. `PUT /projects/{id}` takes `{"name","instructions"}` to create one (`{id}` is a new lowercase UUID), with `updatedAt` added to edit. By default at most 20 projects, names of 60 characters and instructions of 2,000 (`project_max_count`, `instruction_max_chars`). `PUT /conversations/{id}` accepts `projectId`, kept from the first save only.
+
+`POST /chat` accepts `"project": "<id>"` with the ID token. The instructions are read with the same read-only session as memory, checked against their signature, and put in the system prompt. The reply starts with `{"type":"project","applied":true}`, or `false` if they could not be used. While web search is on they are not read. The conversation and the instructions together stay within the request's size limit, so the oldest exchanges are left out to make room ([`instructions.ts`](src/chat/instructions.ts)).
+
+**Rolling back** to the version before projects: saved chats list as before, and projects stay in the table unused. A tab of the new web app cannot save a new chat into a project against the old API.
 
 ## Saved conversations
 

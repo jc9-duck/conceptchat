@@ -189,6 +189,8 @@ The IAM roles, OIDC provider, and STS calls have no charge. There is no point-in
 - A short note that the model cannot save memories is input on every message, with memory or without: about 60 tokens (an estimate) (#206).
 - **The text is input to the model on every message.** At the defaults it is at most 10,000 characters, roughly 2,500 tokens of English (an estimate) and at most about 30,600 by the byte rule, on each request, including each continuation after a tool approval. `memory_max_count` and `memory_max_chars` set it. The [worst month](#worst-month-at-the-cap) and the model price limit (`maxModelUsdPerChat`) count it at the defaults, not at higher settings.
 
+**Projects (#284)** add no resource and no fixed charge: items in the same table, the same function, and two routes. Listing them makes one KMS request each (at most 20 by default), when the app loads and when the panel opens. A chat in a project makes one read and one KMS request. The instructions are input on every message in that chat, but [inside the size limit that already existed](projects-design.md#limits-and-cost), so the largest request and the price limit are unchanged.
+
 ## Budgets are not a spending cap
 
 [AWS Budgets](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html) alerts are informational. They **do not stop or cap spending**, and billing data lags actual usage. Limiting spend needs application limits, service quotas, and someone acting on the alert. The Free plan has no overage charges for what it covers; everything else in this inventory can still be billed by use. The owner monitors billing.
