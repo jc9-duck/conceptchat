@@ -224,6 +224,19 @@ Off unless the deployer sets `web_search_enabled` (#241, #242). The chat functio
 | Snippets are kept, against AWS's terms | The saved format refuses a search with any result text or snippet (`format.ts`) | The model's answer can quote a page, and is saved as usual | **Code** |
 | Another Gateway tool used to search | Chat calls only the tools in its own list, and only the ones its switches turn on | IAM cannot allow one tool and not another on a Gateway | **Code** |
 
+## Custom instructions
+
+Text the user writes about how to be answered, sent to the model with each message (#285). Encrypted and signed as memories are ([details](../src/api/README.md#custom-instructions)), and **stored even with Zero Data Retention on**. The chat function receives the ID token when they are in use, as for memory, so the narrowing below (#210) applies to them too.
+
+| Threat | What stops it today | What does not | Tested |
+| --- | --- | --- | --- |
+| A model, tool result or pasted text changes them | Only `/instructions` writes, on the user's action; chat only reads | | **Code** |
+| A record written or altered with the user's own credentials reaches a model | The signature covers owner, date and encrypted text | A deleted or older copy put back is accepted | **Code** |
+| A stolen session saves instructions that steer every later chat | They show in the panel and the chat details button | Nothing prevents it | **Code** |
+| One user reads or changes another's | The same `sub` conditions as saved conversations | Not tried live, or with two users (#145) | **Code** |
+| They override the app's own rules | The app's notes about memory and search follow them; web search does not read them; approvals and limits are enforced by the server, not the model | A model may follow them over a note in the system prompt | **Code** |
+| They leave through a tool call or a link | The model is told not to; links are not clickable in replies given them with a tool on | A reply with no tool on has ordinary links | **Code** |
+
 ## Memory
 
 Notes the user writes, sent to the model with each message (#165). Each is encrypted with the user's key and signed by the server ([details](../src/api/README.md#memory)). **They are stored even with Zero Data Retention on.**
