@@ -69,7 +69,7 @@ output "api_local_url" {
 }
 
 output "alarm_topic_arn" {
-  description = "SNS topic the alarms notify. Subscribe your address to it once."
+  description = "SNS topic for alarms and deployment notices. Subscribe your address to it once."
   value       = one(aws_sns_topic.alarms[*].arn)
 }
 
