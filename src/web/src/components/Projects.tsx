@@ -5,6 +5,7 @@ import { projectOf, searchOn, type ChatStore, type Snapshot } from '../chat/stor
 import { visible } from '../chat/tools'
 import type { Code, ConversationsApi, Project, Summary } from '../conversations/api'
 import { PROJECT_REASONS, REASONS } from '../conversations/messages'
+import { useKeepFocus } from './useKeepFocus'
 
 const NAME_CHARS = 60
 
@@ -68,12 +69,13 @@ function ProjectForm({
       <label htmlFor="project-instructions">Instructions (optional)</label>
       <textarea
         id="project-instructions"
+        aria-describedby="project-count"
         rows={6}
         value={fields.instructions}
         onChange={(e) => setFields({ ...fields, instructions: e.target.value })}
       />
       <div className="memory-row">
-        <span className="message-status">
+        <span id="project-count" className="message-status">
           {fields.instructions.trim().length} of {max} characters{tooLong && ': too long'}
         </span>
         <button
@@ -188,6 +190,7 @@ export function ProjectsPanel({
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<{ failed: boolean; words: string } | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const panel = useKeepFocus<HTMLElement>(() => heading.current)
   const project = list?.find((entry) => entry.id === shown) ?? null
 
   useEffect(() => {
@@ -230,7 +233,16 @@ export function ProjectsPanel({
   const max = limits?.maxInstructionChars ?? 0
 
   return (
-    <aside className="saved" aria-labelledby="projects-heading" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <aside
+      ref={panel}
+      className="saved"
+      aria-labelledby="projects-heading" onKeyDown={(e) => {
+        if (e.key !== 'Escape') return
+        // This panel only, not also the one over the message box.
+        e.stopPropagation()
+        onClose()
+      }}
+    >
       <div className="saved-header">
         <h2 id="projects-heading" className="title" tabIndex={-1} ref={heading}>
           {project ? nameOf(project) : 'Projects'}
@@ -254,11 +266,13 @@ export function ProjectsPanel({
         </>
       )}
       {!loadError && !list && <p className="message-status">Loading…</p>}
-      {status && (
-        <p className={status.failed ? 'save-status save-status-failed' : 'save-status'} role="status">
-          {status.words}
-        </p>
-      )}
+      {/* Always present, so that a new message is announced. */}
+      <p
+        className={!status ? 'visually-hidden' : status.failed ? 'save-status save-status-failed' : 'save-status'}
+        role="status"
+      >
+        {status?.words}
+      </p>
 
       {list && !loadError && project && (
         <>

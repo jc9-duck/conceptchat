@@ -15,7 +15,14 @@ export const saveAttention = ({ retention, problem, busy, notice }: Snapshot) =>
 export function useClosePanel(open: boolean, close: () => void) {
   useEffect(() => {
     if (!open) return
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && close()
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      // From inside the panel, back to the icon that opened it, not nowhere.
+      if (document.activeElement?.closest('.panel')) {
+        document.querySelector<HTMLElement>('.composer-bar .icon-button[aria-expanded="true"]')?.focus()
+      }
+      close()
+    }
     const onElsewhere = (event: Event) => {
       if (event.target instanceof Element && event.target.closest('.viewport, .composer-input')) close()
     }

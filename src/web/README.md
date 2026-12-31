@@ -233,3 +233,22 @@ A compromised dependency would run as the site's own script, which the policy ca
 - `src/diagnostics/`: the list of failed requests and its panel.
 
 The tests run in jsdom, which has no layout engine. Check narrow-screen layout (360px) and color contrast in a real browser.
+
+## Accessibility and browsers
+
+Last checked on 2026-12-31 (#39), on a development build with a fake API and made-up data, not on a deployed site:
+
+| Engine | How | Covers |
+| --- | --- | --- |
+| Google Chrome | Headless, installed copy on macOS | Desktop Chrome. Edge uses the same engine but was not run |
+| Firefox | Headless, Playwright's build | Desktop Firefox |
+| WebKit | Headless, Playwright's build | An approximation of Safari, not Safari itself |
+
+Each ran [axe-core](https://github.com/dequelabs/axe-core) and checks for sideways scrolling at 360, 768, and 1280px in light and dark, and a keyboard-only pass of focus. The main page's signed-in notices, sign-in itself, real phones, and screen readers were not checked.
+
+Known and left as they are:
+
+- On a 360px screen the header takes two rows, and the tab order of the controls under the message box differs from the order on screen.
+- While a side panel fills a narrow screen, the page has no `main` landmark.
+- A reply's `##` heading becomes a level 4 heading, so levels can skip.
+- WebKit draws the Effort menu 21 to 23px tall.

@@ -6,6 +6,7 @@ import { Markdown } from './Markdown'
 import { Sources } from './Sources'
 import { ToolCards } from './Tools'
 import { ReplyUsage } from './Usage'
+import { useKeepFocus } from './useKeepFocus'
 import { Waiting } from './Waiting'
 import type { Approval } from '../chat/history'
 import { searchesOf, sourcesText } from '../chat/sources'
@@ -31,8 +32,15 @@ export function Thread({
   /** Present where memory is available (#165). Offered on the user's own messages only. */
   onRemember?: (text: string) => void
 }) {
+  // After Approve, Stop, or Regenerate: the next tool request, else the messages.
+  const thread = useKeepFocus<HTMLDivElement>(
+    (root, lost) =>
+      lost.closest<HTMLElement>('.panel') ??
+      root.querySelector<HTMLElement>('.tool-call button') ??
+      root.querySelector<HTMLElement>('.viewport'),
+  )
   return (
-    <ThreadPrimitive.Root className="thread">
+    <ThreadPrimitive.Root className="thread" ref={thread}>
       {/* Focusable so keyboard users can scroll the message history. */}
       <ThreadPrimitive.Viewport
         className="viewport"
