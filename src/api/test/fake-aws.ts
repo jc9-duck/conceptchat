@@ -126,7 +126,8 @@ export function fakeAws() {
         }
         if (op === 'ListObjectVersions') {
           ownObject(input.Prefix)
-          return { Versions: (objects.get(input.Prefix) ?? []).map((v) => ({ Key: input.Prefix, VersionId: v.id })) }
+          const found = [...objects].filter(([key]) => key.startsWith(input.Prefix))
+          return { Versions: found.flatMap(([Key, versions]) => versions.map((v) => ({ Key, VersionId: v.id }))) }
         }
         if (op === 'DeleteObjects') {
           for (const object of input.Delete.Objects) drop(object.Key, object.VersionId)
