@@ -57,6 +57,11 @@ p {
   transform: none;
 }
 
+/* #39: every summary is at least 24px to press. */
+summary {
+  padding-block: 0.1875rem;
+}
+
 .app {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -467,6 +472,7 @@ p {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  overflow-wrap: anywhere;
   overflow-y: auto;
   padding: 0.75rem 1rem;
   border-right: 1px solid var(--border);
@@ -496,7 +502,15 @@ p {
 }
 
 .saved-list .button {
+  max-width: 100%;
   margin: 0.25rem 0.5rem 0 0;
+  text-align: left;
+}
+
+/* A long project name wraps instead of widening the page. */
+.project-line .button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .saved-title {
@@ -572,13 +586,14 @@ p {
 .memory-switch {
   display: block;
   margin-block: 0.5rem;
+  padding-block: 0.125rem;
 }
 
 .memory-form input,
 .memory-form textarea {
   width: 100%;
   padding: 0.5rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--muted);
   border-radius: 0.5rem;
   background: var(--bg);
   color: var(--text);
@@ -622,6 +637,31 @@ p {
 
   .body-with-list .main {
     display: none;
+  }
+
+  /* Nothing to skip to while the chat is hidden. */
+  body:has(.body-with-list) .skip-link {
+    display: none;
+  }
+
+  /* 16px, or iOS zooms the page when a box is tapped. */
+  .memory-form input,
+  .memory-form textarea {
+    font-size: 1rem;
+  }
+
+  /* The tool menu is as wide as the message box, so that it stays on screen. */
+  .composer-bar {
+    position: relative;
+  }
+
+  .composer-bar .tool-menu {
+    position: static;
+  }
+
+  .composer-bar .tool-menu-panel {
+    right: 0;
+    min-width: 0;
   }
 
   .saved {
@@ -1161,6 +1201,10 @@ p {
 .tool-menu > summary {
   cursor: pointer;
   list-style: none;
+}
+
+.tool-menu-panel label {
+  padding-block: 0.125rem;
 }
 
 .tool-menu-panel {

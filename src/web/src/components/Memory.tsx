@@ -5,6 +5,7 @@ import { memoriesInUse, searchOn, type ChatStore, type Snapshot } from '../chat/
 import { visible } from '../chat/tools'
 import type { Memory } from '../conversations/api'
 import { MEMORY_REASONS } from '../conversations/messages'
+import { useKeepFocus } from './useKeepFocus'
 
 const count = (n: number) => (n === 1 ? '1 memory' : `${n} memories`)
 const day = (at: string) => (at ? new Date(at).toLocaleDateString() : 'an unknown date')
@@ -54,6 +55,7 @@ export function MemoryPanel({
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<{ failed: boolean; words: string } | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const panel = useKeepFocus<HTMLElement>(() => heading.current)
   const box = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
@@ -95,7 +97,16 @@ export function MemoryPanel({
   }
 
   return (
-    <aside className="saved" aria-labelledby="memory-heading" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <aside
+      ref={panel}
+      className="saved"
+      aria-labelledby="memory-heading" onKeyDown={(e) => {
+        if (e.key !== 'Escape') return
+        // This panel only, not also the one over the message box.
+        e.stopPropagation()
+        onClose()
+      }}
+    >
       <div className="saved-header">
         <h2 id="memory-heading" className="title" tabIndex={-1} ref={heading}>
           Memory
@@ -135,7 +146,7 @@ export function MemoryPanel({
           }}
         >
           <label htmlFor="memory-new">New memory</label>
-          <textarea id="memory-new" ref={box} rows={3} value={text} onChange={(e) => setText(e.target.value)} />
+          <textarea id="memory-new" aria-describedby="memory-count" ref={box} rows={3} value={text} onChange={(e) => setText(e.target.value)} />
           {state.retention === 'on' && (
             <p className="message-status">
               Zero Data Retention is on. A memory is still saved, encrypted with your key, until you delete it.
@@ -143,7 +154,7 @@ export function MemoryPanel({
           )}
           {full && <p className="message-status">{MEMORY_REASONS.limit_reached}</p>}
           <div className="memory-row">
-            <span className="message-status">
+            <span id="memory-count" className="message-status">
               {text.trim().length} of {max} characters{tooLong(text) && ': too long'}
             </span>
             <button type="submit" className="button button-primary button-small" disabled={full || unusable(text)}>
@@ -152,11 +163,13 @@ export function MemoryPanel({
           </div>
         </form>
       )}
-      {status && (
-        <p className={status.failed ? 'save-status save-status-failed' : 'save-status'} role="status">
-          {status.words}
-        </p>
-      )}
+      {/* Always present, so that a new message is announced. */}
+      <p
+        className={!status ? 'visually-hidden' : status.failed ? 'save-status save-status-failed' : 'save-status'}
+        role="status"
+      >
+        {status?.words}
+      </p>
 
       {list?.length === 0 && <p className="message-status">Nothing is remembered.</p>}
       <ul className="saved-list" aria-label="Memories">

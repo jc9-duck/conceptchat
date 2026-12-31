@@ -1,5 +1,6 @@
 import { AssistantRuntimeProvider } from '@assistant-ui/react'
 import { useCallback, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ApiStatus } from './api/ApiStatus'
 import type { Account } from './auth/AuthGate'
 import type { Availability } from './chat/availability'
@@ -67,6 +68,9 @@ export function App({
     setInstructionsOpen(false)
     setMemory((was) => ({ draft, opened: (was?.opened ?? 0) + 1 }))
   }
+  // One panel over the message box at a time (#263).
+  const [panel, setPanel] = useState<Panel | null>(null)
+  const [seen, setSeen] = useState<Partial<Record<Panel, boolean>>>({})
   const { runtime, store, state, api } = useChatRuntime(
     apiUrl,
     account.getAccessToken,
@@ -84,9 +88,6 @@ export function App({
     setWelcome(false)
     aboutButton.current?.focus()
   }
-  // One panel over the message box at a time (#263).
-  const [panel, setPanel] = useState<Panel | null>(null)
-  const [seen, setSeen] = useState<Partial<Record<Panel, boolean>>>({})
   const press = (which: Panel) => {
     setPanel((was) => (was === which ? null : which))
     setSeen((was) => ({ ...was, [which]: true }))
@@ -100,8 +101,13 @@ export function App({
     setListOpen(false)
     listButton.current?.focus()
   }
+  // Its opener is in the panel over the message box, and on a narrow screen the
+  // chat is hidden until this renders, so render before moving focus back.
   const closeMemory = () => {
-    setMemory(null)
+    flushSync(() => {
+      setMemory(null)
+      setPanel('details')
+    })
     memoryButton.current?.focus()
   }
   const openInstructions = () => {
@@ -112,8 +118,16 @@ export function App({
     setInstructionsOpen(true)
   }
   const closeInstructions = () => {
-    setInstructionsOpen(false)
+    flushSync(() => {
+      setInstructionsOpen(false)
+      setPanel('details')
+    })
     instructionsButton.current?.focus()
+  }
+  const backToChat = () => {
+    flushSync(() => setProjects(null))
+    // The messages, not the message box, which would raise a phone's keyboard.
+    document.querySelector<HTMLElement>('[role="log"]')?.focus()
   }
 
   return (
@@ -189,7 +203,7 @@ export function App({
               initial={projects.id}
               onClose={closeProjects}
               // Back to the chat, so that it can be seen on a narrow screen.
-              onChat={() => setProjects(null)}
+              onChat={backToChat}
             />
           )}
           {memory && (

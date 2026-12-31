@@ -10,7 +10,19 @@ export function ToolMenu({ store, state }: { store: ChatStore; state: Snapshot }
   if (!toolServers.length || !models.find((model) => model.id === state.choice.model)?.tools) return null
   const on = toolServers.filter((server) => state.tools.includes(server.id))
   return (
-    <details className="tool-menu">
+    <details
+      className="tool-menu"
+      // Escape and tabbing away close it, or it would stay over the message box.
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !event.currentTarget.open) return
+        event.stopPropagation()
+        event.currentTarget.open = false
+        event.currentTarget.querySelector('summary')?.focus()
+      }}
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+      }}
+    >
       <summary className="button">{on.length ? `Tools: ${on.length} on` : 'Tools'}</summary>
       <div className="tool-menu-panel">
         {toolServers.map((server) => (
