@@ -660,6 +660,7 @@ resource "aws_api_gateway_method_response" "conversations_options" {
     "method.response.header.Access-Control-Allow-Headers" = true
     "method.response.header.Access-Control-Allow-Methods" = true
     "method.response.header.Access-Control-Allow-Origin"  = true
+    "method.response.header.Access-Control-Max-Age"       = true
   }
 }
 
@@ -675,6 +676,7 @@ resource "aws_api_gateway_integration_response" "conversations_options" {
     "method.response.header.Access-Control-Allow-Headers" = "'Authorization,Content-Type,X-Id-Token'"
     "method.response.header.Access-Control-Allow-Methods" = "'${join(",", local.conversation_paths[each.value.path])},OPTIONS'"
     "method.response.header.Access-Control-Allow-Origin"  = "'${local.api_origins[each.value.api]}'"
+    "method.response.header.Access-Control-Max-Age"       = "'${local.preflight_max_age}'"
   }
 
   depends_on = [aws_api_gateway_integration.conversations_options]

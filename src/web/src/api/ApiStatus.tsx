@@ -29,7 +29,8 @@ export function ApiStatus({
       if (!token) return false
       response = await fetch(`${apiUrl}/me`, {
         headers: { authorization: `Bearer ${token}` },
-        cache: 'no-store',
+        // No cache mode: 'no-store' also stops the browser reusing the preflight.
+        // The API's answers say no-store themselves.
         credentials: 'omit',
         signal: AbortSignal.timeout(10_000),
       })

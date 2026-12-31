@@ -204,7 +204,8 @@ export function createConversationsApi(
           ...(body && { 'content-type': 'application/json' }),
         },
         ...(body && { body: JSON.stringify(body) }),
-        cache: 'no-store',
+        // No cache mode: 'no-store' also stops the browser reusing the preflight.
+        // The API's answers say no-store themselves.
         credentials: 'omit',
         signal: AbortSignal.timeout(TIMEOUT_MS),
       })

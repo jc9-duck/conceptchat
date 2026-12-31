@@ -39,7 +39,8 @@ export async function fetchAvailability(apiUrl: string, token: string): Promise<
   try {
     response = await fetch(`${apiUrl}/models`, {
       headers: { authorization: `Bearer ${token}` },
-      cache: 'no-store',
+      // No cache mode: 'no-store' also stops the browser reusing the preflight.
+      // The API's answers say no-store themselves.
       credentials: 'omit',
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
