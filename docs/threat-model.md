@@ -110,7 +110,7 @@ A rough ceiling from [cost.md](cost.md#worst-month-at-the-cap), for 2,000 chats 
 | A bug in our function reaches data | Its own role cannot read or write saved data | While serving a request it holds the user's token and plaintext. The chat function now does too, for memory ([below](#memory)) | Role **No**; refusals **Live** |
 | An administrator reads saved data | Key policies give the account administration but not use; bucket and table refuse writes from anyone but a user session | The administrator can change those policies, the trust policy, or the code, and can delete or disable a key, which destroys access to the data. CloudTrail records changes; nothing alerts on them | Refusals **Live** |
 | A stored copy is swapped or rolled back | A hash and version are sealed with the user's key; object versions are locked (`store.ts`) | Someone who can change the table policy could restore an older entry unnoticed | **Code** |
-| "Delete" leaves a copy | Every version is removed and re-listed, and the entry is cut to a marker with the ID; no point-in-time recovery (`store.ts`) | A save racing a delete could leave an orphaned encrypted version (#180) | Delete **Live**; partial failures **Code** |
+| "Delete" leaves a copy | Every version is removed and re-listed, and the entry is cut to a marker with the ID; no point-in-time recovery. Loading the saved list removes versions stored under a deleted ID (`store.ts`, `conversations.test.ts`) | A save racing a delete can leave an encrypted version until the user next loads the list ([ADR 0001](adr/0001-zero-data-retention.md#consequences)) | Delete **Live**; partial failures and the sweep **Code** (#180) |
 | A deleted conversation is saved again by another device or a late save | The marker: its ID is refused from then on (`store.ts`, `conversations.test.ts`) | Conversations deleted before the marker existed have none | **Code** (#214) |
 | Deleted or lost by mistake | `prevent_destroy` on keys, bucket and pool; table deletion protection | There is no backup. A lost key makes its data unreadable | **No** |
 | An approved user skips the app's limits | Accepted in [ADR 0001](adr/0001-zero-data-retention.md): their own ID token gets credentials for their own data only | Through those credentials the app's size and count limits do not apply, so they can run up storage charges | Own-data limits **Live** |
@@ -252,7 +252,6 @@ The chat function now receives the ID token when a user has memory in use. It na
 | #177 | Keep AWS credentials away from install and build |
 | #178 | Run the checks only tested in code |
 | #179 | Tighten what discovery can offer and call |
-| #180 | Delete racing a save |
 | #196 | The owner's live checks for tools |
 | #197 | Gaps left after tools: server terms, untested paths |
 | #209 | Memory's live checks |
