@@ -3,13 +3,12 @@
  * table, with the text and the on/off switch encrypted with that user's key. A
  * save overwrites the item and the table keeps no history. Nothing is logged.
  *
- * It is signed as a memory is (memory/sign.ts), under a label of its own, so
- * only what this server saved is sent to a model.
+ * It is signed (memory/sign.ts), so only what this server saved is sent to a
+ * model.
  */
 import { DeleteItemCommand, GetItemCommand, PutItemCommand, type DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import { DecryptCommand, EncryptCommand, type KMSClient } from '@aws-sdk/client-kms'
-import { createHmac, timingSafeEqual } from 'node:crypto'
-import { canonical } from '../chat/approval'
+import { signInstructions, verifyInstructions } from '../memory/sign'
 import { Refused } from '../session'
 
 /** The whole sort key: no conversation ID, memory or project can be this. */
@@ -36,34 +35,32 @@ export interface Instructions {
   verified: boolean
 }
 
-const itemKey = (store: InstructionStore) => ({ sub: { S: store.sub }, id: { S: ID } })
-const context = (store: InstructionStore) => ({ app: 'openchat', sub: store.sub, id: ID })
+const itemKey = (store: Pick<InstructionStore, 'sub'>) => ({ sub: { S: store.sub }, id: { S: ID } })
+const context = (store: Pick<InstructionStore, 'sub'>) => ({ app: 'openchat', sub: store.sub, id: ID })
 
-const mac = (store: InstructionStore, updatedAt: string, sealed: Uint8Array) => {
-  if (!store.signingKey) throw new Error('not configured')
-  return createHmac('sha256', store.signingKey)
-    .update(canonical(['instructions', 1, store.sub, updatedAt, Buffer.from(sealed).toString('base64')]))
-    .digest('base64url')
-}
+/** What is signed. A save replaces the item, so there is no date of creation to keep. */
+const signed = (store: Pick<InstructionStore, 'sub'>, updatedAt: string, sealed: Uint8Array) => ({
+  sub: store.sub,
+  id: ID,
+  createdAt: '',
+  updatedAt,
+  sealed,
+})
 
-async function find(store: InstructionStore) {
+async function find(store: Omit<InstructionStore, 'now' | 'maxChars'>) {
   const { Item } = await store.dynamo.send(
     new GetItemCommand({ TableName: store.table, Key: itemKey(store), ConsistentRead: true }),
   )
   if (!Item) return null
   const updatedAt = Item.updatedAt?.S ?? ''
   const sealed = Item.sealed?.B
-  const signature = Item.mac?.S
   const verified =
-    sealed !== undefined &&
-    signature !== undefined &&
-    /^[A-Za-z0-9_-]{43}$/.test(signature) &&
-    timingSafeEqual(Buffer.from(signature), Buffer.from(mac(store, updatedAt, sealed)))
+    sealed !== undefined && verifyInstructions(store.signingKey, Item.mac?.S, signed(store, updatedAt, sealed))
   return { updatedAt, sealed, verified }
 }
 
 /** Null if it cannot be decrypted or is not in the shape a save writes. */
-async function open(store: InstructionStore, sealed: Uint8Array | undefined) {
+async function open(store: Pick<InstructionStore, 'kms' | 'keyArn' | 'sub'>, sealed: Uint8Array | undefined) {
   if (!sealed) return null
   try {
     const { Plaintext } = await store.kms.send(
@@ -93,7 +90,7 @@ export async function read(store: InstructionStore): Promise<Instructions | null
  * What a model may be given: nothing if there are none or they are off.
  * Nothing unsigned or altered is even decrypted.
  */
-export async function recall(store: InstructionStore): Promise<{ text?: string; unreadable: boolean }> {
+export async function recall(store: Omit<InstructionStore, 'now'>): Promise<{ text?: string; unreadable: boolean }> {
   const found = await find(store)
   if (!found?.verified) return { unreadable: false }
   const opened = await open(store, found.sealed)
@@ -129,7 +126,7 @@ export async function save(
           state: { S: 'deleted' },
           updatedAt: { S: updatedAt },
           sealed: { B: sealed! },
-          mac: { S: mac(store, updatedAt, sealed!) },
+          mac: { S: signInstructions(store.signingKey, signed(store, updatedAt, sealed!)) },
         },
         ...(seen === undefined
           ? { ConditionExpression: 'attribute_not_exists(#id)', ExpressionAttributeNames: { '#id': 'id' } }

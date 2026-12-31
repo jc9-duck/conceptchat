@@ -27,6 +27,8 @@ export interface ChatRequest {
   toolRun?: ToolRun
   /** Use the caller's saved memories (#165). Their text is never sent by the browser. */
   memory: boolean
+  /** Use the caller's saved custom instructions (#285). The browser never sends their text. */
+  instructions: boolean
   /** Groups usage records (#254). A random ID, and nothing is trusted to it. */
   session?: string
   /** Whether Zero Data Retention is on, for the usage record only. */
@@ -56,7 +58,7 @@ export function readRequest(body: string | null, isBase64Encoded = false): ChatR
   } catch {
     return null
   }
-  if (!isRecord(parsed) || !hasOnly(parsed, ['messages', 'model', 'effort', 'tools', 'toolRun', 'memory', 'session', 'zdr'])) return null
+  if (!isRecord(parsed) || !hasOnly(parsed, ['messages', 'model', 'effort', 'tools', 'toolRun', 'memory', 'instructions', 'session', 'zdr'])) return null
 
   const { messages, model, effort, tools: servers = [], session, zdr } = parsed
   if (session !== undefined && (typeof session !== 'string' || !SESSION.test(session))) return null
@@ -69,6 +71,7 @@ export function readRequest(body: string | null, isBase64Encoded = false): ChatR
   if (model !== undefined && typeof model !== 'string') return null
   if (effort !== undefined && typeof effort !== 'string') return null
   if (parsed.memory !== undefined && typeof parsed.memory !== 'boolean') return null
+  if (parsed.instructions !== undefined && typeof parsed.instructions !== 'boolean') return null
   if (!Array.isArray(messages) || messages.length > MAX_MESSAGES || messages.length % 2 !== 1) return null
 
   const turns: Turn[] = []
@@ -87,6 +90,7 @@ export function readRequest(body: string | null, isBase64Encoded = false): ChatR
     effort,
     servers,
     memory: parsed.memory === true,
+    instructions: parsed.instructions === true,
     ...(toolRun && { toolRun }),
     ...(session !== undefined && { session }),
     ...(zdr !== undefined && { zdr }),
