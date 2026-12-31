@@ -74,7 +74,7 @@ afterEach(() => {
 
 type User = ReturnType<typeof userEvent.setup>
 const messages = () => screen.getByRole('log', { name: 'Messages' })
-const theSwitch = () => screen.getByRole('switch', { name: 'Web search' })
+const theSwitch = () => screen.getByRole('switch', { name: 'Web search', hidden: true })
 const ask = (user: User, text: string) => user.type(screen.getByRole('textbox', { name: 'Message' }), `${text}{Enter}`)
 const approve = () => screen.findByRole('button', { name: 'Approve' })
 const done = () => screen.findByRole('button', { name: 'Regenerate' })
@@ -83,21 +83,39 @@ const domains = () => [...messages().querySelectorAll('.source-domain')].map((el
 async function start(turnOn = true) {
   const user = userEvent.setup()
   render(<App models={models} account={account} apiUrl={apiUrl} />)
-  await screen.findByRole('button', { name: 'Memory: 1 in use' })
+  await screen.findByRole('button', { name: 'Memory: 1 in use', hidden: true })
   if (turnOn) await user.click(theSwitch())
   return user
 }
 
-test('is off until turned on, and then says what that means', async () => {
+test('is off until the globe is pressed, which turns it on and says what that means', async () => {
   const user = await start(false)
   expect(theSwitch()).not.toBeChecked()
   expect(screen.queryByRole('status', { name: 'Web search notice' })).not.toBeInTheDocument()
 
-  await user.click(theSwitch())
+  const globe = screen.getByRole('button', { name: 'Web search is off. Details' })
+  await user.click(globe)
+  expect(theSwitch()).toBeChecked()
+  expect(globe).toHaveAccessibleName('Web search is on. Details')
+  expect(globe).toHaveTextContent('Search')
   const notice = screen.getByRole('status', { name: 'Web search notice' })
+  expect(notice).toBeVisible()
   expect(notice).toHaveTextContent(NOTICE)
   expect(notice).toHaveTextContent('Web results may be wrong or hostile. Memories are off while search is on.')
-  expect(screen.getByRole('button', { name: 'Memory: off while searching' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Memory: off while searching', hidden: true })).toBeInTheDocument()
+
+  // Going back to the message box puts the panel away, and search stays on.
+  await user.click(screen.getByRole('textbox', { name: 'Message' }))
+  expect(notice).not.toBeVisible()
+  expect(theSwitch()).toBeChecked()
+
+  // A later press only opens the panel, where the switch turns it off.
+  await user.click(globe)
+  await user.click(theSwitch())
+  expect(theSwitch()).not.toBeChecked()
+  await user.click(globe)
+  await user.click(globe)
+  expect(theSwitch()).not.toBeChecked()
 
   await user.click(screen.getByRole('button', { name: 'New chat' }))
   expect(theSwitch()).not.toBeChecked()
@@ -108,7 +126,7 @@ test.each([
   ['the model cannot use tools', { ...models, added: LIST.added }],
 ])('has no switch when %s', (_, list) => {
   render(<App models={list} account={account} apiUrl={apiUrl} />)
-  expect(screen.queryByRole('switch', { name: 'Web search' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('switch', { name: 'Web search', hidden: true })).not.toBeInTheDocument()
 })
 
 test('sends no memory and no ID token while search is on', async () => {
@@ -146,17 +164,18 @@ test('shows the exact query, sends nothing until approved, then lists the source
   expect(messages().querySelector('.tool-text')!.textContent).toBe(QUERY)
   // Not ended yet, so nothing to say about usage.
   expect(messages().querySelector('.message-usage')).toBeNull()
-  expect(messages()).toHaveTextContent("Approve to send exactly this query to AWS's web search service")
+  expect(messages()).toHaveTextContent("Goes to AWS's web search service, outside Zero Data Retention.")
 
   await user.click(await approve())
   await done()
   expect(sent(1)).toMatchObject({ toolRun: { decisions: { c1: 'approve' }, state: 'signed' } })
 
-  // The site first, in view without opening anything, and nothing to click.
+  // Folded until asked for (#263), the site first, and nothing to click.
   expect(domains()).toEqual(['weather.example.com', 'accounts.example.com.evil.test'])
   const items = messages().querySelectorAll('.sources li')
   expect(items[0]!.firstElementChild).toHaveClass('source-domain')
-  expect(items[0]!.closest('details')).toBeNull()
+  expect(items[0]!.closest('details')).not.toHaveAttribute('open')
+  expect(within(messages()).getByText('Sources (2)')).toBeVisible()
   expect(items[0]).toHaveTextContent('Springfield\\u{202e} <img src=x>')
   expect(items[0]).toHaveTextContent('Published 2026-12-29')
   expect(items[1]).toHaveTextContent('[click](https://evil.test)')
@@ -217,7 +236,7 @@ test('sends sources and a reached limit back as they came when the reply goes on
 test('saves the query and links only, and shows them again with search off', async () => {
   replies = [asks, found, says('Again [there](https://evil.test/z)')]
   const user = await start()
-  await user.click(screen.getByRole('switch', { name: 'Zero Data Retention' }))
+  await user.click(screen.getByRole('switch', { name: 'Zero Data Retention', hidden: true }))
   await ask(user, 'Weather?')
   await user.click(await approve())
   await waitFor(() => expect(stored).toHaveLength(2))
@@ -252,7 +271,7 @@ test('saves the query and links only, and shows them again with search off', asy
 test('saves a search that was not allowed with an empty source list, as the API requires', async () => {
   replies = [asks, [{ type: 'tool_result', id: 'c1', status: 'denied', text: 'Not approved.' }, ...says('I did not search.')]]
   const user = await start()
-  await user.click(screen.getByRole('switch', { name: 'Zero Data Retention' }))
+  await user.click(screen.getByRole('switch', { name: 'Zero Data Retention', hidden: true }))
   await ask(user, 'Weather?')
   await user.click(await screen.findByRole('button', { name: "Don't allow" }))
   await waitFor(() => expect(stored).toHaveLength(2))
@@ -270,7 +289,7 @@ test('names the site an address really goes to', () => {
 test('links only a source whose site was checked, and not once saved and reopened', async () => {
   replies = [asks, [{ ...found[0]!, sources: PASSED, dropped: 2 }, ...found.slice(1)], says('Again')]
   const user = await start()
-  await user.click(screen.getByRole('switch', { name: 'Zero Data Retention' }))
+  await user.click(screen.getByRole('switch', { name: 'Zero Data Retention', hidden: true }))
   await ask(user, 'Weather?')
   await user.click(await approve())
   await done()

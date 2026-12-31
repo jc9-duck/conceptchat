@@ -24,7 +24,7 @@ test.each([
 
   expect(container).toHaveTextContent(words)
   expect(container).not.toHaveTextContent(/nothing is (recorded|kept|stored)/i)
-  expect(screen.getByRole('link', { name: 'What is and is not kept' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'What is and is not kept', hidden: true })).toHaveAttribute(
     'href',
     expect.stringMatching(/docs\/data-kept\.md$/),
   )

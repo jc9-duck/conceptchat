@@ -699,7 +699,7 @@ Set `chat_enabled = false` and apply; this also stops the model check's calls. T
 
 After merge, from `main`: `bash infra/deploy.sh`. Read the plan: expect the new table and a new output, changes to the chat role's policy, the chat and model list functions, and the site. Then check, as the owner:
 
-1. In the app, send one message with Zero Data Retention **On**. The line under the switch says usage details are recorded, and **What is and is not kept** opens the list.
+1. In the app, send one message with Zero Data Retention **On**. The shield icon's panel says usage details are recorded, and **What is and is not kept** opens the list.
 2. From `src/api`, with your AWS credentials, run the command below. It shows your user ID, one conversation, one reply, a cost above zero, and no "counted at their maximum". The cost matches the one under the reply.
 
    ```bash
@@ -878,7 +878,7 @@ It lists what the Gateway offers, compares that with the file, and calls the all
 
 5. To check blocking: add one domain that the first run returned to `web_search_blocked_domains`, deploy again, and run the check with that domain after the address. It fails if the domain still appears. Then restore your list.
 
-6. In the app (the full list of checks is on [#244](https://github.com/jc9-duck/conceptchat/issues/244)), pick a model that offers **Web search**, turn it on, ask about today's weather somewhere, and check: the notice shows; the query is shown before anything is sent; the sources show their sites, and only those without "Not checked" can be clicked; the reply says how old the information is. Then turn Zero Data Retention off, reload, open the saved conversation, and check the query and sources are there and search is off.
+6. In the app (the full list of checks is on [#244](https://github.com/jc9-duck/conceptchat/issues/244)), pick a model that offers **Web search**, press the globe, ask about today's weather somewhere, and check: the panel shows the notice; the query is shown before anything is sent; "Sources" opens to show their sites, and only those without "Not checked" can be clicked; the reply says how old the information is. Then turn Zero Data Retention off, reload, open the saved conversation, and check the query and sources are there and search is off.
 
 Your own identity needs `bedrock-agentcore:InvokeGateway`. If the search is refused for the Gateway's role, see [why one permission is left out](../docs/web-search-design.md#the-gateway-target). If the target fails to create, read its status reason in the AgentCore console. `npm run tools:check` lists the search tool as "not allowed", which is expected.
 

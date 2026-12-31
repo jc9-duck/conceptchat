@@ -91,7 +91,7 @@ afterEach(() => {
   fetchMock.mockClear()
 })
 
-const toggle = () => screen.getByRole('switch', { name: 'Zero Data Retention' })
+const toggle = () => screen.getByRole('switch', { name: 'Zero Data Retention', hidden: true })
 const status = () => screen.getByRole('status', { name: 'Save status' })
 const messages = () => screen.getByRole('log', { name: 'Messages' })
 const panel = () => screen.getByRole('complementary', { name: 'Saved conversations' })
@@ -358,6 +358,7 @@ test('a failed delete is not shown as deleted, stops saving, and can be tried ag
 
   await user.click(toggle())
   await says('Delete not confirmed: a saved copy may still be stored.')
+  await user.click(screen.getByRole('button', { name: /^Privacy/ }))
   expect(screen.getByText('Memories you add are saved, even when this is On.')).toBeVisible() // #220
   expect(toggle()).not.toBeChecked()
 
@@ -440,7 +441,7 @@ describe('what reading the memories says about saving (#232)', () => {
   ])('%s leaves the switch usable', async (_, status, code) => {
     memoriesAnswer(status, { code })
     const { user } = start()
-    await screen.findByRole('button', { name: 'Memory: not loaded, so not used' })
+    await screen.findByRole('button', { name: 'Memory: not loaded, so not used', hidden: true })
 
     expect(toggle()).toBeEnabled()
     expect(toggle()).not.toHaveAccessibleDescription()

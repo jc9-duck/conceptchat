@@ -2,10 +2,11 @@ import { AuiIf, ComposerPrimitive } from '@assistant-ui/react'
 import type { ReactNode } from 'react'
 import { MAX_USER_CHARS } from '../chat/history'
 
-/** The message box, with `controls` inside it under the text, and `below` under it. */
-export function Composer({ controls, below }: { controls: ReactNode; below: ReactNode }) {
+/** The message box, with `controls` inside it under the text, `above` over it and `below` under it. */
+export function Composer({ controls, above, below }: { controls: ReactNode; above: ReactNode; below: ReactNode }) {
   return (
     <div className="dock">
+      <div className="dock-above">{above}</div>
       <ComposerPrimitive.Root className="composer">
         <ComposerPrimitive.Input
           id="composer-input"
@@ -27,7 +28,7 @@ export function Composer({ controls, below }: { controls: ReactNode; below: Reac
           </AuiIf>
         </div>
       </ComposerPrimitive.Root>
-      <p id="composer-hint" className="composer-hint">
+      <p id="composer-hint" className="visually-hidden">
         Enter sends, Shift+Enter adds a line, up to 4,000 characters.
       </p>
       <div className="dock-below">{below}</div>

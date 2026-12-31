@@ -19,13 +19,14 @@ export function ToolMenu({ store, state }: { store: ChatStore; state: Snapshot }
             {server.name}
           </label>
         ))}
+        <ToolNotice state={state} />
       </div>
     </details>
   )
 }
 
-/** Stays in view while a tool is on. */
-export function ToolNotice({ state }: { state: Snapshot }) {
+/** In the tool menu while a tool is on. */
+function ToolNotice({ state }: { state: Snapshot }) {
   // No memory is read while search is on, for any call.
   const remembered = state.memoryOn && !searchOn(state) && memoriesInUse(state.memories).length > 0
   const { toolServers = [], models } = state.offer
@@ -107,7 +108,12 @@ export function ToolCards({
             )}
             {search && approval && call.refused === undefined && !decided && (
               <p className="message-status">
-                Approve to send exactly this query to AWS's web search service, outside Zero Data Retention.
+                Goes to AWS's web search service, outside Zero Data Retention.
+              </p>
+            )}
+            {!search && approval && call.refused === undefined && !decided && (
+              <p className="message-status">
+                Goes to {visible(serverName(call.server))}, outside Zero Data Retention.
               </p>
             )}
             {approval && call.refused === undefined && !decided && memories !== undefined && memories > 0 && (

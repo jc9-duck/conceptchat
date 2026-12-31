@@ -19,11 +19,13 @@ export interface ToolActions {
 
 export function Thread({
   controls,
+  above,
   below,
   tools,
   onRemember,
 }: {
   controls: ReactNode
+  above: ReactNode
   below: ReactNode
   tools: ToolActions
   /** Present where memory is available (#165). Offered on the user's own messages only. */
@@ -114,7 +116,7 @@ export function Thread({
           }}
         </ThreadPrimitive.Messages>
       </ThreadPrimitive.Viewport>
-      <Composer controls={controls} below={below} />
+      <Composer controls={controls} above={above} below={below} />
     </ThreadPrimitive.Root>
   )
 }
