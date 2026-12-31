@@ -1,4 +1,4 @@
-# OpenChat API functions
+# ConceptChat API functions
 
 The Lambda functions behind the REST API (F-16, F-17, F-29). Infrastructure: [`infra/dev/api.tf`](../../infra/dev/api.tf) and [`chat.tf`](../../infra/dev/chat.tf); runbook: [`infra/README.md`](../../infra/README.md#base-api-f-16-f-17).
 

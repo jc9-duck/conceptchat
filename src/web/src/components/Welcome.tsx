@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { remember, welcomeHidden } from './welcomeChoice'
 
-const REPOSITORY = 'https://github.com/jc9-duck/openchat'
+const REPOSITORY = 'https://github.com/jc9-duck/conceptchat'
 const ABUSE_DETECTION = 'https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html'
 /** A modal dialog: the browser keeps focus inside it and closes it on Escape. */
 export function Welcome({ onClose }: { onClose: () => void }) {
@@ -30,7 +30,7 @@ export function Welcome({ onClose }: { onClose: () => void }) {
     >
       <div className="welcome-text">
         <h2 id="welcome-title" ref={heading} tabIndex={-1}>
-          Welcome to OpenChat
+          Welcome to ConceptChat
         </h2>
 
         <h3>What this is</h3>
@@ -82,7 +82,7 @@ export function Welcome({ onClose }: { onClose: () => void }) {
           , but it may store and review content flagged as possible child sexual abuse material.
         </p>
         <p>
-          Some copies of OpenChat offer tools, which are off until you turn them on. A tool call waits for your
+          Some copies of ConceptChat offer tools, which are off until you turn them on. A tool call waits for your
           approval. Once you approve it, what the model asks for, which can include your words and your memories, is
           sent to that tool’s server, outside this app. That server has its own retention rules, and Zero Data Retention does not cover it.
         </p>
@@ -96,7 +96,7 @@ export function Welcome({ onClose }: { onClose: () => void }) {
           If you turn Zero Data Retention off, the conversation is saved, including any tool calls and their results (for
           a web search, only the query and source links),
           encrypted with a key for your account. This is
-          not end-to-end encryption: the server reads your messages, and whoever runs this copy of OpenChat could change
+          not end-to-end encryption: the server reads your messages, and whoever runs this copy of ConceptChat could change
           who has access. Turning it back on deletes the saved copy, after asking you.
         </p>
 

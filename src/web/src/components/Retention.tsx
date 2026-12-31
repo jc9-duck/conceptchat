@@ -3,7 +3,7 @@ import type { Code } from '../conversations/api'
 import { REASONS } from '../conversations/messages'
 import { toSave, type ChatStore, type Snapshot } from '../chat/store'
 
-const DATA_KEPT = 'https://github.com/jc9-duck/openchat/blob/main/docs/data-kept.md'
+const DATA_KEPT = 'https://github.com/jc9-duck/conceptchat/blob/main/docs/data-kept.md'
 const ABUSE_DETECTION = 'https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html'
 
 /** By the switch: what is recorded of a chat, by the deployment's setting (#254). */

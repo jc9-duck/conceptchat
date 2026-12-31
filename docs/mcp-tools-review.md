@@ -31,10 +31,10 @@ In the owner's script (built): it signs requests only for a Gateway address, fol
 
 Read on 2026-12-28: the [Platform Terms of Service](https://cognition.com/terms-of-service) (updated 2026-11-16), [Acceptable Use Policy](https://cognition.com/legal/acceptable-use-policy) (2026-06-30) and [Privacy Policy](https://cognition.com/privacy-policy) (2026-10-26).
 
-| Topic | What they say | For OpenChat |
+| Topic | What they say | For ConceptChat |
 | --- | --- | --- |
-| Who may use it | Access is for "your internal business purposes only"; you may not "make the Services or Documentation available to anyone other than Authorized Users" (ToS 2.1, 2.3) | **The main problem.** Passing DeepWiki to OpenChat's users could break this |
-| Reselling and competing | No reselling any portion, and no use "to compete with us or build a competitive product" (AUP) | OpenChat sells nothing and is not meant to compete |
+| Who may use it | Access is for "your internal business purposes only"; you may not "make the Services or Documentation available to anyone other than Authorized Users" (ToS 2.1, 2.3) | **The main problem.** Passing DeepWiki to ConceptChat's users could break this |
+| Reselling and competing | No reselling any portion, and no use "to compete with us or build a competitive product" (AUP) | ConceptChat sells nothing and is not meant to compete |
 | Training | "Cognition may use Customer Data for model training purposes"; only paid tiers may opt out (ToS 3.3.1) | Assume questions and answers can be kept and used |
 | Retention | As long as needed for the service, legal duties or interests; no period (Privacy Policy) | Nothing to promise a user |
 | Output | Assigned to the user (ToS 3.1), provided as is, with no promise of accuracy (ToS 8) | Fine for showing it as DeepWiki's |
@@ -73,4 +73,4 @@ Steps 1 to 5 are merged. **A coding agent wrote the code and this check of it**,
 | 7 Server's terms | **Not met** | DeepWiki's were read and it was dropped | The AWS Knowledge server's terms are not recorded |
 | 8 Direct Gateway calls | **Accepted** | Needs an IAM permission in the owner's account | |
 
-Also untested: that `GET /models` lists `toolServers` only while tools are on. What is left is filed in [#197](https://github.com/jc9-duck/openchat/issues/197); live checks are in [#196](https://github.com/jc9-duck/openchat/issues/196).
+Also untested: that `GET /models` lists `toolServers` only while tools are on. What is left is filed in [#197](https://github.com/jc9-duck/conceptchat/issues/197); live checks are in [#196](https://github.com/jc9-duck/conceptchat/issues/196).

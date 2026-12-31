@@ -8,10 +8,10 @@ import variables from '../../../../infra/dev/variables.tf?raw'
 import { App } from '../App'
 
 const account = { label: 'demo@example.com', onSignOut: () => {}, getAccessToken: () => undefined, getIdToken: () => undefined }
-const welcome = () => screen.queryByRole('dialog', { name: 'Welcome to OpenChat' })
+const welcome = () => screen.queryByRole('dialog', { name: 'Welcome to ConceptChat' })
 const checkbox = () => screen.getByRole('checkbox', { name: 'Don’t show again on this browser' })
 const close = () => screen.getByRole('button', { name: 'Close' })
-const about = () => screen.getByRole('button', { name: 'About OpenChat' })
+const about = () => screen.getByRole('button', { name: 'About ConceptChat' })
 
 beforeEach(() => localStorage.clear())
 afterEach(() => vi.restoreAllMocks())
@@ -20,10 +20,10 @@ test('shows after sign-in, takes focus, and has no axe violations', async () => 
   render(<App account={account} />)
 
   expect(welcome()).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'Welcome to OpenChat' })).toHaveFocus()
+  expect(screen.getByRole('heading', { name: 'Welcome to ConceptChat' })).toHaveFocus()
   expect(within(welcome()!).getByRole('link', { name: 'Read the code on GitHub' })).toHaveAttribute(
     'href',
-    'https://github.com/jc9-duck/openchat',
+    'https://github.com/jc9-duck/conceptchat',
   )
   expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
 })

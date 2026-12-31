@@ -1,4 +1,4 @@
-# OpenChat web shell
+# ConceptChat web shell
 
 A React, Vite, and TypeScript chat layout built on [assistant-ui](https://github.com/assistant-ui/assistant-ui) primitives (F-11), behind Google sign-in through Cognito (F-15). Chat goes to the [API](../api/README.md#chat), which streams the model's reply. With `VITE_API_URL` set, it also makes one authenticated call to show that the API accepts the session. [`infra/`](../../infra/README.md#static-frontend-f-12) publishes the `npm run build` output, to [your own domain or the CloudFront address](../../infra/README.md#choose-your-address).
 
@@ -70,7 +70,7 @@ Light or Dark is remembered in `localStorage` (one value, `openchat.theme`, for 
 
 ### Welcome
 
-After sign-in a short welcome ([`Welcome.tsx`](src/components/Welcome.tsx), #167) says what OpenChat is, why the model list looks as it does, what happens to data, the shared limits, and that models can be wrong. It is not shown before sign-in. The **?** beside the title (named **About OpenChat**) reopens it. Ticking **Don't show again on this browser** is remembered in `localStorage` (one value, `openchat.welcome.hidden`, for every account on that browser), never on the server; if the browser blocks storage it still closes, and shows again next time.
+After sign-in a short welcome ([`Welcome.tsx`](src/components/Welcome.tsx), #167) says what ConceptChat is, why the model list looks as it does, what happens to data, the shared limits, and that models can be wrong. It is not shown before sign-in. The **?** beside the title (named **About ConceptChat**) reopens it. Ticking **Don't show again on this browser** is remembered in `localStorage` (one value, `openchat.welcome.hidden`, for every account on that browser), never on the server; if the browser blocks storage it still closes, and shows again next time.
 
 Its text makes claims about the model rules, data handling, and default limits. **Check it when any of those change**; a test checks only the two limits.
 

@@ -2,7 +2,7 @@
 
 **Status: proposed. Nothing is built.** AWS, Google and OpenTofu pages were read on 2026-12-29. Nothing was run against AWS or Google. See [Unverified](#unverified).
 
-It builds on [option D](automatic-user-setup-design.md) (#234): one key for each person, guarded by a tag our sign-in code adds. The owner [chose one key per person, set up automatically](https://github.com/jc9-duck/openchat/issues/234), starting with a one-account test of the tag.
+It builds on [option D](automatic-user-setup-design.md) (#234): one key for each person, guarded by a tag our sign-in code adds. The owner [chose one key per person, set up automatically](https://github.com/jc9-duck/conceptchat/issues/234), starting with a one-account test of the tag.
 
 ## In short
 

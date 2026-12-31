@@ -565,7 +565,7 @@ A new deployment took about a minute to answer every request with the new behavi
 | Preflight 200 and a foreign origin not echoed, on both APIs | Passed |
 | Sign in on the live site, then `GET /me` returns only `sub` | Passed |
 | Access token 200, ID token 401 | Passed |
-| Bad signature 401 | First answered 403; fixed in [#135](https://github.com/jc9-duck/openchat/pull/135), then passed with a made-up token |
+| Bad signature 401 | First answered 403; fixed in [#135](https://github.com/jc9-duck/conceptchat/pull/135), then passed with a made-up token |
 | Expired access token 401 | Passed, 90 seconds after expiry |
 | Live API access log holds no tokens or email addresses | Passed |
 
@@ -696,7 +696,7 @@ The user ID is the Cognito `sub`; `aws cognito-idp list-users --user-pool-id "$(
 
 ## Spending budgets (#228)
 
-Every account has a **one-time budget for model calls and web searches**, USD 5 unless you change `tester_budget_usd`. It does not renew. It is given at the account's first chat, and **your own account has one too until you exempt it**. **Not applied yet.** No fixed cost: one on-demand table, `openchat-dev-tester-budget`.
+Every account has a **one-time budget for model calls and web searches**, USD 5 unless you change `tester_budget_usd`. It does not renew. It is given at the account's first chat, and **your own account has one too until you exempt it**. **Applied on 2026-12-31** (version 0.51.0), with the owner's two accounts exempted; the checks below are not recorded. No fixed cost: one on-demand table, `openchat-dev-tester-budget`.
 
 Before each request the server takes the most that request could cost, and gives back what was not used. So requests made at once cannot overspend, and someone with a few cents left can be refused before reaching zero. A refused message says so, and uses none of the shared chat count. If the budget cannot be read or written, chat is refused.
 
@@ -815,7 +815,7 @@ It lists what the Gateway offers, compares that with the file, and calls the all
 
 **Trying it in the app:** run `bash infra/deploy.sh`, pick a model that passed the tool test (the default has), open **Tools**, turn on a server, and ask something it can look up, such as "Search the AWS docs: what is an AgentCore Gateway?". Approve the call and check that a result and an answer appear.
 
-**Adding it to the app's cost and limits:** approvals send one request after another, so the chat burst is 8 (live) and 6 (local) while tools or web search are on. Tool tests add to the daily model check ([cost](../docs/cost.md#chat-f-29-f-30)). Live checks: [#196](https://github.com/jc9-duck/openchat/issues/196).
+**Adding it to the app's cost and limits:** approvals send one request after another, so the chat burst is 8 (live) and 6 (local) while tools or web search are on. Tool tests add to the daily model check ([cost](../docs/cost.md#chat-f-29-f-30)). Live checks: [#196](https://github.com/jc9-duck/conceptchat/issues/196).
 
 **Turning it off:** set `tools_enabled = false` and apply; the targets, permission and key are removed, and the Gateway and role too unless web search is on. Nothing is stored in them.
 
@@ -825,7 +825,7 @@ It lists what the Gateway offers, compares that with the file, and calls the all
 
 `web_search_enabled = true` adds AWS's Web Search connector to the tools Gateway as the target `web-search`, and lets the Gateway's role invoke that one tool. It creates the Gateway and role if `tools_enabled` is off. The chat function then accepts search, with each query approved by the user, and the web app shows a **Web search** switch for models that passed the tool test ([design](../docs/web-search-design.md)). The app and the chat function are updated by the same `deploy.sh`. `web_search_daily_limit_per_user` (50), `web_search_monthly_limit` (4000) and `web_search_results` (5) set the caps and the size of a search; deploy after changing one. `web_search_blocked_domains` lists domains no search returns, and a request that names one is [refused](../docs/web-search-design.md#refusing-a-blocked-site-262) with `web_search_blocked_message`. `web_search_domain_filter` (`family`, `security` or `off`) and `web_search_min_domain_age_days` (30; 0 asks no registry) set the [check of the sites in results](../docs/web-search-design.md#the-check-of-the-sites-245) (#245); read its note on registry terms. `aws_region` must be one AWS offers it in; the default is. Searches: 5,000 a month free, then USD 7 per 1,000 ([cost](../docs/cost.md)).
 
-**Record (2026-12-30, owner's deployment):** the target was applied and `search:check` passed with `InvokeWebSearch` alone ([#241](https://github.com/jc9-duck/openchat/issues/241)). The chat function and screen were then deployed (version 0.48.2), and a second plan showed no changes. The owner searched from the app while signed in and it worked; the other [live checks](https://github.com/jc9-duck/openchat/issues/244) are open. Blocked domains have not been tried. The [check of the sites in results](#checking-the-site-check-245) was deployed later that day (version 0.50.1, a second plan showed no changes); from the owner's machine `domains:check` passed, and it had not then been seen working from the function. On 2026-12-31 (version 0.50.3, a second plan showed no changes) the owner saw a named piracy site [refused](../docs/web-search-design.md#refusing-a-blocked-site-262) with no search or approval prompt, and passed sources shown without **Not checked**. A dropped result, the minimum-age setting and the deployer's block list are untried ([#244](https://github.com/jc9-duck/openchat/issues/244)).
+**Record (2026-12-30, owner's deployment):** the target was applied and `search:check` passed with `InvokeWebSearch` alone ([#241](https://github.com/jc9-duck/conceptchat/issues/241)). The chat function and screen were then deployed (version 0.48.2), and a second plan showed no changes. The owner searched from the app while signed in and it worked; the other [live checks](https://github.com/jc9-duck/conceptchat/issues/244) are open. Blocked domains have not been tried. The [check of the sites in results](#checking-the-site-check-245) was deployed later that day (version 0.50.1, a second plan showed no changes); from the owner's machine `domains:check` passed, and it had not then been seen working from the function. On 2026-12-31 (version 0.50.3, a second plan showed no changes) the owner saw a named piracy site [refused](../docs/web-search-design.md#refusing-a-blocked-site-262) with no search or approval prompt, and passed sources shown without **Not checked**. A dropped result, the minimum-age setting and the deployer's block list are untried ([#244](https://github.com/jc9-duck/conceptchat/issues/244)).
 
 **The first deploy with the chat side (#242)** adds settings to the chat, model list and model check functions and permission for chat to call the Gateway. With `tools_enabled` already on, nothing should be destroyed or replaced. With it off, it also adds the signing key, and models get tools only after a check: use `bash infra/deploy.sh --check-models`.
 
@@ -857,7 +857,7 @@ It lists what the Gateway offers, compares that with the file, and calls the all
 
 5. To check blocking: add one domain that the first run returned to `web_search_blocked_domains`, deploy again, and run the check with that domain after the address. It fails if the domain still appears. Then restore your list.
 
-6. In the app (the full list of checks is on [#244](https://github.com/jc9-duck/openchat/issues/244)), pick a model that offers **Web search**, turn it on, ask about today's weather somewhere, and check: the notice shows; the query is shown before anything is sent; the sources show their sites, and only those without "Not checked" can be clicked; the reply says how old the information is. Then turn Zero Data Retention off, reload, open the saved conversation, and check the query and sources are there and search is off.
+6. In the app (the full list of checks is on [#244](https://github.com/jc9-duck/conceptchat/issues/244)), pick a model that offers **Web search**, turn it on, ask about today's weather somewhere, and check: the notice shows; the query is shown before anything is sent; the sources show their sites, and only those without "Not checked" can be clicked; the reply says how old the information is. Then turn Zero Data Retention off, reload, open the saved conversation, and check the query and sources are there and search is off.
 
 Your own identity needs `bedrock-agentcore:InvokeGateway`. If the search is refused for the Gateway's role, see [why one permission is left out](../docs/web-search-design.md#the-gateway-target). If the target fails to create, read its status reason in the AgentCore console. `npm run tools:check` lists the search tool as "not allowed", which is expected.
 
@@ -940,7 +940,7 @@ It saves, lists, reads, updates, and deletes a made-up conversation, and checks 
 
 It uses one person's tokens. "Another user" is a made-up ID and the other slot's key, so it does not show that two real users are kept apart.
 
-**Live result, 2026-12-27.** On both APIs, the save, read, delete, administrator and signed-in session checks passed, so the `sub` condition on a key does apply to the call S3 makes. A separate run of forged and swapped tokens was refused except that an access token sent as the ID token got 503, not 401 (nothing was reachable). The token checks were then added to the script, and on the live API it failed the four cases that STS refuses, all with 503. The fix ([#143](https://github.com/jc9-duck/openchat/pull/143)) was then deployed and the updated script run again the same day: all 40 checks passed on both APIs. Two real users have not been tested.
+**Live result, 2026-12-27.** On both APIs, the save, read, delete, administrator and signed-in session checks passed, so the `sub` condition on a key does apply to the call S3 makes. A separate run of forged and swapped tokens was refused except that an access token sent as the ID token got 503, not 401 (nothing was reachable). The token checks were then added to the script, and on the live API it failed the four cases that STS refuses, all with 503. The fix ([#143](https://github.com/jc9-duck/conceptchat/pull/143)) was then deployed and the updated script run again the same day: all 40 checks passed on both APIs. Two real users have not been tested.
 
 If saving fails with `failed`, check the key policy's `sub` condition and report it; do not loosen the policy.
 
@@ -951,7 +951,7 @@ After publishing the site, check in the browser, with developer tools open on th
 1. With Zero Data Retention On, chat. There is no request to `/conversations`, and a reload leaves nothing.
 2. Turn it Off. The status says **Saved.** only after the `PUT` succeeds. Reload, then open it from **Saved conversations** on this device and on a second one.
 3. Turn it On and confirm. It leaves the list on both devices. Repeat with **Delete** in the list.
-4. Delete elsewhere ([#214](https://github.com/jc9-duck/openchat/issues/214)): save a conversation and open it on two devices. Delete it on one, then send a message on the other. It says **The saved copy was deleted elsewhere**, and the list stays without it.
+4. Delete elsewhere ([#214](https://github.com/jc9-duck/conceptchat/issues/214)): save a conversation and open it on two devices. Delete it on one, then send a message on the other. It says **The saved copy was deleted elsewhere**, and the list stays without it.
 5. As the second mapped user, the list shows none of the first user's conversations.
 
 ### Teardown

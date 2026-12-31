@@ -254,7 +254,7 @@ test('reaches every control in order with Tab', async () => {
 
   const expected = [
     screen.getByRole('link', { name: 'Skip to message input' }),
-    screen.getByRole('button', { name: 'About OpenChat' }),
+    screen.getByRole('button', { name: 'About ConceptChat' }),
     screen.getByRole('button', { name: 'Saved conversations' }),
     screen.getByRole('button', { name: 'New chat' }),
     screen.getByRole('button', { name: 'Sign out' }),

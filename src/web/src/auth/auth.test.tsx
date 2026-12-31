@@ -223,7 +223,7 @@ test.each([
   startTransaction()
   open(`/auth/callback?${new URLSearchParams({ error: 'invalid_request', error_description: refusal })}${state}`)
 
-  expect(await screen.findByRole('alert')).toHaveTextContent('This account isn’t allowed to use OpenChat')
+  expect(await screen.findByRole('alert')).toHaveTextContent('This account isn’t allowed to use ConceptChat')
   expect(document.body).not.toHaveTextContent(/PreSignUp|invalid_request|Sign-up is not allowed/)
   expect(window.location.search).toBe('')
   expect(await signInButton()).toBeInTheDocument()

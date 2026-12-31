@@ -1,14 +1,14 @@
 # 0001: Save a conversation only when its owner chooses to
 
-**Status:** accepted, 2026-12-26. Replaces the plan's save-every-conversation design. Issue: [#139](https://github.com/jc9-duck/openchat/issues/139).
+**Status:** accepted, 2026-12-26. Replaces the plan's save-every-conversation design. Issue: [#139](https://github.com/jc9-duck/conceptchat/issues/139).
 
 ## Context
 
-OpenChat exists to show the difference between a consumer chat that keeps history and an enterprise "zero data retention" mode. It should also show that each user's data is tied to that user's own key, with no way for the backend to act for one user with another's access.
+ConceptChat exists to show the difference between a consumer chat that keeps history and an enterprise "zero data retention" mode. It should also show that each user's data is tied to that user's own key, with no way for the backend to act for one user with another's access.
 
 ## Decisions
 
-**No content is stored by default.** The chat route never writes content. It does write usage metadata ([#254](https://github.com/jc9-duck/openchat/issues/254), below). Saving uses separate routes that the browser calls only when the user turns Zero Data Retention off.
+**No content is stored by default.** The chat route never writes content. It does write usage metadata ([#254](https://github.com/jc9-duck/conceptchat/issues/254), below). Saving uses separate routes that the browser calls only when the user turns Zero Data Retention off.
 
 **One role, unlocked by the user's own token.** The function passes the caller's ID token to STS `AssumeRoleWithWebIdentity`. AWS verifies it, and the role's policy and each KMS key policy test the token's `sub`. The function's own role reaches no data.
 
@@ -22,7 +22,7 @@ OpenChat exists to show the difference between a consumer chat that keeps histor
 - *Rejected: compliance mode.* Nobody could delete until the lock expired, neither a user nor the owner taking the site down.
 - *Rejected: no versioning* (#139 as first written). A delete would be final, but a bad or malicious overwrite would be silent and permanent.
 
-**Usage is recorded without content, whatever the switch says ([#254](https://github.com/jc9-duck/openchat/issues/254)).** The owner has to be able to answer who used what, when, and at what cost. Zero Data Retention means no content is kept; it has never meant nothing is recorded, and the app says so by the switch. The deployer may set `strict` mode, which writes no such record. Users cannot choose it. In both modes each user's spending budget (#228) is kept: what was granted and what is left, so a running total even in `strict`. [What is and is not kept](../data-kept.md) is the one list.
+**Usage is recorded without content, whatever the switch says ([#254](https://github.com/jc9-duck/conceptchat/issues/254)).** The owner has to be able to answer who used what, when, and at what cost. Zero Data Retention means no content is kept; it has never meant nothing is recorded, and the app says so by the switch. The deployer may set `strict` mode, which writes no such record. Users cannot choose it. In both modes each user's spending budget (#228) is kept: what was granted and what is left, so a running total even in `strict`. [What is and is not kept](../data-kept.md) is the one list.
 
 - *Rejected: record nothing while the switch is On.* The owner could not see cost or set budgets (#228), and a user could avoid both with one switch.
 - *Rejected: let the browser report cost.* A user could change it.
@@ -30,7 +30,7 @@ OpenChat exists to show the difference between a consumer chat that keeps histor
 
 **No DynamoDB point-in-time recovery.** A recoverable copy of a deleted conversation would break the promise.
 
-**A deleted conversation leaves a marker ([#214](https://github.com/jc9-duck/openchat/issues/214)).** Its entry is replaced by the user's `sub`, the random conversation ID, and `deleted`: no title, content, hash, or date (the date fields hold 1970-01-01, for the previous code). Without it, a device whose first save got no reply, or a save still running, creates the conversation again. The marker is not listed or counted, and is kept until the table is removed.
+**A deleted conversation leaves a marker ([#214](https://github.com/jc9-duck/conceptchat/issues/214)).** Its entry is replaced by the user's `sub`, the random conversation ID, and `deleted`: no title, content, hash, or date (the date fields hold 1970-01-01, for the previous code). Without it, a device whose first save got no reply, or a save still running, creates the conversation again. The marker is not listed or counted, and is kept until the table is removed.
 
 - *Rejected: ask the user before saving again.* It cannot stop a delete that overtakes a save already on its way.
 - *Rejected: expire the marker.* A tab can retry at any later time, and expiry needs a table setting.

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Stable guidance for coding-agent sessions working in OpenChat, whether they use Claude Code or OpenCode. Unless a rule is labeled as specific to one tool, it applies to both. Keep this file focused on durable project rules, not current feature status.
+Stable guidance for coding-agent sessions working in ConceptChat, whether they use Claude Code or OpenCode. Unless a rule is labeled as specific to one tool, it applies to both. Keep this file focused on durable project rules, not current feature status.
 
 ## What exists and which commands are real
 
@@ -19,7 +19,7 @@ A React web app (`src/web`), Lambda functions (`src/api`), and OpenTofu (`infra/
 
 ## Project purpose
 
-OpenChat is a public, open-source proof of concept and educational artifact showing how an individual can run a ChatGPT/Claude-style experience without relying on closed consumer AI products. It is not intended to become a commercial competitor.
+ConceptChat is a public, open-source proof of concept and educational artifact showing how an individual can run a ChatGPT/Claude-style experience without relying on closed consumer AI products. It is not intended to become a commercial competitor.
 
 The planned product is a desktop-first, responsive web chat application using open-weight models through Amazon Bedrock and a serverless AWS architecture. The MVP is limited to text chat for two approved demo identities, with explicit tenant isolation, conversations stored only when a user chooses, per-user KMS encryption for them, and a public, reviewable delivery process.
 
@@ -165,7 +165,7 @@ Permissions live in `opencode.jsonc` as one small shared policy (issue #88). The
   - These permissions do not technically constrain Claude Code, which follows the AWS rule under "Agent safety rules" by instruction.
 - **Wrappers.** Use plain `git commit` and `gh` commands. `agent-push` is the only remaining wrapper; the obsolete commit, fetch, issue, PR, and Project-status wrappers from the earlier workflow have been removed because they are no longer required or allowlisted.
 - **Configuration changes.** Edits to `.opencode/**` and `opencode.json*` prompt.
-- `opencode.jsonc` also sets the development-session model (Amazon Ergo-1.0 through Bedrock where configured). This is a development-tool choice only and does not admit Ergo to OpenChat's runtime models; a new model family requires the separate license and suitability review.
+- `opencode.jsonc` also sets the development-session model (Amazon Ergo-1.0 through Bedrock where configured). This is a development-tool choice only and does not admit Ergo to ConceptChat's runtime models; a new model family requires the separate license and suitability review.
 
 ## Version numbers
 

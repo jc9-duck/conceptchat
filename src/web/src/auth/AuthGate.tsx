@@ -16,7 +16,7 @@ export interface Account {
 }
 
 const NOTICES: Record<Notice, string> = {
-  'not-allowed': 'This account isn’t allowed to use OpenChat. You can try another Google account.',
+  'not-allowed': 'This account isn’t allowed to use ConceptChat. You can try another Google account.',
   failed: 'Sign-in didn’t complete. Please try again.',
   expired: 'Your session has ended. Sign in again.',
   unavailable: 'We couldn’t reach the sign-in service. Check your connection, then reload the page.',
@@ -33,7 +33,7 @@ export function AuthGate({
   if (!session) {
     return (
       <SignInPage>
-        <p role="alert">Sign-in isn’t set up for this copy of OpenChat.</p>
+        <p role="alert">Sign-in isn’t set up for this copy of ConceptChat.</p>
       </SignInPage>
     )
   }
@@ -81,7 +81,7 @@ function SessionGate({ session, children }: { session: AuthSession; children: (a
 function SignInPage({ children }: { children: ReactNode }) {
   return (
     <main className="sign-in">
-      <h1 className="brand">OpenChat</h1>
+      <h1 className="brand">ConceptChat</h1>
       {children}
       <Version />
       <ThemeButton />
