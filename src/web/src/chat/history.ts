@@ -40,6 +40,8 @@ export interface ChatMessage {
   status?: NonNullable<SavedMessage['reply']>['status']
   /** What this reply used. Absent on a reply saved before this was recorded. */
   usage?: Spend
+  /** Refused before any model call (#262): there is no usage to show. */
+  free?: boolean
   /** Lineage from a saved copy, kept so that saving again does not drop it. */
   lineage?: Pick<SavedMessage, 'parentMessageId' | 'attempt'>
   /** Tool calls in this reply, in order. Not saved yet. */

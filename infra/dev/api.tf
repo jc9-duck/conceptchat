@@ -111,9 +111,24 @@ data "archive_file" "api" {
   for_each = local.api_routes
 
   type             = "zip"
-  source_file      = "${path.module}/../../src/api/dist/${each.key}/index.mjs"
+  source_file      = each.key == "chat" && var.web_search_enabled ? null : "${path.module}/../../src/api/dist/${each.key}/index.mjs"
   output_path      = "${path.module}/.terraform/api-${each.key}.zip"
   output_file_mode = "0644"
+
+  # #262: with web search on, the chat function also applies the blocked list. A
+  # file beside its code, since 500 names do not fit in Lambda's 4 KB of
+  # environment variables.
+  dynamic "source" {
+    for_each = each.key == "chat" && var.web_search_enabled ? {
+      "index.mjs"            = file("${path.module}/../../src/api/dist/chat/index.mjs")
+      "blocked-domains.json" = jsonencode(sort(tolist(var.web_search_blocked_domains)))
+    } : {}
+
+    content {
+      filename = source.key
+      content  = source.value
+    }
+  }
 }
 
 # Created here so retention is bounded; the roles cannot create log groups.

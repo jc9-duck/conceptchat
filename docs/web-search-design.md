@@ -12,6 +12,7 @@ AWS facts were read from AWS's documentation on 2026-12-30, and some were then [
 - Snippets only; no page is fetched.
 - The sites of the results are [checked](#the-check-of-the-sites-245): a blocked one is dropped, and a source can be clicked only if every check passed. Links in replies cannot be clicked.
 - No memories while search is on.
+- A request that names a blocked site is [refused with a short message](#refusing-a-blocked-site-262): no model call and no search.
 - 50 searches a day per user and 4,000 a month for the app, both configurable.
 - AWS gives 5,000 searches a month free, then USD 7 per 1,000.
 
@@ -78,7 +79,7 @@ One search is not a range: other queries may behave differently.
 
 ## The check of the sites (#245)
 
-The chat function checks the host name of every result **before the model or the user sees it** ([`domain-check.ts`](../src/api/src/tools/domain-check.ts)). Only names from search results are looked up, never one the model wrote. A pass means **not known bad**, never safe.
+The chat function checks the host name of every result **before the model or the user sees it** ([`domain-check.ts`](../src/api/src/tools/domain-check.ts)). Only names from search results, and from the user's own message ([#262](#refusing-a-blocked-site-262)), are looked up, never one the model wrote. A pass means **not known bad**, never safe.
 
 | Check | How | Blocked when |
 | --- | --- | --- |
@@ -96,7 +97,7 @@ The chat function checks the host name of every result **before the model or the
 | `web_search_domain_filter` | `family` | `family` blocks malware, phishing and adult content; `security` only malware and phishing; `off` looks nothing up, and then **no source can be clicked** |
 | `web_search_min_domain_age_days` | `30` | `0` asks no registry, and the age check counts as passed |
 
-`web_search_blocked_domains` still works on top: AWS applies it before results arrive.
+`web_search_blocked_domains` still works on top: AWS applies it before results arrive, and the chat function applies it to [requests](#refusing-a-blocked-site-262).
 
 - **All of a search's names at once**, at most 10, with a time limit of 1.5 s for DNS and 2.5 s for the registry (and 2.5 s more the first time, for IANA's list). A check that does not answer never fails the search.
 - **Verdicts are kept 10 minutes** in the warm function's memory, at most 500. Unchecked is not kept. There is no table and nothing billed while idle.
@@ -124,6 +125,28 @@ Read on 2026-12-30. The [1.1.1.1 terms page](https://developers.cloudflare.com/1
 
 From the owner's Mac on 2026-12-30, not from Lambda: the family filter blocked `malware.testcategory.com` and `nudity.testcategory.com` and passed `example.com`; the security filter let the adult test name through; DNS answered in about 0.1 s, and registries in 0.05 s (`.com`) to 1 s (`.br`, `.in`). The owner can repeat it: [infra/README.md](../infra/README.md#web-search-241).
 
+## Refusing a blocked site (#262)
+
+With web search on, a request that names a blocked site gets one short message, and nothing else happens. **In the code, not deployed yet.**
+
+| What names the site | Checked against | What happens |
+| --- | --- | --- |
+| The user's **latest message** | The deployer's list, then the [check of the sites](#the-check-of-the-sites-245) | Refused before any model call, search, or approval prompt |
+| A **query the model wrote** | The deployer's list only. It is **never looked up** | Not offered for approval and not sent. The reply ends with the message |
+| A query approved before a deploy added the site | The deployer's list | Not sent; the model is told "Not run: this site is not allowed." |
+
+- The message is `web_search_blocked_message`, by default "That site isn't allowed here, so I didn't search for it."
+- **A name is a dotted host name**, on its own or in an address: `example.com`, `https://www.example.com/a`. The part after `@` in an email address is left out. A listed domain covers the names under it.
+- A site named without its domain ("the pirate bay"), or disguised ("example dot com"), is **not caught**. While search is on the model is also told to decline, in one sentence, requests for pirated or adult material. That is best effort, not a control.
+- **What it can get wrong.** A site registered under 30 days ago is refused, as its results would be dropped. Words joined by a dot, such as a file name, can be read as a name and looked up. Naming a blocked site for any reason, such as asking whether it is safe, is refused.
+- At most 10 names of a message are looked up; the list is applied to all. A listed name is looked up nowhere. A check that fails or times out refuses nothing.
+- **Nothing is counted for a refused message:** no chat, search, or [usage record](data-kept.md), since nothing is called. A refused model query comes after a model call, which is counted and recorded as usual; other calls the model asked for at the same time are not offered either.
+- **Later turns:** an empty refused exchange is not sent again. A reply that had text before its search was refused is sent like any reply.
+- **Saved conversations:** the message is a notice, not a reply, so it is not saved. A reopened conversation shows the request with no answer. The saved format is unchanged.
+- **Regenerate** asks again, and is refused again. A refusal never replaces an earlier reply.
+- Nothing is logged but `chat_refused: blocked_site`, without the name or the message.
+- The list is a file in the chat function's zip, written by `infra/dev`: 500 names do not fit in Lambda's 4 KB of settings. With search off, nothing is checked.
+
 ## The contract
 
 The chat function and the web app are built to this. Change this file in the PR that changes it.
@@ -137,8 +160,10 @@ The chat function and the web app are built to this. Change this file in the PR 
 | `web_search_results` | 5 | Results asked for, 1 to 10 |
 | `web_search_domain_filter` | `family` | [The check of the sites](#the-check-of-the-sites-245): `family`, `security` or `off` |
 | `web_search_min_domain_age_days` | 30 | The same. `0` asks no registry |
+| `web_search_blocked_domains` | `[]` | Also applied by the chat function to [requests](#refusing-a-blocked-site-262), from `blocked-domains.json` beside its code |
+| `web_search_blocked_message` | See above | [What a refused request is told](#refusing-a-blocked-site-262) |
 
-The chat function gets these as `WEB_SEARCH_DAILY_LIMIT`, `WEB_SEARCH_MONTHLY_LIMIT`, `WEB_SEARCH_RESULTS`, `WEB_SEARCH_DOMAIN_FILTER` and `WEB_SEARCH_MIN_DOMAIN_AGE_DAYS`, and `WEB_SEARCH_ENABLED` (`true` or absent). A limit that is missing or unreadable allows no search. The Gateway address, the signing key, the `InvokeGateway` permission and the larger request burst come with **either** switch. With `tools_enabled` off and search on, the MCP servers in `config/` are not offered (`TOOLS_ENABLED`).
+The chat function gets these as `WEB_SEARCH_DAILY_LIMIT`, `WEB_SEARCH_MONTHLY_LIMIT`, `WEB_SEARCH_RESULTS`, `WEB_SEARCH_DOMAIN_FILTER`, `WEB_SEARCH_MIN_DOMAIN_AGE_DAYS` and `WEB_SEARCH_BLOCKED_MESSAGE`, and `WEB_SEARCH_ENABLED` (`true` or absent). A limit that is missing or unreadable allows no search. The Gateway address, the signing key, the `InvokeGateway` permission and the larger request burst come with **either** switch. With `tools_enabled` off and search on, the MCP servers in `config/` are not offered (`TOOLS_ENABLED`).
 
 The [model check](../config/README.md#which-models-get-tools) tests tool use with either switch, so that search has models to work with. Where neither was on before, models get `tools: true` only after a check: deploy with `--check-models`.
 
@@ -168,10 +193,11 @@ The request is as [today with tools](mcp-tools-design.md#request-and-stream), wi
 
 A model is not told today's date, and testing found that results for a question such as the weather today in a town are copies of very different ages, some several days old. So while `web-search` is in `tools`, **every model call of the request** has a fixed note in the system text:
 
-> The current date and time is 2026-12-30 12:00 UTC. Web search results can be old copies of a page, sometimes by days. Prefer the newest result, and say how old the information you use is, or that its age is unknown.
+> The current date and time is 2026-12-30 12:00 UTC. Web search results can be old copies of a page, sometimes by days. Prefer the newest result, and say how old the information you use is, or that its age is unknown. If the user asks for pirated or adult material, do not search: say in one sentence that you cannot help with that here.
 
 - It is our own text, from the server's clock. It is never among the results, which are untrusted.
-- It is 217 bytes, joined to the memory note. It is not part of the signed state, so a continued reply has the time of that request.
+- The last sentence is for [requests that name no site](#refusing-a-blocked-site-262) (#262).
+- It is 335 bytes, joined to the memory note. It is not part of the signed state, so a continued reply has the time of that request.
 - A model that takes no system message gets it before the first message, as the memory note does. If a model refuses the request for another stated reason and it succeeds without the system text, that reply has no date.
 - It is an instruction, not a control: a model can ignore it, and many results have no date.
 
@@ -214,6 +240,14 @@ As today, with `sources` on the `tool_result` of **every search that ran**, empt
 
 The browser sends `sources`, `dropped` and `limit` back in `toolRun.steps[].results[]`, unchanged. They are inside the signed state, so a removed or altered source, or an added `checked`, fails like any altered result (`400 invalid_request`). The web app sends them.
 
+A refused request (#262) is `200` with one line, after any `delta` and `tool_result` lines, and no `tool_calls`:
+
+```jsonc
+{ "type": "done", "stopReason": "blocked_site", "message": "That site isn't allowed here, so I didn't search for it." }
+```
+
+It has `usage` and `costUsd` only if a model was called.
+
 ### Caps
 
 - Counted in the existing `openchat-dev-chat-usage` table: `search#day#<date>#<sub>` and `search#month#<yyyy-mm>`, both taken in one transaction, as the chat cap is. The first holds the user's ID, which the table does not hold today; it expires after 7 days.
@@ -240,7 +274,8 @@ Never log a query, a result, a source or an error message from the Gateway. A fi
 ### The screen
 
 - A **Web search** switch under the message box, off for every new or opened conversation, shown only when `GET /models` says `webSearch` and the chosen model has tools.
-- While it is on: "Web search is not covered by Zero Data Retention. Your search query is sent to AWS's web search service, and AWS does not say how long it keeps it. This app still does not store your conversation." And: "Web results may be wrong or hostile. Memories are off while search is on." And: "The website names in the results may be sent to Cloudflare and to domain registries, to check them."
+- While it is on: "Web search is not covered by Zero Data Retention. Your search query is sent to AWS's web search service, and AWS does not say how long it keeps it. This app still does not store your conversation." And: "Web results may be wrong or hostile. Memories are off while search is on." And: "Website names in your message and in the results may be sent to Cloudflare and to domain registries, to check them."
+- A [refused request](#refusing-a-blocked-site-262) shows the message as one line under the request, with no usage line.
 - The browser sends no `memory` flag and no ID token for a chat with search on, and the **Memory** button reads "off while searching".
 - Each waiting search shows the exact query as text, not inside JSON, with Approve and Don't allow. Hidden characters are written out.
 - **Sources are always visible under the reply that used them**, grouped by search and numbered as the model saw them: the site first (the host as the browser reads the address), then the title, date and full address. All of it is text, and nothing is cut short. An address can be clicked, opening in a new tab with no referrer, only if its source is `checked`; any other says "Not checked". A line above them says that a link can be clicked only if automated checks found nothing against its site, and that this does not mean it is safe.
@@ -267,7 +302,7 @@ Proportionate to a proof of concept, not an independent audit. The check of the 
 | Data leaves through a link | No link in a reply can be clicked while search is on or after a call, and a source only if its site passed; the page's Content Security Policy blocks images from other sites | A user can copy an address by hand |
 | A made-up or wrong citation | The source list is built by code from the results | The model can still attribute a claim to the wrong source |
 | A hostile or look-alike domain | Domain shown, `xn--` form for other alphabets; the deployer's blocked list; the [check of the sites](#the-check-of-the-sites-245) | A pass is only "not known bad". See [what the check misses](#what-the-check-misses) |
-| **Result domains reach third parties** | Names from results only, never the query or the path; nothing logged | Cloudflare and the registries learn which sites a search returned, from the function's address, not the user's |
+| **Host names reach third parties** | Names from results and from the user's own message (#262), never one the model wrote, and no path; nothing logged | Cloudflare and the registries learn which sites a search returned or a message named, from the function's address, not the user's. A message's names go **before any approval** |
 | Cost or abuse | Approval, 5 calls a reply, both search caps, the chat cap, AWS's rate limit | **Anyone in the account allowed to call the Gateway can search outside the caps**, the owner's check included |
 | Another tool on the Gateway used to search | The chat function calls only reviewed tool names | IAM cannot allow one tool and not another on a Gateway |
 | Queries or results in logs | Fixed codes only; no log delivery, no debug messages. CloudTrail data events are off by default, and for the direct API do not record the query | A later change could turn logging on |
@@ -285,7 +320,7 @@ Proportionate to a proof of concept, not an independent audit. The check of the 
 ## Privacy
 
 - AWS says queries are served inside AWS and are not sent to a third-party search engine.
-- **The host names in the results leave AWS** for [the check](#the-check-of-the-sites-245): to Cloudflare, and the registered domain to its registry. Not the query, the path, or anything about the user. IANA's list is downloaded without naming any domain.
+- **The host names in the user's message and in the results leave AWS** for [the check](#the-check-of-the-sites-245): to Cloudflare, and the registered domain to its registry. Not the query, the path, or anything about the user. IANA's list is downloaded without naming any domain.
 - **Retention and use of queries for training are not stated** on any AgentCore page read. The screen therefore says AWS does not say how long it keeps them.
 - AWS's [AI services opt-out policy list](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_ai-opt-out_all.html) names neither AgentCore nor Web Search, so it is not known to apply.
 - Amazon Bedrock has its own `Web Search` tool whose page says it does not keep queries. **That is a different product**, and nothing here relies on it.
@@ -298,7 +333,7 @@ Proportionate to a proof of concept, not an independent audit. The check of the 
 | --- | --- | --- |
 | Searches | 5,000 a month free, then USD 7 per 1,000 | 4,000 a month: **USD 0** if the allowance is unused elsewhere in the organization, **USD 28** if it is all used up |
 | Gateway calls | USD 0.005 per 1,000 | About USD 0.02 |
-| Model tokens | As today | Search results fit the tool result limits already counted in the [worst month](cost.md#worst-month-at-the-cap). The tool's definition is 496 bytes and the date note 217; the [effect](cost.md#what-these-figures-leave-out) is about USD 0.25 a month at most |
+| Model tokens | As today | Search results fit the tool result limits already counted in the [worst month](cost.md#worst-month-at-the-cap). The tool's definition is 496 bytes and the date note 335; the [effect](cost.md#what-these-figures-leave-out) is about USD 0.30 a month at most |
 
 With two users, 50 a day each is at most 3,100 a month, under the 4,000. The cap counts searches the app makes, not those of the owner's check or anything else in the account. The check of the sites adds no charge of its own: no resource, and a little function time.
 

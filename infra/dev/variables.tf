@@ -345,7 +345,7 @@ variable "web_search_enabled" {
 }
 
 variable "web_search_blocked_domains" {
-  description = "Domains that no search returns, such as example.com. Applied by AWS to every search; the model cannot see or change it."
+  description = "Domains that no search returns, such as example.com. Applied by AWS to every search, and by the chat function, which refuses a request that names one; the model cannot see or change it."
   type        = set(string)
   default     = []
   nullable    = false
@@ -361,6 +361,18 @@ variable "web_search_blocked_domains" {
   validation {
     condition     = length(var.web_search_blocked_domains) <= (var.aws_region == "eu-west-1" ? 400 : 500)
     error_message = "AWS takes at most 500 blocked domains, or 400 in eu-west-1."
+  }
+}
+
+variable "web_search_blocked_message" {
+  description = "What a user is told when a request names a blocked site, with web search on."
+  type        = string
+  default     = "That site isn't allowed here, so I didn't search for it."
+  nullable    = false
+
+  validation {
+    condition     = length(trimspace(var.web_search_blocked_message)) > 0 && length(var.web_search_blocked_message) <= 200
+    error_message = "Give 1 to 200 characters."
   }
 }
 

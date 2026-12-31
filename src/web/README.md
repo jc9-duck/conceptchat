@@ -51,6 +51,7 @@ Where the deployer turned it on (#243, [design](../../docs/web-search-design.md#
 
 - Each search shows its exact query, with **Approve** and **Don't allow**.
 - The sources are listed under the reply, always in view: the site first, then title, date and full address ([`Sources.tsx`](src/components/Sources.tsx)). Everything in them was written by strangers, so it is shown as text. An address is a link only if the API marked its source `checked` ([the check](../../docs/web-search-design.md#the-check-of-the-sites-245)); otherwise it says **Not checked**. A call says how many results were removed. **Copy message** copies the sources too.
+- A request that names a blocked site shows the API's short message and no usage line. It is not saved as a reply or sent on later turns ([#262](../../docs/web-search-design.md#refusing-a-blocked-site-262)).
 - Links in a reply made with search on are written out, as after any tool call.
 - A saved conversation keeps the query and the source links and titles, not the results' text or dates, nor what was checked: reopened, no source can be clicked.
 

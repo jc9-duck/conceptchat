@@ -88,9 +88,9 @@ export function Welcome({ onClose }: { onClose: () => void }) {
         </p>
         <p>
           Some copies also offer web search, off until you turn it on. You approve each query before it is sent to AWS’s
-          web search service. Zero Data Retention does not cover it, and AWS does not say how long it keeps a query. The
-          website names in the results may be sent to Cloudflare and to domain registries, to check them. Web results may
-          be wrong or hostile, and a link you can click is only one no check found against, not a safe one.
+          web search service. Zero Data Retention does not cover it, and AWS does not say how long it keeps a query.
+          Website names in your message and in the results may be sent to Cloudflare and to domain registries, to check
+          them. Web results may be wrong or hostile, and a link you can click is only one no check found against, not a safe one.
         </p>
         <p>
           If you turn Zero Data Retention off, the conversation is saved, including any tool calls and their results (for

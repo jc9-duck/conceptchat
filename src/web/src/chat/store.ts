@@ -395,6 +395,7 @@ export function createChatStore(options: {
     let waiting: { calls: ToolCall[]; state: string } | null = null
     let results = 0
     let written = ''
+    let blockedWords: string | undefined
     // With search on, a query could carry a memory out, and so could a link in
     // the reply to what a web page asked for (#243).
     const searching = servers.includes(SEARCH_ID)
@@ -430,6 +431,9 @@ export function createChatStore(options: {
               written += piece
               return { ...reply, text: reply.text + gap + piece }
             }),
+          onBlocked: (message) => {
+            blockedWords = message
+          },
           onUsage: (counts, cost) => {
             tokens = counts
             costUsd = cost
@@ -464,13 +468,18 @@ export function createChatStore(options: {
       tokens: sum,
       ...(cost !== undefined && { costUsd: cost }),
     }
-    set({ spent: [...state.spent.filter((spend) => spend.replyId !== replyId), usage] })
+    // A request refused for its site (#262) called no model: nothing to count.
+    const blocked = notice === 'blocked_site'
+    const free = blocked && !sum
+    if (!free) set({ spent: [...state.spent.filter((spend) => spend.replyId !== replyId), usage] })
 
     // Refused before anything ran, so the same approval can be tried again.
     const again = run && results === 0 && (notice === 'throttled' || notice === 'unavailable' || notice === 'network')
     const asks = waiting as { calls: ToolCall[]; state: string } | null
     update(replyId, ({ replaces, ...reply }) => {
-      const words = notice ? NOTICES[run && notice === 'invalid_request' ? 'approval_lost' : notice] : undefined
+      const words = notice
+        ? (blockedWords ?? NOTICES[run && notice === 'invalid_request' ? 'approval_lost' : notice])
+        : undefined
       if (again) {
         return { ...reply, replaces, pending: false, notice: words, usage, approval: { ...run.approval, decisions: {} } }
       }
@@ -479,12 +488,14 @@ export function createChatStore(options: {
         const approval = { state: asks.state, decisions: {}, turns, choice, servers, memory }
         return { ...reply, replaces, pending: false, notice: undefined, usage, steps, approval }
       }
-      const complete = notice === null || notice === 'max_tokens' || notice === 'tool_limit' || notice === 'tool_refused'
-      if (!complete && replaces && replaces.text.trim() !== '') return { ...replaces, notice: `${words} ${KEPT}` }
+      const complete =
+        blocked || notice === null || notice === 'max_tokens' || notice === 'tool_limit' || notice === 'tool_refused'
+      // A refusal never takes the place of an earlier reply.
+      if ((blocked || !complete) && replaces && replaces.text.trim() !== '') return { ...replaces, notice: `${words} ${KEPT}` }
       const status = complete ? 'complete' : notice === 'stopped' ? 'stopped' : 'failed'
       // Stopped or failed partway: a call may have run without its result arriving.
       const steps = reply.steps && settle(reply.steps, 'failed', 'No result was received.')
-      return { ...reply, ...(steps && { steps }), pending: false, notice: words, status, usage }
+      return { ...reply, ...(steps && { steps }), pending: false, notice: words, status, ...(free ? { free } : { usage }) }
     })
     // A newer request may have started while this one was ending.
     if (request !== controller) return

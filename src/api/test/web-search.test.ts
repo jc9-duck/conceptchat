@@ -65,6 +65,7 @@ interface Setup {
   /** Which count refuses a search: its place in the transaction, or a failure. */
   count?: 0 | 1 | 'fail'
   checkDomains?: DomainCheck
+  blockedDomains?: string[]
 }
 
 async function run(setup: Setup) {
@@ -112,7 +113,13 @@ async function run(setup: Setup) {
       now: () => NOW,
       budgetMs: 100_000,
       memory: { sts: { send: memory }, clients: memory } as never,
-      tools: { request, servers: setup.servers ?? servers, signingKey: 'k'.repeat(64), checkDomains: setup.checkDomains },
+      tools: {
+        request,
+        servers: setup.servers ?? servers,
+        signingKey: 'k'.repeat(64),
+        checkDomains: setup.checkDomains,
+        blockedDomains: setup.blockedDomains,
+      },
     },
   )
   const lines = chunks.join('').split('\n').filter(Boolean).map((line) => JSON.parse(line))
@@ -611,5 +618,76 @@ describe('the check of the sites (#245)', () => {
     const marked = result.sources!.map((source) => ({ ...source, checked: true }))
     expect((await continued({ sources: marked })).status).toBe(400)
     expect((await continued({ dropped: undefined })).status).toBe(400)
+  })
+})
+
+describe('a request that names a blocked site (#262)', () => {
+  const MESSAGE = "That site isn't allowed here, so I didn't search for it."
+  const naming = (content: string) => ({ ...on, messages: [{ role: 'user', content }] })
+  const blockedDomains = ['thepiratebay.org']
+  const blocking: DomainCheck = async (hosts) => new Map(hosts.map((host) => [host, 'blocked' as const]))
+
+  test.each([
+    ['on the deployer list', 'a movie from thepiratebay.org please', { blockedDomains }],
+    ['blocked by the site check', 'open very-private-site.example', { checkDomains: blocking }],
+  ])('%s: nothing is counted, called, or searched', async (_, content, setup) => {
+    const { status, lines, model, request, counts } = await run({ body: naming(content), ...setup })
+    expect(status).toBe(200)
+    expect(lines).toEqual([{ type: 'done', stopReason: 'blocked_site', message: MESSAGE }])
+    expect(model).not.toHaveBeenCalled()
+    expect(request).not.toHaveBeenCalled()
+    expect(counts).toEqual([])
+    expect(logged).toEqual([['chat_refused: blocked_site']])
+  })
+
+  test('the wording is the deployer\'s', async () => {
+    const { lines } = await run({ body: naming('thepiratebay.org'), blockedDomains, env: { WEB_SEARCH_BLOCKED_MESSAGE: 'No.' } })
+    expect(lines[0]).toMatchObject({ message: 'No.' })
+  })
+
+  test('a site named only in an earlier message, or with search off, is not refused', async () => {
+    const messages = [
+      { role: 'user', content: 'what is thepiratebay.org' },
+      { role: 'assistant', content: 'A site.' },
+      { role: 'user', content: 'and the weather?' },
+    ]
+    expect((await run({ body: { ...on, messages }, blockedDomains })).model).toHaveBeenCalled()
+    const off = await run({ body: { messages: [{ role: 'user', content: 'thepiratebay.org' }] }, blockedDomains })
+    expect(off.model).toHaveBeenCalled()
+  })
+
+  test('a check that fails does not stop the chat', async () => {
+    const checkDomains: DomainCheck = async () => {
+      throw new Error('very-private-detail')
+    }
+    expect((await run({ body: naming('see a.example'), checkDomains })).model).toHaveBeenCalled()
+  })
+
+  test('a search the model asks for that names a listed site is not offered', async () => {
+    const checkDomains = vi.fn<DomainCheck>(async () => new Map())
+    const { lines, request, searches } = await run({
+      body: on,
+      events: asking({ query: 'movies site:thepiratebay.org' }),
+      blockedDomains,
+      checkDomains,
+    })
+    expect(lines).toEqual([expect.objectContaining({ type: 'done', stopReason: 'blocked_site', message: MESSAGE })])
+    expect(request).not.toHaveBeenCalled()
+    expect(searches).toEqual([])
+    // A name the model wrote is never looked up.
+    expect(checkDomains).not.toHaveBeenCalled()
+  })
+
+  test('nor is one sent that was approved before the list named it', async () => {
+    const { body } = await asked([{ query: 'thepiratebay.org movies' }])
+    const { results, request, searches } = await run({ body, blockedDomains })
+    expect(results[0]).toMatchObject({ status: 'failed', text: 'Not run: this site is not allowed.' })
+    expect(request).not.toHaveBeenCalled()
+    expect(searches).toEqual([])
+  })
+
+  test('the model is told to decline what names no site', async () => {
+    const { model } = await run({ body: on })
+    expect(JSON.stringify(model.mock.calls[0]![0].input.system)).toContain('pirated or adult material')
   })
 })
