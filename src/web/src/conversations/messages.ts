@@ -20,7 +20,7 @@ export const REASONS: Record<Code, string> = {
 export const INSTRUCTION_REASONS: Record<Code, string> = {
   ...REASONS,
   saving_unavailable: "Custom instructions aren't available for this account.",
-  version_conflict: 'They were changed on another device or tab. Close this panel and open it again.',
+  version_conflict: 'They were changed on another device or tab. Save again to replace them.',
   invalid_request: 'They may be too long, or hold hidden characters.',
   unavailable: 'Custom instructions are temporarily unavailable. Try again shortly.',
 }
