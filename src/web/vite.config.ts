@@ -5,8 +5,10 @@ export default defineConfig({
   plugins: [react()],
   // The app client's sign-out URL is exactly http://localhost:5173/, so fail
   // rather than move to another port.
-  // fs.allow: the model name comes from the reviewed config at the repository root.
-  server: { port: 5173, strictPort: true, fs: { allow: ['.', '../../config'] } },
+  // fs.allow: the model name comes from the reviewed config at the repository root,
+  // and a test reads the defaults in variables.tf. That one file only: its folder
+  // holds the ignored terraform.tfvars.
+  server: { port: 5173, strictPort: true, fs: { allow: ['.', '../../config', '../../infra/dev/variables.tf'] } },
   preview: { port: 5173, strictPort: true },
   test: {
     environment: 'jsdom',

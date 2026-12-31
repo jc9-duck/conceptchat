@@ -30,7 +30,10 @@ export function SearchNotice({ state }: { state: Snapshot }) {
         does not say how long it keeps it. This app still does not store your conversation.
       </p>
       <p>Web results may be wrong or hostile. Memories are off while search is on.</p>
-      <p>The website names in the results may be sent to Cloudflare and to domain registries, to check them.</p>
+      <p>
+        Website names in your message and in the results may be sent to Cloudflare and to domain registries, to check
+        them.
+      </p>
     </div>
   )
 }

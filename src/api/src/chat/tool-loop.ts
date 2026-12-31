@@ -3,6 +3,7 @@
  * user decided on. Arguments and results are never logged.
  */
 import type { Message } from '@aws-sdk/client-bedrock-runtime'
+import { listed, namedHosts } from '../tools/blocked'
 import { allowedTools, cut, inputProblem, runTool, type Allowed } from '../tools/chat-tools'
 import { gatewayName, SEARCH_SERVER_ID } from '../tools/config'
 import type { DomainCheck } from '../tools/domain-check'
@@ -51,6 +52,8 @@ export interface RunDeps {
   countSearch?: () => Promise<Reservation>
   /** Checks the sites of a search's results. Without it, no source is marked checked. */
   checkDomains?: DomainCheck
+  /** The deployer's list (#262): a query that names one is not sent. */
+  blockedDomains?: readonly string[]
   /** Told just before a call is sent, so that usage records it (#254). */
   sent?: (search: boolean) => void
 }
@@ -136,6 +139,10 @@ export async function runCalls(
     }
     const seconds = Math.floor((leftMs() - MODEL_RESERVE_MS) / 1000)
     if (seconds < 1) return { status: 'failed', text: 'Not run: there was no time left.' }
+    // Again, in case the list changed since the user was asked.
+    if (call.server === SEARCH_SERVER_ID && listed(namedHosts(String(call.input.query)), deps.blockedDomains ?? [])) {
+      return { status: 'failed', text: 'Not run: this site is not allowed.' }
+    }
     if (call.server === SEARCH_SERVER_ID) return runSearch(deps, allowed, call.input, seconds, room)
     try {
       deps.sent?.(false)

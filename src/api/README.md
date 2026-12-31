@@ -93,6 +93,8 @@ With `web_search_enabled`, `tools` may also hold `web-search`, no memory is read
 
 Before that, [`domain-check.ts`](src/tools/domain-check.ts) checks the results' sites ([design](../../docs/web-search-design.md#the-check-of-the-sites-245)): a blocked result is dropped and counted in `dropped`, and a source that passed has `checked: true`. `npm run domains:check` runs the same check from your machine, with no AWS.
 
+[`blocked.ts`](src/tools/blocked.ts) refuses a request that names a blocked site ([#262](../../docs/web-search-design.md#refusing-a-blocked-site-262)): `done` with `stopReason` `blocked_site` and `message`, before anything is counted or called.
+
 ## Model check
 
 [`model-check.ts`](src/model-check.ts) is not behind the API. With tools or web search on it also tests tool use ([which models get tools](../../config/README.md#which-models-get-tools)). Scheduler and `deploy.sh --check-models` run it ([rules](../../config/README.md#daily-check)). `GET /models` answers, for any signed-in user:

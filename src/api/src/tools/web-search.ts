@@ -33,7 +33,9 @@ export const MIN_SEARCH_ROOM = 1024
 export const searchNote = (now: Date) =>
   `The current date and time is ${now.toISOString().slice(0, 16).replace('T', ' ')} UTC. ` +
   'Web search results can be old copies of a page, sometimes by days. Prefer the newest result, ' +
-  'and say how old the information you use is, or that its age is unknown.'
+  'and say how old the information you use is, or that its age is unknown. ' +
+  // Best effort, not a control (#262): for a request that names no site.
+  'If the user asks for pirated or adult material, do not search: say in one sentence that you cannot help with that here.'
 
 /** The one tool. The model sets `query`; the number of results is ours. */
 export function searchServer(wanted: string | undefined): Server {

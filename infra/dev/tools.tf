@@ -195,6 +195,8 @@ locals {
       # #245: the check of the sites in the results.
       WEB_SEARCH_DOMAIN_FILTER       = var.web_search_domain_filter
       WEB_SEARCH_MIN_DOMAIN_AGE_DAYS = tostring(var.web_search_min_domain_age_days)
+      # #262: the list itself is a file in the chat function's zip (api.tf).
+      WEB_SEARCH_BLOCKED_MESSAGE = var.web_search_blocked_message
     } : name => value if var.web_search_enabled
   }
 

@@ -40,7 +40,7 @@ A first deploy of everything into an empty AWS account, in one pass, has not bee
 - Expensive models are left out to keep the demo's cost down.
 - Zero Data Retention is on for every new conversation, so the app does not save that conversation. A memory you add is saved either way. It still keeps some [records](docs/adr/0001-zero-data-retention.md), and Amazon Bedrock processes every message.
 - Tools, where offered, are off until you turn them on, and each call waits for your approval. What an approved call sends, which can include your words, goes to that tool's server, outside this app, which has its own retention rules.
-- Web search, where offered, is off until you turn it on, and you approve each query. **It is not covered by Zero Data Retention:** the query goes to AWS's web search service, and AWS does not say how long it keeps it. Results are written by strangers and can be wrong or hostile. The website names in them are checked with Cloudflare and domain registries; a link you can click is one nothing was found against, which is not the same as safe. Your memories are not used while search is on.
+- Web search, where offered, is off until you turn it on, and you approve each query. **It is not covered by Zero Data Retention:** the query goes to AWS's web search service, and AWS does not say how long it keeps it. Results are written by strangers and can be wrong or hostile. A message that names a blocked site is refused with a short note. Website names in your message and in the results are checked with Cloudflare and domain registries; a link you can click is one nothing was found against, which is not the same as safe. Your memories are not used while search is on.
 - Everyone shares a daily and a monthly chat limit, and each approval of a tool call or search uses one more chat. Searches have their own limits too.
 - Models can be wrong.
 
@@ -139,7 +139,7 @@ Models run on Amazon Bedrock inside AWS. These send something beyond your own re
 | Sign-in | Google (and Apple, if you turn it on) | Signing in |
 | The browser's request for the profile picture | Google | Using the app |
 | A web search query | AWS's Web Search service. AWS says it is not sent to a third-party search engine or routed outside AWS; how long AWS keeps it is not stated | Search is on and you approve the query |
-| The website names in search results | Cloudflare's filtering DNS, and each domain's registry (RDAP), unless the deployer turns the [checks](docs/web-search-design.md#the-check-of-the-sites-245) off | A search you approved returns results |
+| The website names in your message and in search results | Cloudflare's filtering DNS, and each domain's registry (RDAP), unless the deployer turns the [checks](docs/web-search-design.md#the-check-of-the-sites-245) off | Web search is on and your message names a site, or a search you approved returns results |
 | A tool call's arguments | The tool's server: the AWS Knowledge MCP server, or one the deployer added | Tools are on and you approve the call |
 
 Arguments and queries can include your words. Zero Data Retention covers only what this app stores ([what it still keeps](docs/adr/0001-zero-data-retention.md#consequences)).

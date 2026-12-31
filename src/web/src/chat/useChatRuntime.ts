@@ -15,6 +15,7 @@ const convertMessage = (message: ChatMessage): ThreadMessageLike => ({
     metadata: {
       custom: {
         notice: message.notice,
+        free: message.free,
         usage: message.approval ? undefined : message.usage,
         // Nothing new to read yet: before the first words, and after a tool call.
         waiting: message.pending && tailOf(message).trim() === '',

@@ -11,6 +11,7 @@ import { defaultOf } from '../models/default'
 import type { Price } from '../models/discovery'
 import { addedModels, readStatus } from '../models/status'
 import { idTokenOf, subjectOf } from '../session'
+import { DEFAULT_BLOCKED_MESSAGE, listed, namedHosts, namesBlocked } from '../tools/blocked'
 import { toCall, toolSpecs } from '../tools/chat-tools'
 import { SEARCH_SERVER_ID, type Server } from '../tools/config'
 import type { DomainCheck } from '../tools/domain-check'
@@ -41,7 +42,14 @@ export interface Deps {
   /** For reading the caller's memories with the caller's own session (#165). */
   memory?: MemoryDeps
   /** Present only while tools (#150) or web search (#242) are on. */
-  tools?: { request: GatewayRequest; servers: readonly Server[]; signingKey: string; checkDomains?: DomainCheck }
+  tools?: {
+    request: GatewayRequest
+    servers: readonly Server[]
+    signingKey: string
+    checkDomains?: DomainCheck
+    /** The deployer's list (#262). */
+    blockedDomains?: readonly string[]
+  }
 }
 
 /**
@@ -101,6 +109,11 @@ async function offeredChoice(
  * With web search on (docs/web-search-design.md), no memory is read, the model
  * is told the date and time, and a search's `tool_result` carries its `sources`,
  * after their sites are checked (#245).
+ *
+ * With web search on, a message that names a blocked site is answered with
+ * `done`, stopReason `blocked_site` and the fixed `message`, before anything is
+ * counted, recorded, or called (#262). A search the model asks for that names a
+ * listed site ends the reply the same way, and is not offered.
  *
  * With tools (docs/mcp-tools-design.md): `tool_calls` comes before a `done`
  * whose stopReason is `tool_use`, and a request that continues the reply starts
@@ -186,6 +199,16 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
     // The signature is checked before the chat is counted or anything runs.
     if (toolRun && !verify(toolsDeps!.signingKey, toolRun.state, { ...signed, steps: toolRun.steps }, deps.now())) {
       return refuse(400, 'invalid_request')
+    }
+
+    const blockedDomains = toolsDeps?.blockedDomains ?? []
+    const blockedMessage = deps.env.WEB_SEARCH_BLOCKED_MESSAGE || DEFAULT_BLOCKED_MESSAGE
+    // Before anything is counted or called (#262). A continued reply passed this already.
+    if (searching && !toolRun && (await namesBlocked(turns.at(-1)!.content, blockedDomains, toolsDeps!.checkDomains))) {
+      console.warn('chat_refused: blocked_site')
+      send({ type: 'done', stopReason: 'blocked_site', message: blockedMessage })
+      reply!.end()
+      return
     }
 
     const maxTokens = Number(deps.env.MAX_OUTPUT_TOKENS)
@@ -287,6 +310,7 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
         request: toolsDeps!.request,
         tools: tools!,
         checkDomains: toolsDeps!.checkDomains,
+        blockedDomains,
         sent: (search: boolean) => {
           if (search) outcome.searches++
           else outcome.tool = true
@@ -336,6 +360,16 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
         : stopped
       if (!asked || !tools) {
         send(done)
+        continue
+      }
+      // Not offered and not sent (#262): the reply ends here.
+      const names = (call: (typeof asked)[number]) => {
+        const found = toCall(tools, call)
+        return found?.server === SEARCH_SERVER_ID && listed(namedHosts(String(found.input.query ?? '')), blockedDomains)
+      }
+      if (asked.some(names)) {
+        console.warn('chat_refused: blocked_site')
+        send({ ...done, stopReason: 'blocked_site', message: blockedMessage })
         continue
       }
       const room = MAX_CALLS - steps.reduce((sum, step) => sum + step.calls.length, 0)

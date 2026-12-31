@@ -1,8 +1,8 @@
 /**
  * The check of the sites in search results (#245, docs/web-search-design.md):
  * Cloudflare's filtering DNS, and the registration date from the domain's
- * registry over RDAP. Only host names from search results are passed here,
- * never one the model wrote. A pass means "not known bad", never "safe".
+ * registry over RDAP. Only host names from search results, and from the user's
+ * own message (#262, blocked.ts), are passed here, never one the model wrote. A pass means "not known bad", never "safe".
  *
  * Nothing here logs a host name: fixed codes only.
  */
