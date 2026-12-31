@@ -1,6 +1,6 @@
 # Web search (#46): design
 
-**Status: built and deployed.** The Gateway target ([#241](https://github.com/jc9-duck/openchat/issues/241)), the chat function's side of [the contract](#the-contract) ([#242](https://github.com/jc9-duck/openchat/issues/242)) and [the screen](#the-screen) ([#243](https://github.com/jc9-duck/openchat/issues/243)) were deployed to the owner's copy on 2026-12-30 (version 0.48.2) with `web_search_enabled` on, and a second plan showed no changes. The owner's `search:check` made one search through the Gateway. The owner also searched from the app while signed in (a weather question) and it worked. The other live checks are open on [#244](https://github.com/jc9-duck/openchat/issues/244). The [check of the sites](#the-check-of-the-sites-245) ([#245](https://github.com/jc9-duck/openchat/issues/245)) was deployed on 2026-12-30 (version 0.50.1); it passed from the owner's machine and has not been seen working from the chat function. [Refusing a blocked site](#refusing-a-blocked-site-262) ([#262](https://github.com/jc9-duck/openchat/issues/262)) is in the code and **not deployed yet**.
+**Status: built and deployed.** The Gateway target ([#241](https://github.com/jc9-duck/openchat/issues/241)), the chat function's side of [the contract](#the-contract) ([#242](https://github.com/jc9-duck/openchat/issues/242)) and [the screen](#the-screen) ([#243](https://github.com/jc9-duck/openchat/issues/243)) were deployed to the owner's copy on 2026-12-30 (version 0.48.2) with `web_search_enabled` on, and a second plan showed no changes. The owner's `search:check` made one search through the Gateway. The owner also searched from the app while signed in (a weather question) and it worked. The other live checks are open on [#244](https://github.com/jc9-duck/openchat/issues/244). The [check of the sites](#the-check-of-the-sites-245) ([#245](https://github.com/jc9-duck/openchat/issues/245)) was deployed on 2026-12-30 (version 0.50.1); [refusing a blocked site](#refusing-a-blocked-site-262) ([#262](https://github.com/jc9-duck/openchat/issues/262)) followed on 2026-12-31 (version 0.50.3). That day the owner saw a named piracy site refused, and sources that passed shown without "Not checked". The rest of both is untried ([#244](https://github.com/jc9-duck/openchat/issues/244)).
 
 AWS facts were read from AWS's documentation on 2026-12-30, and some were then [seen live](#seen-live-on-2026-12-30). What could not be confirmed is under [Unverified](#unverified).
 
@@ -127,7 +127,7 @@ From the owner's Mac on 2026-12-30, not from Lambda: the family filter blocked `
 
 ## Refusing a blocked site (#262)
 
-With web search on, a request that names a blocked site gets one short message, and nothing else happens. **In the code, not deployed yet.**
+With web search on, a request that names a blocked site gets one short message, and nothing else happens. **Deployed on 2026-12-31**; the owner saw a named piracy site refused. The deployer's list and a saved conversation are untried.
 
 | What names the site | Checked against | What happens |
 | --- | --- | --- |
@@ -293,7 +293,7 @@ Never log a query, a result, a source or an error message from the Gateway. A fi
 
 ## Threat review
 
-Proportionate to a proof of concept, not an independent audit. The check of the sites is tested with stand-ins for Cloudflare and the registries. The controls in the chat function, the saved format and the screen have automated tests. Apart from one search from the app, they have not been tried live. The [threat model](threat-model.md#web-search) has what is built.
+Proportionate to a proof of concept, not an independent audit. The check of the sites is tested with stand-ins for Cloudflare and the registries. The controls in the chat function, the saved format and the screen have automated tests. Apart from one search from the app, one refused request and sources shown as passed, they have not been tried live. The [threat model](threat-model.md#web-search) has what is built.
 
 | Threat | Control | What remains |
 | --- | --- | --- |
@@ -347,7 +347,7 @@ Set a [zero-spend budget](../infra/README.md#new-aws-account) to hear about char
 
 Not checked yet:
 
-- The check of the sites from Lambda: whether Cloudflare and the registries answer it, how long it takes, and whether they limit AWS's shared addresses.
+- The check of the sites from Lambda: it has answered for the owner, but how long it takes, whether Cloudflare or the registries limit AWS's shared addresses, and whether a blocked result is dropped are not recorded.
 - That a blocked domain is in fact left out: none has been configured. A clean run proves it only if the domain was returned before it was blocked. Whether blocking a domain also blocks its subdomains is documented for the per-request filter, not for the target's list.
 - In the app, beyond one successful search by the owner: refusal, Zero Data Retention on and off, both caps, and hostile text in a result.
 - Whether the offered models follow the date note: prefer the newest result and say how old it is.

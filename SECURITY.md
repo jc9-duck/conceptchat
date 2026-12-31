@@ -35,7 +35,7 @@ Public credit can be given with the reporter's permission.
 
 ## Security posture
 
-In the code, and deployed in the owner's copy unless noted (version 0.50.2 on
+In the code, and deployed in the owner's copy unless noted (version 0.50.3 on
 2026-12-31):
 
 - A private S3 origin behind CloudFront with security headers, and an AWS WAF rate limit per IP address (not load tested).
@@ -44,7 +44,7 @@ In the code, and deployed in the owner's copy unless noted (version 0.50.2 on
 - Saved conversations and memories locked to each user's own KMS key ([ADR 0001](docs/adr/0001-zero-data-retention.md)). Two real users have not been tested.
 - Memories signed by the server, so an altered one is not sent to a model ([what signing cannot stop](src/api/README.md#memory)).
 - Tools off unless the deployer turns them on, and each call approved by the user ([review](docs/mcp-tools-review.md)). Not independently reviewed.
-- Web search off unless the deployer turns it on, each query approved by the user. A source can be clicked only if automated checks found nothing against its site, which does not mean it is safe; those checks have not been seen working from the deployed function. Refusing a request that names a blocked site (#262) is not deployed yet. Outside Zero Data Retention, with most live checks still open ([#244](https://github.com/jc9-duck/openchat/issues/244), [review](docs/web-search-design.md#threat-review)).
+- Web search off unless the deployer turns it on, each query approved by the user. A source can be clicked only if automated checks found nothing against its site, which does not mean it is safe. A request that names a blocked site is refused; a site named without its domain is not caught. Outside Zero Data Retention, with most live checks still open ([#244](https://github.com/jc9-duck/openchat/issues/244), [review](docs/web-search-design.md#threat-review)).
 - Logs without prompts, replies, or tokens.
 - A usage record of metadata only, never content ([what is kept](docs/data-kept.md)).
 - No secrets, account identifiers, or OpenTofu state in source control.
