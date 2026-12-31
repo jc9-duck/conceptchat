@@ -22,7 +22,13 @@ Run these from `src/web`:
 
 ## Version
 
-Both the sign-in page and the app show the [deployed version](../../infra/README.md#deployed-version-151). Only `infra/deploy.sh` sets it, through the public `VITE_APP_VERSION`, `VITE_APP_COMMIT`, and `VITE_APP_COMMIT_DATE`; any other build shows `Development build`. Nothing needs setting for local development.
+Both the main page and the app show the [deployed version](../../infra/README.md#deployed-version-151). Only `infra/deploy.sh` sets it, through the public `VITE_APP_VERSION`, `VITE_APP_COMMIT`, and `VITE_APP_COMMIT_DATE`; any other build shows `Development build`. Nothing needs setting for local development.
+
+## Main page (#283)
+
+A signed-out visitor to the site sees the main page ([`MainPage.tsx`](src/auth/MainPage.tsx)): **Sign in with Google** at the top, visible without scrolling, then what the project is, who can sign in, data handling, models and limits, warnings, and links to GitHub. Sign-in notices show above the button. A signed-in user goes straight to the chat; while the session is checked, only a short page shows.
+
+It is fixed text in the app. It loads nothing from another site, and its links open in a new tab without a referrer. It largely follows the [README](../../README.md), so **check it when the README's claims, or anything under "Not yet proven", change**.
 
 ## Chat
 
@@ -61,7 +67,7 @@ The header holds only **Saved conversations**, **New chat**, the [profile pictur
 
 ### Light and dark (#257)
 
-By default the app follows the browser or system setting, including a change made while the page is open. The icon in the top right corner, on the sign-in page and in the header, cycles **System**, **Light**, **Dark**; its name (`Theme: Dark`) says the current choice. The welcome dialog covers it, and uses the same theme.
+By default the app follows the browser or system setting, including a change made while the page is open. The icon in the top right corner, on the main page and in the header, cycles **System**, **Light**, **Dark**; its name (`Theme: Dark`) says the current choice. The welcome dialog covers it, and uses the same theme.
 
 Light or Dark is remembered in `localStorage` (one value, `openchat.theme`, for every account on that browser), never on the server; System removes it. If the browser blocks storage, the choice lasts until the page is closed.
 
@@ -70,9 +76,9 @@ Light or Dark is remembered in `localStorage` (one value, `openchat.theme`, for 
 
 ### Welcome
 
-After sign-in a short welcome ([`Welcome.tsx`](src/components/Welcome.tsx), #167) says what ConceptChat is, why the model list looks as it does, what happens to data, the shared limits, and that models can be wrong. It is not shown before sign-in. The **?** beside the title (named **About ConceptChat**) reopens it. Ticking **Don't show again on this browser** is remembered in `localStorage` (one value, `openchat.welcome.hidden`, for every account on that browser), never on the server; if the browser blocks storage it still closes, and shows again next time.
+After sign-in a short welcome ([`Welcome.tsx`](src/components/Welcome.tsx), #167) says what ConceptChat is, why the model list looks as it does, what happens to data, the shared limits, and that models can be wrong. It is not shown before sign-in, where the [main page](#main-page-283) covers much of the same. The **?** beside the title (named **About ConceptChat**) reopens it. Ticking **Don't show again on this browser** is remembered in `localStorage` (one value, `openchat.welcome.hidden`, for every account on that browser), never on the server; if the browser blocks storage it still closes, and shows again next time.
 
-Its text makes claims about the model rules, data handling, and default limits. **Check it when any of those change**; a test checks only the two limits.
+Its text makes claims about the model rules, data handling, and default limits. **Check it, and the main page, when any of those change**; tests check only the two limits.
 
 ### Token usage and estimated cost
 
@@ -183,7 +189,7 @@ A small round Google picture sits beside the name, over the first letter of the 
 
 ### Session restore and refresh
 
-- A reload restores the session by exchanging the refresh token. A new tab, or a reopened browser, shows the sign-in page.
+- A reload restores the session by exchanging the refresh token. A new tab, or a reopened browser, shows the main page, to sign in again.
 - The app refreshes about a minute before the access token expires, and checks again when a sleeping tab becomes visible.
 - Refresh tokens rotate: each use returns a new one, which replaces the old. Rotation does not extend the 7 days.
 - If Cognito rejects the refresh token, the session ends and the page says so. On a network error the token is kept: the app retries while the access token is still valid, and otherwise asks you to reload.
@@ -211,7 +217,7 @@ A compromised dependency would run as the site's own script, which the policy ca
 ## Layout
 
 - `public/`: files served as they are; only the theme script.
-- `src/auth/`: sign-in, session, and the sign-in page, with their tests.
+- `src/auth/`: sign-in, session, and the main page for signed-out visitors, with their tests.
 - `src/api/`: the authenticated call to the API and its status line.
 - `src/components/`: locally owned UI components over assistant-ui's unstyled primitives.
 - `src/chat/`: the streaming client, the choice of turns to resend, the current conversation and its save state, and the assistant-ui runtime.
