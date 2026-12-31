@@ -55,6 +55,7 @@ An account with no key mapped gets `403 saving_unavailable`, and the app says th
 - `project_max_count` (20, at most 50) and `instruction_max_chars` (2,000, at most 2,500), which custom instructions (#285) share.
 - Names and instructions refuse the hidden and blank characters that memory refuses.
 - **Input size.** The conversation and the instructions together stay within the 32 KB a new message may send; the server leaves out the oldest exchanges to make room, the same way each time, so a continued tool reply sees the same ones. A continued reply also stays within 64 KB. So the largest request is no larger than before, and the price limit still counts it.
+- **With [custom instructions](../src/api/README.md#custom-instructions) (#285)**, the user's own are told first and the project's after them, so where they differ the project's are followed. Both take room from the same limit.
 - **Budget.** The instructions are part of the input the server counts before it takes from the tester's budget, and of the tokens Bedrock reports.
 - **Added cost**: one KMS decrypt for each project when the app lists them, one for each chat in a project, and a read. No new resource, alarm or fixed charge.
 

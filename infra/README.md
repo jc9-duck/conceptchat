@@ -1007,6 +1007,17 @@ The signing key is created by OpenTofu. Replacing it (`-replace='random_password
 4. Delete it: no item with its `memory#` sort key remains.
 5. As the second user, the panel shows none of the first user's memories.
 
+## Custom instructions (#285)
+
+Like [memory](#memory-165), they work only for a user [mapped to a key](#map-the-users-to-keys), after a deploy that updates the API and the site together. The deploy adds the `/instructions` route to both APIs; no table, role, key or function is added. `instruction_max_chars` (default 2,000, 1 to 2,500) limits one set. They are signed with the memory signing key, so replacing it leaves them not verified too: open the panel, check the text, and save.
+
+**Check after deploying.** Not yet done:
+
+1. Save "Answer in French", start a new chat, and ask something. The reply is in French.
+2. Switch them off. The next reply is not.
+3. With web search on, the button says they are off while searching.
+4. As the second user, the panel is empty.
+
 ## Projects (#284)
 
 Comes with saved conversations: the same table, function, signing key and user keys, and two more routes (`/projects`). Nothing new is billed while idle.
@@ -1017,6 +1028,7 @@ Comes with saved conversations: the same table, function, signing key and user k
 | `instruction_max_chars` | 2,000 | 1 to 2,500 |
 
 **Check after the deploy** (not yet done): create a project with an instruction that shows in a reply ("answer in French"); start a chat in it; turn saving on and find the chat in the project; delete the project and see the chat kept. As a second user, the list shows none of it.
+
 
 ## Upgrading a deployment made before #141
 

@@ -81,6 +81,26 @@ const isMemory = (value: unknown): value is Memory => {
   )
 }
 
+/** The user's custom instructions (#285). */
+export interface Instructions {
+  /** Null if the server could not decrypt them. */
+  text: string | null
+  enabled: boolean
+  updatedAt: string
+  /** False if the server did not sign the record as it is. It is never sent to a model. */
+  verified: boolean
+}
+
+const isInstructions = (value: unknown): value is Instructions => {
+  const { text, enabled, updatedAt, verified } = (value ?? {}) as Partial<Instructions>
+  return (
+    (text === null || typeof text === 'string') &&
+    typeof enabled === 'boolean' &&
+    typeof updatedAt === 'string' &&
+    typeof verified === 'boolean'
+  )
+}
+
 /** One project (#284). Only the user writes them. */
 export interface Project {
   id: string
@@ -239,6 +259,20 @@ export function createConversationsApi(
       }),
     removeMemory: (id: string) => call('DELETE', '/memories/{id}', deleted, { id: encodeURIComponent(id) }),
     removeMemories: () => call('DELETE', '/memories', deleted),
+    instructions: () =>
+      call('GET', '/instructions', (body) => {
+        const { instructions, limits } = (body ?? {}) as { instructions?: unknown; limits?: { maxChars?: unknown } }
+        const maxChars = limits?.maxChars
+        return (instructions === null || isInstructions(instructions)) && typeof maxChars === 'number'
+          ? { instructions, maxChars }
+          : null
+      }),
+    /** `updatedAt` is what was last seen, and absent for the first save. */
+    saveInstructions: (text: string, enabled: boolean, updatedAt?: string) =>
+      call('PUT', '/instructions', (body) => (isInstructions(body) ? body : null), {
+        body: { text, enabled, ...(updatedAt !== undefined && { updatedAt }) },
+      }),
+    removeInstructions: () => call('DELETE', '/instructions', deleted),
     projects: () =>
       call('GET', '/projects', (body) => {
         const { projects, limits } = (body ?? {}) as Partial<ProjectList>

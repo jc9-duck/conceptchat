@@ -48,7 +48,7 @@ The state holds the Google client secret, the allowed addresses and the signing 
 | What | How |
 | --- | --- |
 | Google client secret, Apple key | [Rotation and incidents](../infra/README.md#rotation-and-incidents) |
-| Memory signing key | Replace it, as below. Every saved memory and project then shows as not verified, to be deleted and added again |
+| Memory signing key | Replace it, as below. Every saved memory and project then shows as not verified, to be deleted and added again; custom instructions too, to be checked and saved again |
 | Tool approval signing key | Replace it, as below. Only approvals still waiting are lost |
 | Refresh tokens | [Revoke the user](#revoking-a-user) |
 | Per-user KMS keys | [Next section](#kms-keys) |

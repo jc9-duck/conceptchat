@@ -5,6 +5,7 @@ import {
   textOf,
   type Code,
   type ConversationsApi,
+  type Instructions,
   type Memory,
   type MemoryList,
   type Project,
@@ -66,9 +67,22 @@ export const memoriesInUse = ({ list, limits }: Memories) =>
     .slice(0, limits?.maxMemories)
     .filter((memory) => memory.text !== null && memory.text.length <= (limits?.maxChars ?? Infinity))
 
+/** The user's custom instructions (#285), as last read. Not per conversation. */
+export interface CustomInstructions {
+  /** Undefined until they have been read once; null if none are saved. */
+  value: Instructions | null | undefined
+  maxChars: number | null
+  error: Code | null
+}
+
+/** True if the next reply should be asked to follow them. */
+export const instructionsOn = ({ value, maxChars }: CustomInstructions) =>
+  Boolean(value?.verified && value.enabled && value.text !== null && value.text.length <= (maxChars ?? Infinity))
+
 export interface Snapshot {
   offer: Offer
   memories: Memories
+  instructions: CustomInstructions
   /** The switch for this conversation. On for each new one; never saved. */
   memoryOn: boolean
   id: string
@@ -210,7 +224,7 @@ const sameMessages = (a: SavedMessage[], b: SavedMessage[]) => {
 }
 
 /** What does not belong to one conversation. */
-type Shared = 'offer' | 'memories' | 'projects'
+type Shared = 'offer' | 'memories' | 'projects' | 'instructions'
 
 const fresh = (choice: Choice, id: string = crypto.randomUUID(), project: string | null = null): Omit<Snapshot, Shared> => ({
   project,
@@ -254,11 +268,13 @@ export function createChatStore(options: {
   const first: Offer = initial ? listed(initial) : { models: [], checkedAt: null, list: apiUrl ? 'loading' : 'unset' }
   const noMemories: Memories = { list: null, limits: null, error: null }
   const noProjects: Projects = { list: null, limits: null, error: null }
+  const noInstructions: CustomInstructions = { value: undefined, maxChars: null, error: null }
   let state: Snapshot = {
     ...fresh(choiceFor('', first.models, first.default)),
     offer: first,
     memories: noMemories,
     projects: noProjects,
+    instructions: noInstructions,
   }
   /** The saved version to build on, or 0 for none. */
   let version = 0
@@ -435,6 +451,33 @@ export function createChatStore(options: {
     return state.memoryOn && memoriesInUse(state.memories).length > 0 ? getIdToken() : undefined
   }
 
+  /** As for memories: the read in progress, and changes made since it began. */
+  let readingInstructions: Promise<void> | null = null
+  let instructionChanges = 0
+
+  const loadInstructions = () => {
+    const before = instructionChanges
+    const mine: Promise<void> = api.instructions().then((result) => {
+      if (readingInstructions === mine) readingInstructions = null
+      if (before !== instructionChanges) return loadInstructions()
+      if (!result.ok) return set({ instructions: { ...state.instructions, error: result.code } })
+      const { instructions: value, maxChars } = result.value
+      set({ instructions: { value, maxChars, error: null } })
+    })
+    readingInstructions = mine
+    return mine
+  }
+
+  const changedInstructions = (value: Instructions | null) => {
+    instructionChanges++
+    set({ instructions: { ...state.instructions, value, error: null } })
+  }
+
+  const instructionsToken = async () => {
+    await readingInstructions
+    return instructionsOn(state.instructions) ? getIdToken() : undefined
+  }
+
   /** Reads what is left again, after a request that may have used some. */
   const readBudget = async () => {
     const token = getAccessToken()
@@ -467,6 +510,9 @@ export function createChatStore(options: {
     const searching = servers.includes(SEARCH_ID)
     if (searching) update(replyId, (reply) => ({ ...reply, unlinked: true }))
     const remember = memory && !searching ? await memoryToken() : undefined
+    // Not sent while searching either (#285).
+    const instructed = searching ? undefined : await instructionsToken()
+    let followed: boolean | undefined
     const project = await stillThere(inProject)
     const idToken = project && !searching ? getIdToken() : undefined
     if (of !== epoch) return
@@ -482,6 +528,15 @@ export function createChatStore(options: {
           tools: servers,
           toolRun: run?.toolRun,
           memoryToken: remember,
+          instructionsToken: instructed,
+          onInstructions: (applied, unavailable) => {
+            followed = applied
+            update(replyId, (reply) => ({
+              ...reply,
+              instructionsMissed: unavailable || reply.instructionsMissed,
+              unlinked: reply.unlinked || (applied && servers.length > 0),
+            }))
+          },
           project: project && idToken ? { id: project, token: idToken } : undefined,
           onProject: (applied) => {
             update(replyId, (reply) => ({
@@ -579,6 +634,8 @@ export function createChatStore(options: {
     set({ running: false })
     // Changed elsewhere since it was read here: show what the model is really given.
     if (given !== undefined && given !== memoriesInUse(state.memories).length) void loadMemories()
+    // Switched off or removed elsewhere since it was read here.
+    if (followed === false) void loadInstructions()
     // Deleted or changed elsewhere since it was read here.
     if (project && state.messages.find((message) => message.id === replyId)?.projectMissed) void loadProjects()
     // Nothing to ask the user about: the model is told why, and goes on.
@@ -687,6 +744,25 @@ export function createChatStore(options: {
     },
 
     loadMemories,
+    loadInstructions,
+
+    /** Only the user's actions call this. */
+    async saveInstructions(text: string, enabled: boolean): Promise<Code | null> {
+      const result = await api.saveInstructions(text, enabled, state.instructions.value?.updatedAt)
+      if (!result.ok) {
+        void loadInstructions()
+        return result.code
+      }
+      changedInstructions(result.value)
+      return null
+    },
+
+    async removeInstructions(): Promise<Code | null> {
+      const result = await api.removeInstructions()
+      if (!result.ok) return result.code
+      changedInstructions(null)
+      return null
+    },
 
     toggleMemory() {
       set({ memoryOn: !state.memoryOn })

@@ -24,6 +24,7 @@ const convertMessage = (message: ChatMessage): ThreadMessageLike => ({
         approval: message.approval,
         memories: message.memories,
         memoryMissed: message.memoryMissed,
+        instructionsMissed: message.instructionsMissed,
         projectMissed: message.projectMissed,
         unlinked: message.unlinked,
       },
@@ -64,6 +65,7 @@ export function useChatRuntime(
     if (!apiUrl || !getAccessToken()) return
     void store.loadMemories()
     void store.loadProjects()
+    void store.loadInstructions()
   }, [apiUrl, getAccessToken, store])
 
   // Signing out removes the chat, so end any request with it.

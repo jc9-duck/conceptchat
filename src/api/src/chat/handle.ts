@@ -6,6 +6,7 @@ import { auditMode, costMicroUsd, DEFAULT_RETENTION_DAYS, startRecord, type Outc
 import { budgetsFrom, giveBack, takeFromBudget } from '../budget/budget'
 import { readIdentity } from '../claims'
 import { corsHeaders } from '../http'
+import { recall as recallInstructions } from '../instructions/store'
 import { openReader, recallWith, systemText, type MemoryDeps, type Reader } from '../memory/chat'
 import { defaultOf } from '../models/default'
 import type { Price } from '../models/discovery'
@@ -108,6 +109,8 @@ async function offeredChoice(
  *
  * With `memory`, the reply starts with `{"type":"memory","count":n}`: how many
  * saved memories the model was given, with `unavailable` if any could not be.
+ * With `instructions`, it starts with `{"type":"instructions","applied":bool}`
+ * too (#285): whether the model was given them.
  *
  * With `project`, the instructions of that project of the caller's are put in
  * the system prompt, and the reply starts with `{"type":"project","applied"}`:
@@ -190,10 +193,12 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
     // Memories are not sent while search is on (#242): a query could carry them out.
     const searching = servers.includes(SEARCH_SERVER_ID)
     const useMemory = request.memory && !searching
-    // Nor are a project's instructions, for the same reason (#284).
+    // Nor are a project's instructions (#284), or custom ones, which can also
+    // say things about the user (#285).
     const project = searching ? undefined : request.project
+    const useInstructions = request.instructions && !searching
     // Whether anything the user saved is to be read.
-    const reads = useMemory || project !== undefined
+    const reads = useMemory || useInstructions || project !== undefined
     // The token only unlocks the records of the person it names: the caller's own.
     const idToken = reads ? idTokenOf(event.headers) : undefined
     if (reads && (!idToken || subjectOf(idToken) !== identity.sub)) return refuse(401, 'unauthorized')
@@ -257,26 +262,43 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
         memory = { texts: [], unreadable: true }
       }
     }
-    const told = memory && { type: 'memory', count: memory.texts.length, ...(memory.unreadable && { unavailable: true }) }
-    // Saved instructions, in the order the model is told them.
-    const blocks: Block[] = []
+    let own: { text?: string; unreadable: boolean } | undefined
+    if (useInstructions) {
+      try {
+        if (!reader) throw new Error('unreadable')
+        own = await recallInstructions({ ...reader, maxChars: limit(deps.env.INSTRUCTION_MAX_CHARS) })
+      } catch {
+        own = { unreadable: true }
+      }
+      if (own.unreadable) console.warn('chat_instructions: unavailable')
+    }
     /** Whether the project's instructions could be used (#284). */
     let applied: boolean | undefined
+    let projectText: string | null = null
     if (project) {
-      let text: string | null = null
       try {
         if (reader) {
-          const maxChars = limit(deps.env.INSTRUCTION_MAX_CHARS)
-          text = await instructionsOf({ ...reader, maxChars }, project)
+          projectText = await instructionsOf({ ...reader, maxChars: limit(deps.env.INSTRUCTION_MAX_CHARS) }, project)
         }
       } catch {
         // Said below, and the chat goes on without them.
       }
-      applied = text !== null
+      applied = projectText !== null
       if (!applied) console.warn('chat_project: unavailable')
-      if (text) blocks.push({ label: 'For the project this chat is in:', text })
     }
-    const toldProject = applied !== undefined && { type: 'project', applied }
+    /** What the reply starts with: what of the user's saved text the model was given. */
+    const told = [
+      ...(applied !== undefined ? [{ type: 'project', applied }] : []),
+      ...(memory
+        ? [{ type: 'memory', count: memory.texts.length, ...(memory.unreadable && { unavailable: true }) }]
+        : []),
+      ...(own ? [{ type: 'instructions', applied: Boolean(own.text), ...(own.unreadable && { unavailable: true }) }] : []),
+    ]
+    // Saved instructions, in the order the model is told them: the project's after the user's own.
+    const blocks: Block[] = [
+      ...(own?.text ? [{ label: 'For every conversation:', text: own.text }] : []),
+      ...(projectText ? [{ label: 'For the project this chat is in:', text: projectText }] : []),
+    ]
     const instructions = instructionText(blocks, tools !== undefined)
     const system = [
       instructions,
@@ -381,8 +403,7 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
           ),
       }
       reply = open(200, 'application/x-ndjson')
-      if (toldProject) send(toldProject)
-      if (told) send(told)
+      told.forEach(send)
       steps = await runCalls(toolRun, run, (result) => send({ type: 'tool_result', ...result }))
     }
 
@@ -398,8 +419,7 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
       !memory?.texts.length && !instructions,
     )
     reply ??= open(200, 'application/x-ndjson')
-    if (toldProject && !toolRun) send(toldProject)
-    if (told && !toolRun) send(told)
+    if (!toolRun) told.forEach(send)
     let text = ''
     for await (const item of events) {
       if (item.type === 'delta') {

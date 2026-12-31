@@ -275,3 +275,20 @@ describe('project instructions in chat', () => {
     expect(readRequest(JSON.stringify({ ...turns, project: A }))).toMatchObject({ project: A })
   })
 })
+
+describe('with custom instructions too (#285)', () => {
+  test('the user’s own are told first, then the project’s, from one session', async () => {
+    await add(A)
+    await api('PUT', { resource: '/instructions', body: { text: 'my own words', enabled: true } })
+    const before = aws.calls.length
+    const reply = await chat({ body: { instructions: true } })
+    expect(reply.events.slice(0, 2)).toEqual([
+      { type: 'project', applied: true },
+      { type: 'instructions', applied: true },
+    ])
+    const system = reply.system!
+    expect(system.indexOf('my own words')).toBeGreaterThan(-1)
+    expect(system.indexOf('my own words')).toBeLessThan(system.indexOf(SECRET))
+    expect(aws.calls.slice(before).filter((call) => call === 'AssumeRoleWithWebIdentity')).toHaveLength(1)
+  })
+})

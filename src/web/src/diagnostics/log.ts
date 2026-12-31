@@ -18,6 +18,7 @@ export type Route =
   | '/conversations/{id}'
   | '/memories'
   | '/memories/{id}'
+  | '/instructions'
   | '/projects'
   | '/projects/{id}'
 

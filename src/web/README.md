@@ -105,7 +105,7 @@ Nothing is written under the message box unless something is wrong. Text that us
 | --- | --- |
 | Globe (only where search is offered) | The web search switch and notice |
 | Shield, filled while Zero Data Retention is on | The switch, save status, what is recorded and kept |
-| **i** | Memory, spending budget, usage and estimated cost, when the models were checked |
+| **i** | Custom instructions, memory, spending budget, usage and estimated cost, when the models were checked |
 
 The first press of the globe in a tab turns search on. The first press of the shield in a tab turns Zero Data Retention off, but only in an empty chat (#272); while off it is amber and says "Saved". It never turns it on, and where this account cannot save, or saving is busy, it only opens the panel.
 
@@ -124,6 +124,10 @@ A message that starts with "remember" (or "please remember") also opens the pane
 The button says how many are in use, and each reply says how many it was given. Their tokens are part of the input tokens Bedrock reports, and so of the estimated cost; there is no separate count. A switch turns memory off for the conversation (not saved; on again for a new or reopened one). The browser sends only that flag and the ID token, never memory text. The list is read when the app loads and when the panel opens, so one added on another device is used after either.
 
 With a tool on, the approval request warns that what you approve can include memories, and links in a reply that was given memories are written out, not clickable. A saved conversation records only the number, so reopened, such a reply has its links written out whether or not a tool was on.
+
+## Custom instructions
+
+**Instructions**, in the chat details panel, opens a panel ([`Instructions.tsx`](src/components/Instructions.tsx)) with one box for how replies should be written. **Save instructions** saves it; **Use my instructions** switches it off or on at once; **Delete** removes it. Instructions apply to every conversation, work with Zero Data Retention on (the panel says they are still saved), and are not sent while web search is on. An account without a saving key sees a plain message instead of the button.
 
 ## Spending budget
 
@@ -176,7 +180,7 @@ Authorization code flow with PKCE (S256), `state` and `nonce`, for a public clie
 
 | Value | Where | Lifetime |
 | --- | --- | --- |
-| Access and ID tokens | Memory only. The ID token gives the email shown in the header, and is sent to the API only with saved-conversation and memory requests, including a chat that uses memory | 15 minutes |
+| Access and ID tokens | Memory only. The ID token gives the email shown in the header, and is sent to the API only with saved-conversation and memory requests, including a chat that uses memory or custom instructions | 15 minutes |
 | Refresh token | `sessionStorage` (this tab) | Up to 7 days from sign-in |
 | `state`, `nonce`, PKCE verifier | `sessionStorage`, removed when the callback is read | One sign-in |
 

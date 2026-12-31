@@ -115,10 +115,13 @@ export async function streamReply(options: {
   project?: { id: string; token: string }
   onProject?: (applied: boolean) => void
   onMemory?: (count: number, unavailable: boolean) => void
+  /** Present to use custom instructions (#285), as `memoryToken` is for memories. */
+  instructionsToken?: string
+  onInstructions?: (applied: boolean, unavailable: boolean) => void
 }): Promise<Notice | null> {
-  const { apiUrl, token, turns, choice, signal, onText, onUsage, tools, toolRun, onToolCalls, onToolResult, onBlocked, memoryToken, onMemory, project, onProject, session, zdr } = options
-  const idToken = memoryToken ?? project?.token
+  const { apiUrl, token, turns, choice, signal, onText, onUsage, tools, toolRun, onToolCalls, onToolResult, onBlocked, memoryToken, onMemory, instructionsToken, onInstructions, project, onProject, session, zdr } = options
   if (!token) return 'expired'
+  const idToken = memoryToken ?? instructionsToken ?? project?.token
 
   const idle = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -156,6 +159,7 @@ export async function streamReply(options: {
           ...(toolRun && { toolRun }),
           ...(memoryToken && { memory: true }),
           ...(project && { project: project.id }),
+          ...(instructionsToken && { instructions: true }),
         }),
         cache: 'no-store',
         credentials: 'omit',
@@ -198,6 +202,8 @@ export async function streamReply(options: {
             onMemory?.(event.count, event.unavailable === true)
           } else if (event.type === 'project') {
             onProject?.(event.applied === true)
+          } else if (event.type === 'instructions') {
+            onInstructions?.(event.applied === true, event.unavailable === true)
           } else if (event.type === 'tool_calls') {
             const calls = readCalls(event.calls)
             if (calls && typeof event.state === 'string') onToolCalls?.(calls, event.state)

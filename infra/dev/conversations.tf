@@ -32,6 +32,7 @@ locals {
     conversation  = ["GET", "PUT", "DELETE"]
     memories      = ["GET", "DELETE"]
     memory        = ["PUT", "DELETE"]
+    instructions  = ["GET", "PUT", "DELETE"]
     projects      = ["GET"]
     project       = ["PUT", "DELETE"]
   }
@@ -42,6 +43,7 @@ locals {
     conversation  = "conversations/*"
     memories      = "memories"
     memory        = "memories/*"
+    instructions  = "instructions"
     projects      = "projects"
     project       = "projects/*"
   }
@@ -565,6 +567,15 @@ resource "aws_api_gateway_resource" "memory" {
   path_part   = "{id}"
 }
 
+# Custom instructions (#285): one per user, so there is no /{id}.
+resource "aws_api_gateway_resource" "instructions" {
+  for_each = local.apis
+
+  rest_api_id = aws_api_gateway_rest_api.main[each.key].id
+  parent_id   = aws_api_gateway_rest_api.main[each.key].root_resource_id
+  path_part   = "instructions"
+}
+
 resource "aws_api_gateway_resource" "projects" {
   for_each = local.apis
 
@@ -587,6 +598,7 @@ locals {
     { for api, resource in aws_api_gateway_resource.conversation : "${api}/conversation" => resource.id },
     { for api, resource in aws_api_gateway_resource.memories : "${api}/memories" => resource.id },
     { for api, resource in aws_api_gateway_resource.memory : "${api}/memory" => resource.id },
+    { for api, resource in aws_api_gateway_resource.instructions : "${api}/instructions" => resource.id },
     { for api, resource in aws_api_gateway_resource.projects : "${api}/projects" => resource.id },
     { for api, resource in aws_api_gateway_resource.project : "${api}/project" => resource.id },
   )

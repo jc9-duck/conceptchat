@@ -53,6 +53,8 @@ export interface ChatMessage {
   memories?: number
   /** Memory was asked for, and some or all of it could not be read. */
   memoryMissed?: boolean
+  /** The custom instructions could not be read for this reply (#285). */
+  instructionsMissed?: boolean
   /** Its project's instructions could not be used (#284). */
   projectMissed?: boolean
   /** Its links could carry a memory or a tool's result out, so they are only written out. */

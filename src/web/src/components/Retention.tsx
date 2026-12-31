@@ -113,6 +113,9 @@ export function Retention({ store, state, open }: { store: ChatStore; state: Sna
           <p className="memory-note" hidden={!open}>So are your projects’ names and instructions.</p>
         </>
       )}
+      {state.instructions.value && (
+        <p className="memory-note" hidden={!open}>So are your custom instructions.</p>
+      )}
       <p className="memory-note" hidden={!open}>
         {RECORDS[state.offer.usageRecords ?? 'unknown']}{' '}
         <a href={DATA_KEPT} target="_blank" rel="noreferrer">
@@ -137,8 +140,8 @@ export function Retention({ store, state, open }: { store: ChatStore; state: Sna
           model asks for, which can include your words and your memories, is also sent to that tool's server once you
           approve it. This setting does not cover what that server keeps. With web search on, each query you approve is
           sent to AWS's web search service, and AWS does not say how long it keeps it. Website names in your
-          message and in the results may be sent to Cloudflare and to domain registries, to check them. Memories you add
-          and projects you create are saved, encrypted, until you delete them, whether this is On or Off.
+          message and in the results may be sent to Cloudflare and to domain registries, to check them. Memories, custom
+          instructions and projects you save are kept, encrypted, until you delete them, whether this is On or Off.
         </p>
       </details>
     </div>

@@ -136,7 +136,7 @@ async function allEntries(store: Store, deleted?: Set<string>): Promise<Live[]> 
         ExclusiveStartKey: start,
       }),
     )
-    // Memories and projects share the table and are not conversations, nor are deleted ones.
+    // Other items share the table and are not conversations, nor are deleted ones.
     for (const item of page.Items ?? []) {
       // A conversation's ID is always a UUID; the other items' are not.
       if (!isUuid(item.id.S)) continue

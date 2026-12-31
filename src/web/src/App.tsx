@@ -7,6 +7,7 @@ import { toRemember } from './chat/remember'
 import { useChatRuntime } from './chat/useChatRuntime'
 import { Avatar } from './components/Avatar'
 import { DetailsButton, PrivacyButton, SearchButton } from './components/DockButtons'
+import { InstructionsButton, InstructionsPanel } from './components/Instructions'
 import { useClosePanel, type Panel } from './components/panels'
 import { MemoryButton, MemoryPanel } from './components/Memory'
 import { ModelPicker } from './components/ModelPicker'
@@ -47,18 +48,23 @@ export function App({
     if (deleting) return
     setListOpen(false)
     setMemory(null)
+    setInstructionsOpen(false)
     setProjects((was) => ({ id, opened: (was?.opened ?? 0) + 1 }))
   }
   const closeProjects = () => {
     setProjects(null)
     projectsButton.current?.focus()
   }
+  // Custom instructions (#285), in that place too.
+  const [instructionsOpen, setInstructionsOpen] = useState(false)
+  const instructionsButton = useRef<HTMLButtonElement>(null)
   // The list stays open during a delete from it, so its outcome is always seen.
   const [deleting, setDeleting] = useState<string | null>(null)
   const openMemory = (draft = '') => {
     if (deleting) return
     setListOpen(false)
     setProjects(null)
+    setInstructionsOpen(false)
     setMemory((was) => ({ draft, opened: (was?.opened ?? 0) + 1 }))
   }
   const { runtime, store, state, api } = useChatRuntime(
@@ -98,6 +104,17 @@ export function App({
     setMemory(null)
     memoryButton.current?.focus()
   }
+  const openInstructions = () => {
+    if (deleting) return
+    setListOpen(false)
+    setMemory(null)
+    setProjects(null)
+    setInstructionsOpen(true)
+  }
+  const closeInstructions = () => {
+    setInstructionsOpen(false)
+    instructionsButton.current?.focus()
+  }
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
@@ -134,6 +151,7 @@ export function App({
             onClick={() => {
               setMemory(null)
               setProjects(null)
+              setInstructionsOpen(false)
               setListOpen((open) => !open)
             }}
           >
@@ -161,7 +179,7 @@ export function App({
             <ThemeButton />
           </div>
         </header>
-        <div className={listOpen || memory || projects ? 'body body-with-list' : 'body'}>
+        <div className={listOpen || memory || projects || instructionsOpen ? 'body body-with-list' : 'body'}>
           {projects && (
             <ProjectsPanel
               key={projects.opened}
@@ -177,6 +195,7 @@ export function App({
           {memory && (
             <MemoryPanel key={memory.opened} store={store} state={state} draft={memory.draft} onClose={closeMemory} />
           )}
+          {instructionsOpen && <InstructionsPanel store={store} state={state} onClose={closeInstructions} />}
           {listOpen && (
             <SavedList
               api={api}
@@ -227,6 +246,14 @@ export function App({
                         state={state}
                         expanded={memory !== null}
                         onClick={() => (memory ? closeMemory() : openMemory())}
+                      />
+                    )}
+                    {apiUrl && (
+                      <InstructionsButton
+                        ref={instructionsButton}
+                        state={state}
+                        expanded={instructionsOpen}
+                        onClick={() => (instructionsOpen ? closeInstructions() : openInstructions())}
                       />
                     )}
                     <BudgetLeft budget={state.offer.budget} />
