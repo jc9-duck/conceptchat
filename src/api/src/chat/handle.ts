@@ -10,6 +10,8 @@ import { openReader, recallWith, systemText, type MemoryDeps, type Reader } from
 import { defaultOf } from '../models/default'
 import type { Price } from '../models/discovery'
 import { addedModels, readStatus } from '../models/status'
+import { instructionsOf } from '../projects/store'
+import { limit } from '../memory/handle'
 import { idTokenOf, subjectOf } from '../session'
 import { DEFAULT_BLOCKED_MESSAGE, listed, namedHosts, namesBlocked } from '../tools/blocked'
 import { toCall, toolSpecs } from '../tools/chat-tools'
@@ -107,7 +109,11 @@ async function offeredChoice(
  * With `memory`, the reply starts with `{"type":"memory","count":n}`: how many
  * saved memories the model was given, with `unavailable` if any could not be.
  *
- * With web search on (docs/web-search-design.md), no memory is read, the model
+ * With `project`, the instructions of that project of the caller's are put in
+ * the system prompt, and the reply starts with `{"type":"project","applied"}`:
+ * false if they could not be used.
+ *
+ * With web search on (docs/web-search-design.md), no memory or project is read, the model
  * is told the date and time, and a search's `tool_result` carries its `sources`,
  * after their sites are checked (#245).
  *
@@ -184,8 +190,10 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
     // Memories are not sent while search is on (#242): a query could carry them out.
     const searching = servers.includes(SEARCH_SERVER_ID)
     const useMemory = request.memory && !searching
+    // Nor are a project's instructions, for the same reason (#284).
+    const project = searching ? undefined : request.project
     // Whether anything the user saved is to be read.
-    const reads = useMemory
+    const reads = useMemory || project !== undefined
     // The token only unlocks the records of the person it names: the caller's own.
     const idToken = reads ? idTokenOf(event.headers) : undefined
     if (reads && (!idToken || subjectOf(idToken) !== identity.sub)) return refuse(401, 'unauthorized')
@@ -198,7 +206,16 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
       return refuse(400, 'invalid_request')
     }
     const replyId = toolRun ? (replyIdOf(toolRun.state) ?? '') : randomUUID()
-    const signed = { sub: identity.sub, replyId, model: choice.modelId, effort: choice.effort, servers, turns }
+    const signed = {
+      sub: identity.sub,
+      replyId,
+      model: choice.modelId,
+      effort: choice.effort,
+      servers,
+      turns,
+      // A reply is continued in the project it was begun in.
+      ...(request.project && { project: request.project }),
+    }
     // The signature is checked before the chat is counted or anything runs.
     if (toolRun && !verify(toolsDeps!.signingKey, toolRun.state, { ...signed, steps: toolRun.steps }, deps.now())) {
       return refuse(400, 'invalid_request')
@@ -243,6 +260,23 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
     const told = memory && { type: 'memory', count: memory.texts.length, ...(memory.unreadable && { unavailable: true }) }
     // Saved instructions, in the order the model is told them.
     const blocks: Block[] = []
+    /** Whether the project's instructions could be used (#284). */
+    let applied: boolean | undefined
+    if (project) {
+      let text: string | null = null
+      try {
+        if (reader) {
+          const maxChars = limit(deps.env.INSTRUCTION_MAX_CHARS)
+          text = await instructionsOf({ ...reader, maxChars }, project)
+        }
+      } catch {
+        // Said below, and the chat goes on without them.
+      }
+      applied = text !== null
+      if (!applied) console.warn('chat_project: unavailable')
+      if (text) blocks.push({ label: 'For the project this chat is in:', text })
+    }
+    const toldProject = applied !== undefined && { type: 'project', applied }
     const instructions = instructionText(blocks, tools !== undefined)
     const system = [
       instructions,
@@ -347,6 +381,7 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
           ),
       }
       reply = open(200, 'application/x-ndjson')
+      if (toldProject) send(toldProject)
       if (told) send(told)
       steps = await runCalls(toolRun, run, (result) => send({ type: 'tool_result', ...result }))
     }
@@ -363,6 +398,7 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
       !memory?.texts.length && !instructions,
     )
     reply ??= open(200, 'application/x-ndjson')
+    if (toldProject && !toolRun) send(toldProject)
     if (told && !toolRun) send(told)
     let text = ''
     for await (const item of events) {

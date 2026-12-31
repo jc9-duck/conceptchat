@@ -25,13 +25,15 @@ locals {
 
   conversation_external_keys = [for user in values(local.conversation_slots) : user.kms_key_arn if user.kms_key_arn != null]
 
-  # The browser adds the ID token in X-Id-Token. Memories (#165) are served by
-  # the same function.
+  # The browser adds the ID token in X-Id-Token. Memories (#165) and projects
+  # (#284) are served by the same function.
   conversation_paths = {
     conversations = ["GET"]
     conversation  = ["GET", "PUT", "DELETE"]
     memories      = ["GET", "DELETE"]
     memory        = ["PUT", "DELETE"]
+    projects      = ["GET"]
+    project       = ["PUT", "DELETE"]
   }
 
   # What each is called under the API root.
@@ -40,6 +42,8 @@ locals {
     conversation  = "conversations/*"
     memories      = "memories"
     memory        = "memories/*"
+    projects      = "projects"
+    project       = "projects/*"
   }
 
   # For the chat function too, which reads memories with the user's session.
@@ -507,6 +511,7 @@ resource "aws_lambda_function" "conversations" {
       MAX_BYTES          = tostring(var.conversation_max_bytes)
       MAX_VERSIONS       = tostring(var.conversation_max_versions)
       MEMORY_SIGNING_KEY = random_password.memory_signing_key[0].result
+      MAX_PROJECTS       = tostring(var.project_max_count)
     })
   }
 
@@ -525,7 +530,7 @@ resource "aws_lambda_permission" "conversations" {
 }
 
 # ---------------------------------------------------------------------------
-# Routes, on both APIs: /conversations, /memories, and /{id} under each
+# Routes, on both APIs: /conversations, /memories, /projects, and /{id} under each
 # ---------------------------------------------------------------------------
 
 resource "aws_api_gateway_resource" "conversations" {
@@ -560,12 +565,30 @@ resource "aws_api_gateway_resource" "memory" {
   path_part   = "{id}"
 }
 
+resource "aws_api_gateway_resource" "projects" {
+  for_each = local.apis
+
+  rest_api_id = aws_api_gateway_rest_api.main[each.key].id
+  parent_id   = aws_api_gateway_rest_api.main[each.key].root_resource_id
+  path_part   = "projects"
+}
+
+resource "aws_api_gateway_resource" "project" {
+  for_each = local.apis
+
+  rest_api_id = aws_api_gateway_rest_api.main[each.key].id
+  parent_id   = aws_api_gateway_resource.projects[each.key].id
+  path_part   = "{id}"
+}
+
 locals {
   conversation_resource_ids = merge(
     { for api, resource in aws_api_gateway_resource.conversations : "${api}/conversations" => resource.id },
     { for api, resource in aws_api_gateway_resource.conversation : "${api}/conversation" => resource.id },
     { for api, resource in aws_api_gateway_resource.memories : "${api}/memories" => resource.id },
     { for api, resource in aws_api_gateway_resource.memory : "${api}/memory" => resource.id },
+    { for api, resource in aws_api_gateway_resource.projects : "${api}/projects" => resource.id },
+    { for api, resource in aws_api_gateway_resource.project : "${api}/project" => resource.id },
   )
 }
 

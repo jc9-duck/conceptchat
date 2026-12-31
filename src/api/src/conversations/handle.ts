@@ -6,6 +6,7 @@ import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { readIdentity } from '../claims'
 import { respond } from '../http'
 import { handleMemories } from '../memory/handle'
+import { handleProjects } from '../projects/handle'
 import { idTokenOf, keyFor, subjectOf, userCredentials, type Credentials } from '../session'
 import { isConversationId, readSave, type Limits } from './limits'
 import { list, read, Refused, remove, save, type Store } from './store'
@@ -55,15 +56,15 @@ export async function handleConversations(event: APIGatewayProxyEvent, deps: Dep
         await userCredentials(deps.sts, { roleArn: env.DATA_ROLE_ARN, sessionName: 'openchat-conversations', idToken }),
       )
 
-    if (event.resource?.startsWith('/memories')) {
-      return await handleMemories(event, env, async () => ({
-        ...(await session()),
-        table: env.TABLE!,
-        keyArn,
-        sub: identity.sub,
-        now: deps.now,
-      }))
-    }
+    const records = async () => ({
+      ...(await session()),
+      table: env.TABLE!,
+      keyArn,
+      sub: identity.sub,
+      now: deps.now,
+    })
+    if (event.resource?.startsWith('/memories')) return await handleMemories(event, env, records)
+    if (event.resource?.startsWith('/projects')) return await handleProjects(event, env, records)
 
     // Check the request before asking AWS for anything.
     const method = event.httpMethod

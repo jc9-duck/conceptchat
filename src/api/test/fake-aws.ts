@@ -60,7 +60,7 @@ export function fakeAws() {
         }
         if (op === 'Query') {
           ownItem(input.ExpressionAttributeValues[':sub'])
-          const prefix = input.ExpressionAttributeValues[':memory']?.S ?? ''
+          const prefix = (input.ExpressionAttributeValues[':memory'] ?? input.ExpressionAttributeValues[':project'])?.S ?? ''
           return { Items: [...items.values()].filter((item) => item.sub.S === sub && item.id.S!.startsWith(prefix)) }
         }
         if (op === 'UpdateItem') state.beforeUpdate?.()

@@ -59,6 +59,8 @@ interface Entry {
   createdAt: string
   updatedAt: string
   sealed?: Uint8Array
+  /** The project it was started in (#284). A random ID, which may name none. */
+  project?: string
 }
 
 export interface Summary {
@@ -68,6 +70,7 @@ export interface Summary {
   state: 'saved' | 'incomplete' | 'deleting'
   createdAt: string
   updatedAt: string
+  projectId?: string
 }
 
 export type Conversation = Summary & { messages: Message[] }
@@ -86,6 +89,7 @@ function toEntry(item: Record<string, AttributeValue>): Entry {
     createdAt: item.createdAt.S!,
     updatedAt: item.updatedAt.S!,
     sealed: item.sealed?.B,
+    project: item.project?.S,
   }
 }
 
@@ -99,6 +103,7 @@ const summary = (entry: Entry & { state: Exclude<Entry['state'], 'deleted'> }, t
   state: entry.state === 'new' ? 'incomplete' : entry.state,
   createdAt: entry.createdAt,
   updatedAt: entry.updatedAt,
+  ...(entry.project && { projectId: entry.project }),
 })
 
 async function getEntry(store: Store, id: string): Promise<Entry | null> {
@@ -131,7 +136,7 @@ async function allEntries(store: Store, deleted?: Set<string>): Promise<Live[]> 
         ExclusiveStartKey: start,
       }),
     )
-    // Other items share the table and are not conversations, nor are deleted ones.
+    // Memories and projects share the table and are not conversations, nor are deleted ones.
     for (const item of page.Items ?? []) {
       // A conversation's ID is always a UUID; the other items' are not.
       if (!isUuid(item.id.S)) continue
@@ -244,7 +249,7 @@ export async function read(store: Store, id: string): Promise<Conversation> {
 }
 
 /** Records a new conversation before any content is written, so none is ever unlisted. */
-async function claim(store: Store, id: string): Promise<Live> {
+async function claim(store: Store, id: string, project?: string): Promise<Live> {
   const found = await getEntry(store, id)
   // A first save that did not finish may be retried. A deleted one may not.
   if (found) {
@@ -257,7 +262,7 @@ async function claim(store: Store, id: string): Promise<Live> {
   if ((await allEntries(store)).length >= store.limits.maxConversations) throw new Refused(409, 'limit_reached')
 
   const at = store.now().toISOString()
-  const entry: Live = { id, version: 0, state: 'new', createdAt: at, updatedAt: at }
+  const entry: Live = { id, version: 0, state: 'new', createdAt: at, updatedAt: at, ...(project && { project }) }
   try {
     await store.dynamo.send(
       new PutItemCommand({
@@ -268,6 +273,7 @@ async function claim(store: Store, id: string): Promise<Live> {
           state: { S: 'new' },
           createdAt: { S: at },
           updatedAt: { S: at },
+          ...(project && { project: { S: project } }),
         },
         ConditionExpression: 'attribute_not_exists(#id)',
         ExpressionAttributeNames: { '#id': 'id' },
@@ -289,7 +295,7 @@ async function current(store: Store, id: string, version: number): Promise<Live>
 }
 
 export async function save(store: Store, id: string, request: SaveRequest): Promise<Summary> {
-  const entry = request.version === 0 ? await claim(store, id) : await current(store, id, request.version)
+  const entry = request.version === 0 ? await claim(store, id, request.projectId) : await current(store, id, request.version)
   if (entry.version >= store.limits.maxVersions) throw new Refused(409, 'limit_reached')
 
   const version = entry.version + 1

@@ -480,3 +480,14 @@ variable "instruction_max_chars" {
     error_message = "instruction_max_chars must be a whole number from 1 to 2500."
   }
 }
+
+variable "project_max_count" {
+  description = "Most projects per user (#284)."
+  type        = number
+  default     = 20
+
+  validation {
+    condition     = var.project_max_count >= 1 && var.project_max_count <= 50 && floor(var.project_max_count) == var.project_max_count
+    error_message = "project_max_count must be a whole number from 1 to 50."
+  }
+}

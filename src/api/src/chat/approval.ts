@@ -18,6 +18,8 @@ export interface Signed {
   servers: string[]
   turns: Turn[]
   steps: Step[]
+  /** The project whose instructions it is asked with (#284). */
+  project?: string
 }
 
 /** One unambiguous encoding: fixed field order, and object keys sorted. */
@@ -31,8 +33,8 @@ export function canonical(value: unknown): string {
   return JSON.stringify(value)
 }
 
-function mac(key: string, expires: number, { sub, replyId, model, effort, servers, turns, steps }: Signed) {
-  const content = canonical([expires, sub, replyId, model, effort ?? null, [...servers].sort(), turns, steps])
+function mac(key: string, expires: number, { sub, replyId, model, effort, servers, turns, steps, project }: Signed) {
+  const content = canonical([expires, sub, replyId, model, effort ?? null, [...servers].sort(), turns, steps, ...(project ? [project] : [])])
   return createHmac('sha256', key).update(content).digest('base64url')
 }
 
