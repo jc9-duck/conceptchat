@@ -5,7 +5,7 @@ import { hasOnly } from '../conversations/format'
  * left in: emoji and several languages need them. Blank characters are included,
  * and the selectors an emoji uses are allowed only there.
  */
-const HIDDEN =
+export const HIDDEN =
   /(?![\n\t\u200c\u200d]|(?<=\p{Extended_Pictographic})[\ufe0e\ufe0f]|(?<=[0-9#*])\ufe0f(?=\u20e3))[\u{16fe4}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800\u{13441}\u{13442}\u{1d159}]/u
 
 export interface MemoryRequest {
