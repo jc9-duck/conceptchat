@@ -113,7 +113,7 @@ variable "cognito_logout_urls" {
 }
 
 variable "allowed_sign_in_emails" {
-  description = "Google addresses that may create a user: one or two. Personal data: set only in the ignored terraform.tfvars or TF_VAR_allowed_sign_in_emails."
+  description = "Google addresses that may create a user: at most 10. Personal data: set only in the ignored terraform.tfvars or TF_VAR_allowed_sign_in_emails."
   type        = set(string)
   default     = null
   sensitive   = true
@@ -121,13 +121,13 @@ variable "allowed_sign_in_emails" {
   validation {
     condition = var.allowed_sign_in_emails == null ? true : (
       length(var.allowed_sign_in_emails) >= 1 &&
-      length(var.allowed_sign_in_emails) <= 2 &&
+      length(var.allowed_sign_in_emails) <= 10 &&
       alltrue([
         for email in var.allowed_sign_in_emails :
         can(regex("^[!-~]+@[!-~]+$", email)) && !can(regex("@example\\.(com|net|org)$", lower(email)))
       ])
     )
-    error_message = "Give one or two real email addresses, without spaces or the example placeholders."
+    error_message = "Give 1 to 10 real email addresses, without spaces or the example placeholders."
   }
 }
 
@@ -220,6 +220,18 @@ variable "chat_reserved_concurrency" {
   description = "Most chats running at once, or -1 for no reservation. AWS refuses a reservation that would leave the account under its unreserved minimum."
   type        = number
   default     = -1
+}
+
+variable "tester_budget_usd" {
+  description = "What each user may spend on models and web searches, once, in US dollars (#228). Given at a user's first chat; it does not renew, and changing this does not change budgets already given. Set, top up or exempt a user with npm run budget in src/api. 0 gives new users nothing."
+  type        = number
+  default     = 5
+  nullable    = false
+
+  validation {
+    condition     = var.tester_budget_usd >= 0 && var.tester_budget_usd <= 100
+    error_message = "Give an amount from 0 to 100."
+  }
 }
 
 # ---------------------------------------------------------------------------

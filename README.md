@@ -2,7 +2,7 @@
 
 OpenChat is a public, open-source reference implementation for running a ChatGPT/Claude-style chat experience without depending on closed consumer AI products.
 
-**Status: proof of concept.** Working today: Google sign-in limited to one or two approved accounts, streamed chat with a choice of [open-weight models](config/README.md) that the app finds and tests on Amazon Bedrock (the newest working NVIDIA Nemotron by default), a daily and monthly chat cap, memories you add yourself, opt-in saving of conversations behind a Zero Data Retention toggle, and, if the deployer turns them on, [tools from approved MCP servers](docs/mcp-tools-design.md) and [web search](docs/web-search-design.md) (AWS's Web Search, outside Zero Data Retention), where each call and each query waits for the user's approval. The owner's copy is deployed; see [current status](#current-status). GitHub Actions checks pull requests but deploys nothing.
+**Status: proof of concept.** Working today: Google sign-in limited to approved accounts, streamed chat with a choice of [open-weight models](config/README.md) that the app finds and tests on Amazon Bedrock (the newest working NVIDIA Nemotron by default), a daily and monthly chat cap, memories you add yourself, opt-in saving of conversations behind a Zero Data Retention toggle, and, if the deployer turns them on, [tools from approved MCP servers](docs/mcp-tools-design.md) and [web search](docs/web-search-design.md) (AWS's Web Search, outside Zero Data Retention), where each call and each query waits for the user's approval. The owner's copy is deployed; see [current status](#current-status). GitHub Actions checks pull requests but deploys nothing.
 
 **Not yet proven.** These are built, but not shown to work live:
 
@@ -22,7 +22,7 @@ The [threat model](docs/threat-model.md#highest-risks) lists the other gaps.
 
 **Deploy your own:** use a domain you own, or none and the CloudFront address. Follow [Deploy your own copy](infra/README.md#deploy-your-own-copy). You need an AWS account on the **Paid account plan**: the Free plan cannot subscribe to the CloudFront plan the site uses.
 
-**Before you do: it can cost you money, and nothing here stops the bill.** The chat cap counts chats. It is **not a spending cap**. These are estimates from list prices in `us-east-1`, not measurements.
+**Before you do: it can cost you money, and nothing here stops the bill.** The chat cap counts chats. It is **not a spending cap**. In the code, though not deployed in the owner's copy yet, each account's [budget](infra/README.md#spending-budgets-228) limits its own model and search charges (USD 5, once), but not your other AWS costs, and you can exempt an account. These are estimates from list prices in `us-east-1`, not measurements.
 
 **In normal use, the main cost is inference: the model calls to Amazon Bedrock.** The rest of the infrastructure costs little. A typical chat on the default model is about USD 0.0012 in model charges, and API Gateway and DynamoDB add a few millionths of a dollar each ([cost inventory](docs/cost.md#chat-f-29-f-30)). Two KMS keys are the one fixed charge. Web search, if you turn it on, adds a per-search charge after AWS's free allowance. The daily model check also calls models when nobody is chatting. Heavy abuse of the public API is the exception, where request charges dominate:
 
@@ -79,7 +79,7 @@ The first release is intentionally bounded: responsive text chat for two approve
 | Area | State |
 | --- | --- |
 | [Site](infra/README.md#static-frontend-f-12) on CloudFront (Free plan) with WAF, custom domain or CloudFront address | Deployed with a custom domain. The CloudFront address mode has not been deployed |
-| [Sign-in](infra/README.md#sign-in-f-13-f-14-cognito-with-google-two-approved-users) with Google through Cognito, with an allowlist | Deployed. Sign in with Apple is defined but off |
+| [Sign-in](infra/README.md#sign-in-f-13-f-14-cognito-with-google-approved-users) with Google through Cognito, with an allowlist | Deployed. Sign in with Apple is defined but off |
 | [API](src/api/README.md) and [streamed chat](infra/README.md#chat-f-29-f-30) with a [model picker](config/README.md) and a spending cap | Deployed |
 | [Saved conversations](infra/README.md#saved-conversations-139), one KMS key per user ([ADR 0001](docs/adr/0001-zero-data-retention.md)) | Deployed on 2026-12-27. The backend was [tested live](infra/README.md#live-smoke-test); the owner confirmed saving works in the [web UI](src/web/README.md#saving-and-zero-data-retention). A second device and a second user have not been tested. Setting up new users automatically is [proposed](docs/automatic-user-setup-design.md) (#234), not built |
 | [Memory](src/web/README.md#memory): things you ask it to remember, signed and encrypted with your key (#165) | Deployed on 2026-12-29 (owner). Its [live checks](infra/README.md#memory-165) are not recorded |
@@ -89,6 +89,7 @@ The first release is intentionally bounded: responsive text chat for two approve
 | Markdown rendering, copy, last-reply regeneration, and [light and dark mode](src/web/README.md#light-and-dark-257) | Deployed |
 | [Tools from MCP servers](docs/mcp-tools-design.md) with approval of each call (#150), off unless the deployer sets [`tools_enabled`](infra/README.md#tools-gateway-150) | Deployed with the AWS Knowledge server; tool calls made in the app. Saving tool calls has not been tested live. [Live checks](https://github.com/jc9-duck/openchat/issues/196) are open |
 | [Web search](docs/web-search-design.md) with approval of each query (#46), off unless the deployer sets [`web_search_enabled`](infra/README.md#web-search-241) | Deployed on 2026-12-30 (version 0.48.2) and on in the owner's copy. The owner's `search:check` made one search through the Gateway. The owner also searched from the app while signed in; the other [live checks](https://github.com/jc9-duck/openchat/issues/244) are open. The [check of result sites](docs/web-search-design.md#the-check-of-the-sites-245) (#245, deployed 2026-12-30) and [refusing a blocked site](docs/web-search-design.md#refusing-a-blocked-site-262) (#262, deployed 2026-12-31, version 0.50.3) work for the owner: a named piracy site was refused, and sources that passed showed as checked |
+| [One-time spending budget per account](infra/README.md#spending-budgets-228) (#228), and up to 10 sign-in accounts | Built; **not deployed yet** and not tried against AWS |
 | [Usage records without content](docs/data-kept.md), with cost per conversation (#254) | Deployed on 2026-12-30 (version 0.50.1). Its [checks](infra/README.md#usage-records-254) are not recorded |
 | [Generated conversation titles](https://github.com/jc9-duck/openchat/issues/56), deployment from GitHub Actions | Planned |
 
@@ -106,7 +107,7 @@ This is not a click-by-click guide, because these screens change. Follow each pr
 
 ## Architecture
 
-![As-built architecture. The browser loads the app through CloudFront and WAF from a private S3 bucket, signs in with Google through Cognito, loads the user's profile picture from Google, and calls API Gateway. A chat Lambda counts each chat and each search, records its usage without content, calls Amazon Bedrock, reads the user's memories, and, after the user approves a call, reaches the AWS Knowledge MCP server or the AWS Web Search tool through an AgentCore Gateway, and checks the sites in search results with Cloudflare and domain registries. A conversations Lambda stores saved chats and memories in DynamoDB and S3 under a KMS key for each user, using a role the user's own ID token unlocks. A daily model check decides which models are offered.](docs/architecture/implemented.svg)
+![As-built architecture. The browser loads the app through CloudFront and WAF from a private S3 bucket, signs in with Google through Cognito, loads the user's profile picture from Google, and calls API Gateway. A chat Lambda takes each request from the user's spending budget, counts each chat and each search, records its usage without content, calls Amazon Bedrock, reads the user's memories, and, after the user approves a call, reaches the AWS Knowledge MCP server or the AWS Web Search tool through an AgentCore Gateway, and checks the sites in search results with Cloudflare and domain registries. A conversations Lambda stores saved chats and memories in DynamoDB and S3 under a KMS key for each user, using a role the user's own ID token unlocks. A daily model check decides which models are offered.](docs/architecture/implemented.svg)
 
 This is what the code creates; [current status](#current-status) says what is deployed. The live site's `/version.json` reported 0.50.3 (commit `ac56ff4`) on 2026-12-31. See [the diagram's text version and source](docs/architecture/README.md).
 
@@ -114,7 +115,7 @@ This is what the code creates; [current status](#current-status) says what is de
 | --- | --- |
 | Web client | React, Vite, TypeScript, and assistant-ui, with locally owned components |
 | API and compute | Amazon API Gateway REST API with response streaming to on-demand AWS Lambda functions running Node.js/TypeScript |
-| Identity | Cognito user pool with Google federation (Apple optional and off), authorization code flow with PKCE, and an allowlist for two approved demo identities |
+| Identity | Cognito user pool with Google federation (Apple optional and off), authorization code flow with PKCE, and an allowlist of at most 10 approved Google accounts |
 | Data | Conversations a user chooses to save (DynamoDB entries and versioned, locked private S3 objects) and memories they add (DynamoDB) |
 | Encryption | A separate KMS key per user, usable only in that user's signed-in session; a user may bring their own |
 | Model access | Amazon Bedrock ConverseStream with open-weight models from approved families, each tested before it is offered |

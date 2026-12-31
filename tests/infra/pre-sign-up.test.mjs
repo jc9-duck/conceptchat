@@ -48,6 +48,12 @@ test('approved: the handler returns the event without confirming or verifying', 
   assert.deepEqual(output, event());
 });
 
+test('approved: the tenth of ten listed addresses', () => {
+  const ten = JSON.stringify(Array.from({ length: 10 }, (_, n) => `user${n}@example.com`));
+
+  assert.equal(decide(event({ attributes: { email: 'user9@example.com' } }), ten), 'allowed');
+});
+
 test('denied: an address that is not on the list', async () => {
   for (const email of ['other@example.com', 'first+alias@example.com', 'first@example.com.test']) {
     assert.equal(decide(event({ attributes: { email } }), allowlist), 'not_on_allowlist');
@@ -93,7 +99,7 @@ test('missing input: an absent or malformed allowlist denies everyone', async ()
     '[]',
     '[""]',
     '["first@example.com", null]',
-    '["first@example.com", "b@example.com", "c@example.com"]',
+    JSON.stringify(Array.from({ length: 11 }, (_, n) => `user${n}@example.com`)),
   ];
   for (const raw of bad) {
     assert.equal(decide(event(), raw), 'allowlist_missing', String(raw));

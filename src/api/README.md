@@ -55,18 +55,25 @@ A stream with neither `done` nor `error` is broken. A failure before the reply s
 | Status | Codes |
 | --- | --- |
 | 400 | `invalid_request` (including an unknown level), `model_unavailable` (not offered by the last check) |
+| 402 | `budget_used` (what is left of the user's budget is less than the request could cost) |
 | 401 | `unauthorized` (API Gateway's own 401 and 429 carry `message`, not `code`) |
 | 429 | `day_limit`, `month_limit`, `throttled` |
 | 500, 502 | `failed`, `model_unavailable` (Bedrock refused or did not find it), `broken` |
 | 503, 504 | `disabled`, `unavailable` (also when the model list cannot be read), `timeout` |
 
-Order of work: check the caller, then whether chat is on, then the body; count the chat in DynamoDB ([`usage.ts`](src/chat/usage.ts)); unless the mode is `strict`, write the [usage record](#usage-records); then call Bedrock `ConverseStream` ([`model.ts`](src/chat/model.ts)). If the count cannot be written, the model is not called. Two chats at once can collide on the two count items; DynamoDB then cancels one transaction, having written nothing, and the SDK does not retry it. The function does, up to three more times with a short random wait (under 0.4 seconds in all), and only for that reason. If the counts are still busy, the answer is 429 `throttled` (try again), no model is called, and it is logged as `chat_refused: throttled`, so it raises no alarm. Reasoning output is discarded.
+Order of work: check the caller, then whether chat is on, then the body; read memory if asked; take the most the request could cost from the user's [spending budget](#spending-budgets) ([`budget.ts`](src/budget/budget.ts)); count the chat in DynamoDB ([`usage.ts`](src/chat/usage.ts)); unless the mode is `strict`, write the [usage record](#usage-records); then call Bedrock `ConverseStream` ([`model.ts`](src/chat/model.ts)). If the count cannot be written, the model is not called. Two chats at once can collide on the two count items; DynamoDB then cancels one transaction, having written nothing, and the SDK does not retry it. The function does, up to three more times with a short random wait (under 0.4 seconds in all), and only for that reason. If the counts are still busy, the answer is 429 `throttled` (try again), no model is called, and it is logged as `chat_refused: throttled`, so it raises no alarm. Reasoning output is discarded.
 
 The final `done` event carries `"usage": {"inputTokens": 12, "outputTokens": 34}`, the counts Bedrock reports after the reply stops (cached input, if any were reported, counts as input), and `"costUsd"`, the server's estimate for this request with any searches in it. Both are left out when Bedrock does not report counts. Neither is logged.
 
 The body may also hold `"session"`, a random ID in UUID form that groups usage records, and `"zdr"`, whether Zero Data Retention is on. Both go into the usage record only.
 
 **Stop does not stop the model.** Lambda does not interrupt a streaming function when the client disconnects, so generation can continue, and be billed, up to the output limit. A stopped chat also counts toward the cap.
+
+### Spending budgets
+
+Each user has a one-time budget (#228, [runbook](../../infra/README.md#spending-budgets-228)). `BUDGET_TABLE` and `TESTER_BUDGET_USD` must both be set, or chat answers 503. The most a request could cost (every byte of input as a token, 1,000 more for what Bedrock adds, a full-length reply, and any approved search) is taken before anything is called; the unused part is given back before `done`, or when the request ends. With no token counts, the most is kept. `GET /models` adds `"budget": {"leftUsd": 4.99, "ofUsd": 5}` for the caller, and leaves it out for an exempt account.
+
+The owner lists and changes budgets with `npm run budget -- <table name> <command>` ([`budget-admin.ts`](src/budget-admin.ts)).
 
 ### Usage records
 

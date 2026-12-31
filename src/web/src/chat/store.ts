@@ -10,7 +10,7 @@ import {
   type Result,
   type SavedMessage,
 } from '../conversations/api'
-import type { Availability } from './availability'
+import { fetchAvailability, type Availability } from './availability'
 import { choiceFor, offered, type Choice, type Model } from './catalog'
 import { NOTICES, streamReply } from './client'
 import { recentTurns, type Approval, type ChatMessage } from './history'
@@ -28,6 +28,8 @@ export interface Offer {
   /** What the server records of a chat (#254), for the wording by the switch. */
   usageRecords?: Availability['usageRecords']
   webSearch?: boolean
+  /** The user's spending budget (#228), if their account has one. */
+  budget?: Availability['budget']
   /** 'unset': there is no API to ask. */
   list: 'loading' | 'ready' | 'failed' | 'unset'
 }
@@ -226,6 +228,7 @@ export function createChatStore(options: {
     toolServers: found.toolServers,
     usageRecords: found.usageRecords,
     webSearch: found.webSearch,
+    budget: found.budget,
   })
   const first: Offer = initial ? listed(initial) : { models: [], checkedAt: null, list: apiUrl ? 'loading' : 'unset' }
   const noMemories: Memories = { list: null, limits: null, error: null }
@@ -377,6 +380,14 @@ export function createChatStore(options: {
     return state.memoryOn && memoriesInUse(state.memories).length > 0 ? getIdToken() : undefined
   }
 
+  /** Reads what is left again, after a request that may have used some. */
+  const readBudget = async () => {
+    const token = getAccessToken()
+    if (!state.offer.budget || !apiUrl || !token) return
+    const found = await fetchAvailability(apiUrl, token)
+    if (found) set({ offer: { ...state.offer, budget: found.budget } })
+  }
+
   /**
    * Asks the model for the reply with this ID, then saves. A regenerated reply
    * replaces the previous one only if it completes; otherwise that one stays.
@@ -450,6 +461,7 @@ export function createChatStore(options: {
           },
         })
       : 'not_configured'
+    void readBudget()
     if (of !== epoch) return
     // Counted even if the reply is discarded below: it was billed. One entry for
     // each reply, whatever number of requests it took.

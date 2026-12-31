@@ -64,6 +64,24 @@ resource "aws_dynamodb_table" "usage_audit" {
   }
 }
 
+# A spending budget for each user (#228): the user's ID, what was granted and is
+# left, and whether they are exempt. Written in both audit modes, and items do
+# not expire. Billed per request and for storage only; encrypted with a key that
+# AWS owns, at no charge. Without the table or the permission, chat is refused.
+resource "aws_dynamodb_table" "tester_budget" {
+  count = local.cognito_count
+
+  name                        = "openchat-dev-tester-budget"
+  billing_mode                = "PAY_PER_REQUEST"
+  hash_key                    = "sub"
+  deletion_protection_enabled = true
+
+  attribute {
+    name = "sub"
+    type = "S"
+  }
+}
+
 resource "aws_iam_role_policy" "chat" {
   count = local.cognito_count
 
@@ -92,6 +110,12 @@ resource "aws_iam_role_policy" "chat" {
         Effect   = "Allow"
         Action   = "dynamodb:UpdateItem"
         Resource = aws_dynamodb_table.chat_usage[0].arn
+      },
+      {
+        # To take from and give back to the user's budget (#228).
+        Effect   = "Allow"
+        Action   = "dynamodb:UpdateItem"
+        Resource = aws_dynamodb_table.tester_budget[0].arn
       },
       ],
       # To write usage records (#254): it cannot query or scan them, and has

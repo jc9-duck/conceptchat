@@ -41,6 +41,7 @@ In the code, and deployed in the owner's copy unless noted (version 0.50.3 on
 - A private S3 origin behind CloudFront with security headers, and an AWS WAF rate limit per IP address (not load tested).
 - Google sign-in through Cognito with a deny-by-default allowlist. No application passwords.
 - An API that takes identity only from a validated access token, throttling, and a cap on chats.
+- A one-time spending budget per account, taken before any model or search call ([runbook](infra/README.md#spending-budgets-228), #228). **Not deployed in the owner's copy yet.**
 - Saved conversations and memories locked to each user's own KMS key ([ADR 0001](docs/adr/0001-zero-data-retention.md)). Two real users have not been tested.
 - Memories signed by the server, so an altered one is not sent to a model ([what signing cannot stop](src/api/README.md#memory)).
 - Tools off unless the deployer turns them on, and each call approved by the user ([review](docs/mcp-tools-review.md)). Not independently reviewed.

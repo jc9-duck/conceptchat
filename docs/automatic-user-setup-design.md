@@ -9,7 +9,7 @@
 - It keeps one key per user and gives the app no new AWS permission.
 - One thing changes in [ADR 0001](adr/0001-zero-data-retention.md): an invited user's key policy checks a tag in their sign-in token, not their `sub`.
 - Cost: about USD 1 a month for each invited person.
-- Sign-in is limited to two addresses today (`allowed_sign_in_emails`), so inviting anyone else needs that limit raised under every option.
+- Sign-in was limited to two addresses when this was written; #228 raised the limit of `allowed_sign_in_emails` to 10.
 
 ## The options
 

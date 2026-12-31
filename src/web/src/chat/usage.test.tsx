@@ -288,3 +288,29 @@ test('a small amount never reads as zero', () => {
   expect(formatCost(0.15)).toBe('$0.15')
   expect(formatCost(12.4)).toBe('$12.40')
 })
+
+// #228: what is left of the user's spending budget.
+test('shows what is left of a budget, reads it again after a reply, and says when it is used up', async () => {
+  chat = [answer('Hi', 10, 5), () => new Response(JSON.stringify({ code: 'budget_used' }), { status: 402 })]
+  let leftUsd = 4.999
+  const before = fetchMock.getMockImplementation()!
+  fetchMock.mockImplementation(async (url, init) =>
+    url.endsWith('/models') ? json({ ...LIST, budget: { leftUsd, ofUsd: 5 } }) : before(url, init),
+  )
+  render(<App models={{ ...LIST, budget: { leftUsd: 5, ofUsd: 5 } }} account={account} apiUrl={apiUrl} />)
+  const user = userEvent.setup()
+  expect(screen.getByText(/Spending budget/).textContent).toContain('$5.00 left of $5.00')
+
+  leftUsd = 4.5
+  await ask(user, 'Hello')
+  await waitFor(() => expect(screen.getByText(/Spending budget/).textContent).toContain('$4.50 left'))
+
+  await ask(user, 'Again')
+  expect(within(log()).getByText(/Not enough of your spending budget is left/)).toBeTruthy()
+  fetchMock.mockImplementation(before)
+})
+
+test('shows no budget for an account without a limit', async () => {
+  start()
+  expect(screen.queryByText(/Spending budget/)).toBeNull()
+})

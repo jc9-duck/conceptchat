@@ -20,6 +20,8 @@ export const NOTICES = {
   throttled: 'Too many messages at once. Wait a few seconds and try again.',
   day_limit: "The demo's daily chat limit is reached. Try again tomorrow (UTC).",
   month_limit: "The demo's monthly chat limit is reached.",
+  budget_used:
+    'Not enough of your spending budget is left for this message. A new chat or a cheaper model costs less, and the person who invited you can add more.',
   disabled: 'Chat is turned off right now.',
   timeout: 'The reply took too long and was cut off. Try again.',
   model_unavailable: 'This model is unavailable. Pick another.',
@@ -46,6 +48,7 @@ const SERVER_CODES: readonly Notice[] = [
   'throttled',
   'day_limit',
   'month_limit',
+  'budget_used',
   'disabled',
   'timeout',
   'model_unavailable',

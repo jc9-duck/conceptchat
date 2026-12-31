@@ -45,7 +45,7 @@ A deploy for each of a few people is cheap effort, and every new key and permiss
 ## Invitations
 
 - **The list.** `invited_users = { "user-3" = "<address>" }` in an ignored `infra/dev/invited.auto.tfvars.json`, which OpenTofu [loads by itself](https://opentofu.org/docs/language/values/variables/) and the command can edit safely. It sets who may sign in and which key is theirs.
-- **The limit.** Today at most two addresses can sign in. Raise it to a configurable 10, in the variable and in the pre-sign-up function.
+- **The limit.** At most 10 addresses can sign in (raised by #228, in the variable and in the pre-sign-up function).
 - **Delivery.** Recommended: you copy the message into whatever you already use. Sending email would need [Amazon SES](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html): a verified sender, and until AWS grants production access it sends only to verified addresses.
 - **Who the owner is.** Whoever can run the commands with your AWS sign-in. There is no admin page and no admin role in the app. A page would need both, and still could not deploy.
 - **Google.** The app asks only for `openid email profile`. For that, [Google says](https://support.google.com/cloud/answer/15549945) a project in Testing needs no test user entry and authorizations do not expire after 7 days. Its [100-user cap](https://support.google.com/cloud/answer/7454865) is for unapproved sensitive or restricted scopes. So there is nothing to do in Google for each person.
@@ -106,7 +106,7 @@ No point-in-time recovery, and no address or token in any log. The request page 
 
 - Each invited person: a KMS key, about USD 1 a month, USD 3 after two yearly rotations, used or not. An unused existing slot (such as `user-2`, if you are not keeping it for #145) costs nothing extra.
 - The table, two functions and one route are billed by use. No new alarm, email service or firewall.
-- Chat limits stay shared: one person can use everyone's daily allowance (#160). The record is where a per-person limit (#228) can live. Until then, invite people you trust.
+- Chat limits stay shared: one person can use everyone's daily allowance (#160). Each account also has a one-time [spending budget](../infra/README.md#spending-budgets-228) (#228, built), in its own table rather than in this record.
 
 ## Staged build order
 
@@ -114,7 +114,7 @@ No point-in-time recovery, and no address or token in any log. The request page 
 2. **Option D**: invite list, pre-token function, key and bucket policies, limit of 10. Invite by editing the file and deploying.
 3. **Records and commands**: table, post confirmation function, `invite`, `list`, `remove`, backfill.
 4. **Request link**: route, `/request` page, `request-link`, `approve`, `deny`.
-5. **Only if wanted**: email, alerts, spare keys, per-person budgets (#228).
+5. **Only if wanted**: email, alerts, spare keys.
 
 Each stage updates the runbook, threat model, cost page and ADR 0001 where it changes them.
 

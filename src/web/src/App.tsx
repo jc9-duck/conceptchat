@@ -15,7 +15,7 @@ import { SearchNotice, SearchSwitch } from './components/Search'
 import { ThemeButton } from './components/ThemeButton'
 import { Thread } from './components/Thread'
 import { ToolMenu, ToolNotice } from './components/Tools'
-import { ConversationUsage } from './components/Usage'
+import { BudgetLeft, ConversationUsage } from './components/Usage'
 import { Welcome } from './components/Welcome'
 import { welcomeHidden } from './components/welcomeChoice'
 import { Diagnostics } from './diagnostics/Diagnostics'
@@ -164,6 +164,7 @@ export function App({
                   )}
                   <ModelStatus offer={state.offer} />
                   <Retention store={store} state={state} />
+                  <BudgetLeft budget={state.offer.budget} />
                   <ConversationUsage state={state} />
                   {apiUrl && <ApiStatus apiUrl={apiUrl} getAccessToken={account.getAccessToken} />}
                   <Diagnostics />

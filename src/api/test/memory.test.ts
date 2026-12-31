@@ -6,6 +6,7 @@ import { handleConversations } from '../src/conversations/handle'
 import { fakeAws, idToken, KEYS, ROLE } from './fake-aws'
 import { passed } from './offered'
 import { CANNOT_SAVE } from '../src/memory/chat'
+import { isBudget } from './fake-budget'
 
 const SECRET = 'very-private-memory'
 const A = '11111111-1111-4111-8111-111111111111'
@@ -30,6 +31,8 @@ const chatEnv = {
   DAILY_LIMIT: '100',
   MONTHLY_LIMIT: '2000',
   USAGE_TABLE: 'usage',
+  BUDGET_TABLE: 'budget',
+  TESTER_BUDGET_USD: '5',
   // Usage records have their own tests (audit.test.ts).
   AUDIT_MODE: 'strict',
   STATUS_TABLE: 'status',
@@ -109,7 +112,7 @@ async function chat(options: { sub?: string; body?: object; token?: string | nul
     bedrock: { send: bedrock } as unknown as Deps['bedrock'],
     dynamo: {
       send: async (command: { constructor: { name: string } }) =>
-        command.constructor.name === 'GetItemCommand' ? { Item: { status: { S: JSON.stringify(passed) } } } : counted(),
+        isBudget(command) ? {} : command.constructor.name === 'GetItemCommand' ? { Item: { status: { S: JSON.stringify(passed) } } } : counted(),
     } as unknown as Deps['dynamo'],
     memory: { sts: aws.sts, clients: aws.clients },
     open: (code) => {

@@ -4,7 +4,7 @@
 // It never confirms, verifies, or links users, and it logs only the decision
 // and a reason code: never an email address, username, or the event.
 
-// ALLOWED_EMAILS is a JSON array of one or two addresses, set by OpenTofu.
+// ALLOWED_EMAILS is a JSON array of 1 to 10 addresses, set by OpenTofu.
 // Anything else yields an empty list, which denies everyone.
 function allowedEmails(raw) {
   let list;
@@ -14,7 +14,7 @@ function allowedEmails(raw) {
     return [];
   }
 
-  if (!Array.isArray(list) || list.length < 1 || list.length > 2) return [];
+  if (!Array.isArray(list) || list.length < 1 || list.length > 10) return [];
 
   const emails = list.map(normalize);
   return emails.every(Boolean) ? emails : [];

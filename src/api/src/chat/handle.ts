@@ -3,6 +3,7 @@ import type { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { randomUUID } from 'node:crypto'
 import { auditMode, costMicroUsd, DEFAULT_RETENTION_DAYS, startRecord, type Outcome } from '../audit/record'
+import { budgetsFrom, giveBack, takeFromBudget } from '../budget/budget'
 import { readIdentity } from '../claims'
 import { corsHeaders } from '../http'
 import { recallFor, systemText, type MemoryDeps } from '../memory/chat'
@@ -51,6 +52,12 @@ export interface Deps {
   }
 }
 
+/**
+ * Bedrock adds text of its own around a request (a model's template, the tool
+ * instructions), so this much is allowed for on top of its bytes.
+ */
+const TEMPLATE_TOKENS = 1_000
+
 const STATUS: Record<Failure, number> = {
   throttled: 429,
   timeout: 504,
@@ -88,6 +95,9 @@ async function offeredChoice(
  * `{"code"}`, or 200 with one JSON event per line: any number of `delta`, then
  * `done` (with the token counts and `costUsd`, when Bedrock reports counts) or
  * `error`.
+ *
+ * Before any of that, the most the request could cost is taken from the user's
+ * budget (#228, budget/budget.ts). If that cannot be done, nothing is called.
  *
  * Unless the deployment's audit mode is `strict`, a usage record without content
  * is written before the model is called (audit/record.ts). If it cannot be,
@@ -133,6 +143,20 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
   /** For the usage record: what was sent, and what Bedrock counted. */
   const outcome: Outcome = { searches: 0, tool: false }
   let settle: ((outcome: Outcome) => Promise<void>) | undefined
+  /** Gives back the part of the budget that was taken and not used. */
+  let repay: (() => Promise<void>) | undefined
+  /** Whether a tool or model may have been reached, and so billed. */
+  let called = false
+  const repayBudget = async () => {
+    const once = repay
+    repay = undefined
+    try {
+      await once?.()
+    } catch {
+      // The budget keeps the most the request could have cost.
+      console.warn('chat_budget: not_corrected')
+    }
+  }
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), deps.budgetMs)
   try {
@@ -191,17 +215,6 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
     const table = deps.env.USAGE_TABLE
     if (!table || !(maxTokens >= 1)) throw new Error('not configured')
 
-    // Counted before the model is called. If counting fails, nothing is called.
-    const reservation = await reserveChat(
-      deps.dynamo,
-      { table, daily: Number(deps.env.DAILY_LIMIT), monthly: Number(deps.env.MONTHLY_LIMIT) },
-      deps.now(),
-    )
-    if (reservation !== 'ok') {
-      console.warn(`chat_refused: ${reservation}`)
-      return refuse(429, reservation)
-    }
-
     const tools = toolsDeps && allowedTools(toolsDeps.servers, servers)
 
     let memory: { texts: string[]; unreadable: boolean } | undefined
@@ -221,10 +234,48 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
     )
     const specs = tools && toolSpecs(tools)
 
+    const last = toolRun?.steps.at(-1)
+    const approved = last?.calls.filter((call) => toolRun!.decisions[call.id] === 'approve') ?? []
+    // A token is at least a byte. Results not yet in hand count in full.
+    const maxInputTokens =
+      jsonBytes([turns, system, specs ?? [], toolRun?.steps ?? []]) +
+      (approved.length ? MAX_RESULTS_BYTES : 0) +
+      TEMPLATE_TOKENS
+    const searches = approved.filter((call) => call.server === SEARCH_SERVER_ID).length
+
+    // Taken before the chat is counted, so that a refused user uses no chat.
+    try {
+      const budgets = budgetsFrom(deps.env)
+      const most = costMicroUsd(price, maxInputTokens, maxTokens, searches)
+      if ((await takeFromBudget(deps.dynamo, budgets, identity.sub, most)) === 'budget_used') {
+        console.warn('chat_refused: budget_used')
+        return refuse(402, 'budget_used')
+      }
+      repay = () => {
+        const { usage, searches: sent } = outcome
+        const cost = !called
+          ? 0
+          : costMicroUsd(price, usage?.inputTokens ?? maxInputTokens, usage?.outputTokens ?? maxTokens, sent)
+        return giveBack(deps.dynamo, budgets, identity.sub, most - cost)
+      }
+    } catch {
+      console.error('chat_failed: budget')
+      return refuse(503, 'unavailable')
+    }
+
+    // Counted before the model is called. If counting fails, nothing is called.
+    const reservation = await reserveChat(
+      deps.dynamo,
+      { table, daily: Number(deps.env.DAILY_LIMIT), monthly: Number(deps.env.MONTHLY_LIMIT) },
+      deps.now(),
+    )
+    if (reservation !== 'ok') {
+      console.warn(`chat_refused: ${reservation}`)
+      return refuse(429, reservation)
+    }
+
     // Recorded before any tool or model is called, at the most this can cost.
     if (auditMode(deps.env.AUDIT_MODE) === 'metadata') {
-      const last = toolRun?.steps.at(-1)
-      const approved = last?.calls.filter((call) => toolRun!.decisions[call.id] === 'approve') ?? []
       try {
         const name = deps.env.AUDIT_TABLE
         if (!name) throw new Error('not configured')
@@ -239,12 +290,9 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
             zdr: request.zdr,
             model: choice.modelId,
             price,
-            // A token is at least a byte. Results not yet in hand count in full.
-            maxInputTokens:
-              jsonBytes([turns, system, specs ?? [], toolRun?.steps ?? []]) +
-              (approved.length ? MAX_RESULTS_BYTES : 0),
+            maxInputTokens,
             maxOutputTokens: maxTokens,
-            searches: approved.filter((call) => call.server === SEARCH_SERVER_ID).length,
+            searches,
           },
           deps.now(),
         )
@@ -255,6 +303,7 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
     }
 
     let steps: Step[] = []
+    called = true
     if (toolRun) {
       // The response starts here, so that each result is seen as it arrives.
       const run = {
@@ -304,6 +353,8 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
       outcome.usage = stopped.usage
       // The cost is what the server worked out, with this request's searches.
       const { usage } = stopped
+      // Before `done`, so that the screen then reads what is really left.
+      await repayBudget()
       const done = usage
         ? { ...stopped, costUsd: costMicroUsd(price, usage.inputTokens, usage.outputTokens, outcome.searches) / 1_000_000 }
         : stopped
@@ -338,11 +389,13 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
     // An abort can surface under other names, so the signal decides.
     const code = abort.signal.aborted ? 'timeout' : toFailure(error)
     console.error(`chat_failed: ${code}`)
+    await repayBudget()
     if (!reply) return refuse(STATUS[code], code)
     send({ type: 'error', code })
     reply.end()
   } finally {
     clearTimeout(timer)
+    await repayBudget()
     try {
       await settle?.(outcome)
     } catch {

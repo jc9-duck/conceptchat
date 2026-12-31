@@ -101,6 +101,10 @@ The button says how many are in use, and each reply says how many it was given. 
 
 With a tool on, the approval request warns that what you approve can include memories, and links in a reply that was given memories are written out, not clickable. A saved conversation records only the number, so reopened, such a reply has its links written out whether or not a tool was on.
 
+## Spending budget
+
+When `GET /models` includes a `budget` (#228), a line above **Usage and estimated cost** says what is left, rounded down to a cent, and it is read again after each reply. A message there is not enough left for is refused and says so. An exempt account shows no line.
+
 ## Saving and Zero Data Retention
 
 The **Zero Data Retention** toggle is On for every new conversation ([ADR 0001](../../docs/adr/0001-zero-data-retention.md)). While it is On the browser sends no save or delete request, and it asks for the saved list only when you open it.

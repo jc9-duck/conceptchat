@@ -1,6 +1,7 @@
 import type { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { auditMode } from '../audit/record'
+import { budgetsFrom, readBudget } from '../budget/budget'
 import { readIdentity } from '../claims'
 import { respond } from '../http'
 import { LAMBDA_SERVERS } from '../tools/servers'
@@ -13,9 +14,25 @@ export interface Deps {
   now(): Date
 }
 
-/** The models to offer, which one starts selected, and when they were last checked. */
+/**
+ * What the caller has left to spend (#228), or nothing for an exempt user or one
+ * whose budget cannot be read. Chat refuses the latter; this is only the screen.
+ */
+async function budgetLeft(sub: string, deps: Deps) {
+  try {
+    const budget = await readBudget(deps.dynamo, budgetsFrom(deps.env), sub)
+    if (budget.exempt) return undefined
+    return { leftUsd: Math.max(0, budget.leftMicroUsd) / 1_000_000, ofUsd: budget.grantedMicroUsd / 1_000_000 }
+  } catch {
+    console.warn('models_budget: unavailable')
+    return undefined
+  }
+}
+
+/** The models to offer, which one starts selected, when they were last checked, and the caller's budget. */
 export async function handleModels(event: APIGatewayProxyEvent, deps: Deps) {
-  if (!readIdentity(event.requestContext.authorizer?.claims, deps.env.CLIENT_ID)) {
+  const identity = readIdentity(event.requestContext.authorizer?.claims, deps.env.CLIENT_ID)
+  if (!identity) {
     console.warn('deny: claims_rejected')
     return respond(event, 401, { message: 'Unauthorized' })
   }
@@ -24,11 +41,13 @@ export async function handleModels(event: APIGatewayProxyEvent, deps: Deps) {
     if (!table) throw new Error('not configured')
     const status = await readStatus(deps.dynamo, table)
     const added = addedModels(status)
+    const budget = await budgetLeft(identity.sub, deps)
     return respond(event, 200, {
       checkedAt: status?.checkedAt ?? null,
       default: defaultOf(added, status?.released) ?? null,
       added,
       released: status?.released ?? {},
+      ...(budget && { budget }),
       // What is recorded of a chat (#254), for the app's wording.
       usageRecords: auditMode(deps.env.AUDIT_MODE),
       // Web search (#242) is not in toolServers: a web app without its notice must not offer it.

@@ -106,6 +106,11 @@ output "tools_gateway_url" {
   value       = one(aws_bedrockagentcore_gateway.tools[*].gateway_url)
 }
 
+output "tester_budget_table_name" {
+  description = "Each user's spending budget (#228). Change them with npm run budget in src/api."
+  value       = one(aws_dynamodb_table.tester_budget[*].name)
+}
+
 output "usage_audit_table_name" {
   description = "Usage records without content (#254). Read them with npm run usage in src/api."
   value       = one(aws_dynamodb_table.usage_audit[*].name)

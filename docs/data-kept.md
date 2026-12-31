@@ -1,8 +1,8 @@
 # What is kept, and what is not
 
-The one list of what stays behind after a chat (#254). The app links here from the Zero Data Retention switch. Checked against the code on 2026-12-30; the behaviour of AWS's own services is from AWS's documentation and was not observed. Nothing here says that nothing is recorded.
+The one list of what stays behind after a chat (#254). The app links here from the Zero Data Retention switch. Checked against the code on 2026-12-31; the behaviour of AWS's own services is from AWS's documentation and was not observed. Nothing here says that nothing is recorded.
 
-**In short: with Zero Data Retention (ZDR) on, OpenChat keeps no prompts or replies, but it does keep usage metadata.**
+**In short: with Zero Data Retention (ZDR) on, OpenChat keeps no prompts or replies, but it does keep usage metadata, and each user's spending budget.**
 
 ## With ZDR on
 
@@ -11,6 +11,7 @@ The one list of what stays behind after a chat (#254). The app links here from t
 | **Not kept by OpenChat** | Prompts, replies, titles, tool arguments and results, search queries, and, in the usage record, memory text |
 | **Kept in the usage record** (`metadata` mode, the default) | User ID, a random conversation ID, time, model, token counts, whether a tool ran and whether a search ran, whether ZDR was on, estimated cost. One per reply, for 90 days by default, plus a running total per user that does not expire |
 | **Kept anyway, outside this feature** | The sign-in record (name, email address, picture address); a count of chats (shared, no user) and of each user's searches per day (7 days); API access logs (time, route, status; no user or address) and function logs (fixed codes), 14 days; the website firewall's short sample of requests, with IP addresses; AWS CloudTrail records of model calls (with token counts, made by the app's role, not a user) and of each use of a user's key (with the user ID) |
+| **Kept for the spending budget** ([#228](https://github.com/jc9-duck/openchat/issues/228), both audit modes) | User ID, the amount granted, what is left, and whether the owner exempted the account. One item per user, updated by every request to a model; it does not expire |
 | **Kept because the user asked** | Memories they added, whatever ZDR says |
 | **Outside OpenChat's control** | What a tool server or web search keeps, what Cloudflare and domain registries keep of the website names in search results and, with web search on, in your message ([the check](web-search-design.md#the-check-of-the-sites-245)), and AWS's abuse-detection policy |
 
@@ -25,9 +26,18 @@ The deployer sets `usage_audit_mode`. Users cannot choose it.
 | Mode | Written by this feature |
 | --- | --- |
 | `metadata` (default) | The record and total above |
-| `strict` | Nothing new. The "kept anyway" and "outside OpenChat's control" rows still apply in full |
+| `strict` | No record and no usage total. The spending budget is still updated, so a running total of what each user has spent is kept (granted less left). The "kept anyway" and "outside OpenChat's control" rows still apply in full |
 
-Turning `strict` on does not delete earlier records: each expires as it would have, and totals stay. The user still sees the cost of their conversation, worked out for the screen and not stored. When a budget is built (#228), `strict` will have to keep a running cost total per user; until then it keeps none.
+Turning `strict` on does not delete earlier records: each expires as it would have, and totals stay. The user still sees the cost of their conversation, worked out for the screen and not stored.
+
+## About the spending budget
+
+- **Before anything is called**, the most the request could cost is taken from what is left, in one conditional write. When the reply ends, what was not used is given back. If the budget cannot be read or written, the chat is refused.
+- **It holds no content and no history:** no time, model, conversation ID, or count of replies. CloudWatch and CloudTrail do not record the writes as configured here (no data events).
+- **A stopped or failed reply** is charged the same higher figure as in the usage record.
+- **Exempt accounts** (the owner's, for example) are not limited, but what they spend is still counted here.
+- **Removing someone** (`npm run budget -- <table> remove <sub>`) leaves the item, so that they are not given a new budget. To erase it, delete the item in the DynamoDB console after removing their sign-in.
+- There is no backup or point-in-time recovery of this table.
 
 ## About the usage record
 
@@ -51,3 +61,5 @@ npm run usage -- "$(tofu -chdir=../../infra/dev output -raw usage_audit_table_na
 ```
 
 It lists each user's running total, then each conversation still on record with its cost, models, and whether tools or search ran.
+
+Budgets are read and changed with `npm run budget` ([runbook](../infra/README.md#spending-budgets-228)).
