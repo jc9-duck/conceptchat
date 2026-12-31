@@ -99,6 +99,8 @@ The first release is intentionally bounded: responsive text chat for a few appro
 | [Usage records without content](docs/data-kept.md), with cost per conversation (#254) | Deployed on 2026-12-30 (version 0.50.1). Its [checks](infra/README.md#usage-records-254) are not recorded |
 | [Generated conversation titles](https://github.com/jc9-duck/conceptchat/issues/56), deployment from GitHub Actions | Planned |
 
+To run, revoke access, respond to an incident, or remove a deployment, see the [operations guide](docs/operations.md) (not yet rehearsed, [#40](https://github.com/jc9-duck/conceptchat/issues/40)).
+
 [GitHub Issues](https://github.com/jc9-duck/conceptchat/issues) hold the current scope. The pull request checks are `bash .github/scripts/repository-checks.sh`, the [web](src/web/README.md#commands) and [API](src/api/README.md#commands) commands, and the [OpenTofu checks](infra/README.md#credential-free-checks).
 
 ## Some setup is by hand

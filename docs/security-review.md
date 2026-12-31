@@ -8,6 +8,8 @@ The repository is public. Anything exploitable and not yet fixed is left out of 
 
 The two APIs set no security policy, so AWS's default accepted TLS 1.0 and later (#218). `infra/dev/api.tf` now requires TLS 1.2 or later with forward secrecy. It costs nothing extra. **Not deployed or checked live.**
 
+The plan should show each REST API **updated in place**, with the same ID and so the same `execute-api` address. AWS says a change to [`SecurityPolicy` or `EndpointAccessMode`](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-apigateway-restapi.html) needs no interruption, and [an API can still be invoked while its policy updates](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-security-policies.html), which takes about 15 minutes. The AWS provider version used here (6.75.0) [changes both with `UpdateRestApi`](https://github.com/hashicorp/terraform-provider-aws/blob/v6.75.0/internal/service/apigateway/rest_api.go) and does not force a replacement. A new API deployment is expected too, because `api.tf` changed.
+
 ## IAM and KMS
 
 Each row is what the OpenTofu grants. "Own logs" means `logs:CreateLogStream` and `logs:PutLogEvents` on one log group.
@@ -62,7 +64,7 @@ These use simulated AWS: they show what the code asks for, not what AWS enforces
 
 ## Infrastructure and secret scans
 
-Trivy 0.69.1, Checkov 3.2.440 and gitleaks 8.30.0 (whole history: no leaks), run by hand; CI scanning is #6. `infra/dev` must be scanned with placeholder values that set `enable_cognito`, `tools_enabled` and `web_search_enabled` to `true` (`trivy config --tf-vars`, `checkov --var-file`): with the defaults, both tools silently skip sign-in, saved data and most of the backend. One Trivy CloudFront rule was skipped as too new for this version. Dependency warnings are handled separately (#273).
+Trivy 0.69.1, Checkov 3.2.440 and gitleaks 8.30.0 (whole history: no leaks), run by hand; CI scanning is #6. `infra/dev` must be scanned with placeholder values that set `enable_cognito`, `tools_enabled` and `web_search_enabled` to `true` (`trivy config --tf-vars`, `checkov --var-file`): with the defaults, both tools silently skip sign-in, saved data and most of the backend. One Trivy CloudFront rule was skipped as too new for this version. Dependency audit warnings were cleared separately (#279).
 
 No finding was changed. All are accepted:
 
