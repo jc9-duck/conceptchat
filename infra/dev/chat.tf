@@ -11,6 +11,13 @@ locals {
     for family in local.model_config.discovery.families :
     "arn:aws:bedrock:${var.aws_region}::foundation-model/${family.prefix}*"
   ]
+
+  # The excluded name parts (#179): denied to chat and the check, so that the
+  # family wildcards above do not reach them.
+  excluded_model_arns = [
+    for part in local.model_config.discovery.exclude :
+    "arn:aws:bedrock:${var.aws_region}::foundation-model/*${part}*"
+  ]
 }
 
 # One item per UTC day and month, holding a date and a number. Billed only per
@@ -98,6 +105,11 @@ resource "aws_iam_role_policy" "chat" {
         Effect   = "Allow"
         Action   = "bedrock:InvokeModelWithResponseStream"
         Resource = local.model_arns
+      },
+      {
+        Effect   = "Deny"
+        Action   = "bedrock:InvokeModelWithResponseStream"
+        Resource = local.excluded_model_arns
       },
       {
         # To allow a discovered model only while the last check offers it.

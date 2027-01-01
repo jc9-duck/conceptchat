@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import catalog from '../../../config/models.json'
 import { handleChat } from '../src/chat/handle'
 import { MAX_TOOL_BODY_BYTES } from '../src/chat/limits'
 import { testChoice } from '../src/chat/probe'
 import { MAX_RESULTS_BYTES } from '../src/chat/tool-steps'
 import { checkModels } from '../src/models/check'
-import { candidates, DEFAULT_MEMORY, LARGEST_INPUT_BYTES, readPrices } from '../src/models/discovery'
+import { admit, candidates, DEFAULT_MEMORY, LARGEST_INPUT_BYTES, readPrices } from '../src/models/discovery'
 import { addedModels, type Status } from '../src/models/status'
 
 const NOW = new Date('2026-12-28T12:00:00Z')
@@ -212,7 +213,7 @@ async function check(dynamo: object, ids: string[], dead: string[] = [], listing
     } as never,
   })
   const response = await dynamo_get(dynamo)
-  return { summary, asked, added: addedModels(response).map(({ id }) => id) }
+  return { summary, asked, added: addedModels(response, 4096).map(({ id }) => id) }
 }
 const dynamo_get = async (dynamo: object) => {
   const { Item } = await (dynamo as ReturnType<typeof table>).send({ input: {} })
@@ -352,6 +353,137 @@ describe('a price missing from the list (#216)', () => {
     await check(dynamo, [QWEN])
     for (let run = 0; run < 4; run++) expect((await missing(dynamo, [QWEN])).added).toEqual([QWEN])
   })
+})
+
+// USD per million tokens. The default here is Nemotron at 0.15 and 0.65.
+const SUPER = 'nvidia.nemotron-super-3-120b'
+const NEWER = 'nvidia.nemotron-super-4-120b'
+const DEARER = 'qwen.qwen3-dearer'
+const CHEAPER = 'qwen.qwen3-cheaper'
+const priceRows = (entries: Record<string, [number, number]>) =>
+  rows(Object.entries(entries).map(([id, [input, output]]) => [id, id, input, output]))
+
+describe('a new model must not be much dearer than the default (#179)', () => {
+  const prices = priceRows({
+    [SUPER]: [0.15, 0.65],
+    [NEWER]: [0.16, 0.7],
+    [DEARER]: [0.18, 0.65],
+    [CHEAPER]: [0.1, 0.1],
+  })
+  const run = (dynamo: object, ids: string[], priced = prices, dead: string[] = [], listingFails = false) =>
+    check(dynamo, ids, dead, listingFails, priced)
+  const started = async () => {
+    const dynamo = table()
+    await run(dynamo, [SUPER])
+    return dynamo
+  }
+
+  test('a new account gets every model within the price limit', async () => {
+    const { added } = await run(table(), [SUPER, DEARER, CHEAPER])
+    expect(added).toEqual([SUPER, DEARER, CHEAPER])
+  })
+
+  test('one within 10% is added, a dearer one is held back, logged, and never asked', async () => {
+    const dynamo = await started()
+    const { added, asked } = await run(dynamo, [SUPER, NEWER, DEARER, CHEAPER])
+    expect(added).toEqual([SUPER, NEWER, CHEAPER])
+    expect(asked).not.toContain(DEARER)
+    expect(console.log).toHaveBeenCalledWith(`model_check: ${DEARER} held_back 18% over the default, limit 10%`)
+  })
+
+  test('one held back stays out when a dearer default takes over', async () => {
+    const dynamo = await started()
+    // NEWER becomes the default, and DEARER is within 10% of it.
+    await run(dynamo, [SUPER, NEWER, DEARER])
+    for (let next = 0; next < 2; next++) expect((await run(dynamo, [SUPER, NEWER, DEARER])).added).toEqual([SUPER, NEWER])
+    await run(dynamo, [SUPER, NEWER, DEARER], prices, [], true)
+    expect((await run(dynamo, [SUPER, NEWER, DEARER])).added).toEqual([SUPER, NEWER])
+  })
+
+  test('is added once its price is low enough', async () => {
+    const dynamo = await started()
+    await run(dynamo, [SUPER, DEARER])
+    const cheaper = priceRows({ [SUPER]: [0.15, 0.65], [DEARER]: [0.15, 0.65] })
+    expect((await run(dynamo, [SUPER, DEARER], cheaper)).added).toEqual([SUPER, DEARER])
+  })
+
+  test('one already offered stays, though it is dearer than the default or was away for a while', async () => {
+    const dynamo = table()
+    await run(dynamo, [SUPER, DEARER])
+    expect((await run(dynamo, [SUPER, DEARER])).added).toEqual([SUPER, DEARER])
+    await run(dynamo, [SUPER])
+    expect((await run(dynamo, [SUPER, DEARER])).added).toEqual([SUPER, DEARER])
+  })
+
+  test('a status saved before the rule keeps all its models', async () => {
+    const old = await dynamo_get(await (async () => {
+      const dynamo = table()
+      await run(dynamo, [SUPER, DEARER])
+      return dynamo
+    })())
+    delete old.admitted
+    delete old.held
+    expect((await run(table(old), [SUPER, DEARER])).added).toEqual([SUPER, DEARER])
+  })
+
+  test('a model that did not answer the first check is not held back later', async () => {
+    const dynamo = table()
+    await run(dynamo, [CHEAPER, SUPER], prices, [SUPER])
+    expect((await run(dynamo, [CHEAPER, SUPER])).added).toEqual([CHEAPER, SUPER])
+  })
+
+  test('the rule never leaves no model', async () => {
+    const dynamo = await started()
+    expect((await run(dynamo, [DEARER])).added).toEqual([DEARER])
+  })
+
+  test('allowDearer in config/models.json lets one in', () => {
+    const found = [{ id: DEARER, name: DEARER, provider: 'Qwen', price: { inputUsdPerMillion: 0.2, outputUsdPerMillion: 1 } }]
+    const current = { inputUsdPerMillion: 0.1, outputUsdPerMillion: 0.1 }
+    const kept = { id: SUPER, name: SUPER, provider: 'NVIDIA', price: current }
+    const judge = () => admit([kept, ...found], { known: new Set([SUPER]), held: {}, current, maxTokens: 4096 })
+    expect(judge().allowed).toEqual([kept])
+    const allowDearer: string[] = catalog.discovery.allowDearer
+    allowDearer.push(DEARER)
+    expect(judge().allowed).toEqual([kept, ...found])
+    allowDearer.pop()
+  })
+})
+
+describe('a price over the limit drops its model (#179)', () => {
+  const dear = priceRows({ [SUPER]: [0.62, 1.85] })
+  const fine = priceRows({ [SUPER]: [0.15, 0.65] })
+
+  test('even if that leaves none, and it returns when the price does', async () => {
+    const dynamo = table()
+    await check(dynamo, [SUPER], [], false, fine)
+    expect(await check(dynamo, [SUPER], [], false, dear)).toMatchObject({ added: [], asked: [] })
+    expect((await check(dynamo, [SUPER], [], true)).added).toEqual([])
+    expect((await check(dynamo, [SUPER], [], false, fine)).added).toEqual([SUPER])
+  })
+
+  test('a model with no price is never newly offered', async () => {
+    expect(await check(table(), [SUPER], [], false, rows([]))).toMatchObject({ added: [], asked: [] })
+  })
+
+  test('chat refuses a stored model over the limit without waiting for a check', async () => {
+    const dynamo = table()
+    await check(dynamo, [SUPER], [], false, fine)
+    const status = await dynamo_get(dynamo)
+    status.found![0].price = { inputUsdPerMillion: 0.62, outputUsdPerMillion: 1.85 }
+    expect(await chat(SUPER, table(status))).toEqual({ status: 400, called: [] })
+  })
+})
+
+test('IAM denies the excluded name parts, and none matches a model recorded as offered', () => {
+  const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8')
+  for (const file of ['infra/dev/chat.tf', 'infra/dev/model-check.tf']) {
+    expect(read(file)).toMatch(/Effect\s+= "Deny"\s+Action\s+= "bedrock:InvokeModelWithResponseStream"\s+Resource = local\.excluded_model_arns/)
+  }
+  // The 16 found by the owner's probe on 2026-12-28.
+  const offered = [...read('docs/tool-use-results.md').split('## Results')[1].matchAll(/^\| `([^`]+)`/gm)].map((row) => row[1])
+  expect(offered).toHaveLength(16)
+  expect(offered.filter((id) => catalog.discovery.exclude.some((part) => id.includes(part)))).toEqual([])
 })
 
 /** One chat request for `model`, returning the status and the models called. */

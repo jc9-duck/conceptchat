@@ -6,7 +6,7 @@ import { readIdentity } from '../claims'
 import { respond } from '../http'
 import { LAMBDA_SERVERS } from '../tools/servers'
 import { defaultOf } from './default'
-import { addedModels, readStatus } from './status'
+import { addedModels, outputTokens, readStatus } from './status'
 
 export interface Deps {
   dynamo: Pick<DynamoDBClient, 'send'>
@@ -40,7 +40,7 @@ export async function handleModels(event: APIGatewayProxyEvent, deps: Deps) {
     const table = deps.env.STATUS_TABLE
     if (!table) throw new Error('not configured')
     const status = await readStatus(deps.dynamo, table)
-    const added = addedModels(status)
+    const added = addedModels(status, outputTokens(deps.env.MAX_OUTPUT_TOKENS))
     const budget = await budgetLeft(identity.sub, deps)
     return respond(event, 200, {
       checkedAt: status?.checkedAt ?? null,

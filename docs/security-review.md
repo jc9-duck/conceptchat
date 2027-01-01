@@ -52,7 +52,7 @@ Functions are invoked only by their own API routes, user pool or schedule. No IA
 | Grant | Why it stays | Tracked |
 | --- | --- | --- |
 | The chat function can update any user's budget and usage items | It serves every user, so IAM cannot narrow it to one | [Threat model](threat-model.md#chat-and-its-caps-denial-of-wallet) |
-| Chat and the check may call any model of an approved family, not only the offered ones | Models are discovered, not listed | #179 |
+| Chat and the check may call any model of an approved family, not only the offered ones; excluded name parts are denied | Models are discovered, not listed, and IAM cannot express price. Accepted by the owner | [Threat model](threat-model.md#chat-and-its-caps-denial-of-wallet) |
 | The chat role may call every tool behind the Gateway | IAM cannot allow one tool and not another | #197 |
 | With a user's ID token, the chat function could ask for that user's full data role; the narrowing for memory is in its code | Needs a design change | #210 |
 | The user's role also has `s3:GetObject` (the app reads by version) and `kms:DescribeKey` | Own data only; removing them would mean testing saved data again | |

@@ -10,7 +10,7 @@ import { recall as recallInstructions } from '../instructions/store'
 import { openReader, recallWith, systemText, type MemoryDeps, type Reader } from '../memory/chat'
 import { defaultOf } from '../models/default'
 import type { Price } from '../models/discovery'
-import { addedModels, readStatus } from '../models/status'
+import { addedModels, outputTokens, readStatus } from '../models/status'
 import { instructionsOf } from '../projects/store'
 import { limit } from '../memory/handle'
 import { idTokenOf, subjectOf } from '../session'
@@ -85,7 +85,7 @@ async function offeredChoice(
     const table = deps.env.STATUS_TABLE
     if (!table) return null
     const status = await readStatus(deps.dynamo, table)
-    const offered = addedModels(status)
+    const offered = addedModels(status, outputTokens(deps.env.MAX_OUTPUT_TOKENS))
     const choice = findChoice(offered, model, effort, defaultOf(offered, status?.released))
     if (typeof choice === 'string') return choice
     const picked = offered.find((entry) => entry.id === choice.modelId)!

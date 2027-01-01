@@ -7,7 +7,7 @@ import { GetItemCommand, PutItemCommand, type DynamoDBClient } from '@aws-sdk/cl
 import { effortsFor, type Choice } from '../chat/catalog'
 import type { ProbeResult } from '../chat/probe'
 import type { ToolResult } from '../chat/tool-probe'
-import type { Found } from './discovery'
+import { withinLimit, type Found } from './discovery'
 
 /** Raise it to test every model's tool use again. */
 export const TOOL_TEST_VERSION = 1
@@ -34,6 +34,10 @@ export interface Status {
   found?: Found[]
   /** When the offered models arrived on Bedrock, by ID. */
   released?: Record<string, string>
+  /** Models the price rule has let in, which it does not judge again (#179). */
+  admitted?: string[]
+  /** Models it held back, each with the largest-chat cost of the default it was compared with, in USD. */
+  held?: Record<string, number>
 }
 
 /**
@@ -88,10 +92,17 @@ export function nextStatus(
   }
 }
 
-/** The models the app may offer, and chat may call. */
-export function addedModels(status: Status | null): Offered[] {
+/** The longest reply the deployment allows. Without the setting, the longest it can be set to. */
+export const outputTokens = (setting: string | undefined) => Number(setting) || 4096
+
+/**
+ * The models the app may offer, and chat may call. One whose stored price is
+ * over the current limit is left out at once, with no price lookup (#179).
+ */
+export function addedModels(status: Status | null, maxTokens: number): Offered[] {
   if (!status) return []
   return (status.found ?? []).flatMap((model): Offered[] => {
+    if (!withinLimit(model.price, maxTokens)) return []
     const offered = (effort: string | null) =>
       status.choices.find((entry) => entry.model === model.id && entry.effort === effort && !entry.hidden)
     const usesTools = (effort: string | null) => {

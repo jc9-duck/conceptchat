@@ -7,6 +7,8 @@
   ],
   "discovery": {
     "maxModelUsdPerChat": 0.03,
+    "newModelMaxPercentAboveDefault": 10,
+    "allowDearer": [],
     "testTokens": 100,
     "families": [
       { "prefix": "nvidia.nemotron", "publisher": "NVIDIA" },
