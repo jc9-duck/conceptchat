@@ -278,6 +278,27 @@ resource "aws_api_gateway_authorizer" "cognito" {
   authorizer_result_ttl_in_seconds = 0
 }
 
+# #312: on the first apply into an empty account both authorizers came out caching
+# for 300 seconds, although the provider sends 0 when it creates one. So set it
+# again with an update, before the API is deployed. It runs only when an
+# authorizer is created or replaced, with the AWS CLI and the session running the
+# apply, and costs nothing.
+resource "terraform_data" "authorizer_no_cache" {
+  for_each = local.apis
+
+  triggers_replace = [aws_api_gateway_authorizer.cognito[each.key].id]
+
+  provisioner "local-exec" {
+    command = "aws apigateway update-authorizer --region \"$REGION\" --rest-api-id \"$API_ID\" --authorizer-id \"$AUTHORIZER_ID\" --patch-operations op=replace,path=/authorizerResultTtlInSeconds,value=0 --query authorizerResultTtlInSeconds --output text"
+
+    environment = {
+      REGION        = var.aws_region
+      API_ID        = aws_api_gateway_rest_api.main[each.key].id
+      AUTHORIZER_ID = aws_api_gateway_authorizer.cognito[each.key].id
+    }
+  }
+}
+
 resource "aws_api_gateway_resource" "route" {
   for_each = local.api_methods
 
@@ -437,6 +458,7 @@ resource "aws_api_gateway_deployment" "main" {
   }
 
   depends_on = [
+    terraform_data.authorizer_no_cache,
     aws_api_gateway_integration.route,
     aws_api_gateway_integration.options,
     aws_api_gateway_integration_response.options,
