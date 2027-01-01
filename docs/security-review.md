@@ -90,4 +90,4 @@ No finding was changed. All are accepted:
 - [ ] **Drift.** A `tofu plan` after the deploy shows no changes, so the live roles and policies match this review.
 - [ ] **Headers.** `curl -sI` on the site shows the CSP, and the browser console shows no violation while signing in and chatting.
 - [ ] Two real users (#145) and the checks in #178.
-- [x] Bedrock account settings (#176), read on 2026-12-31 at the owner's request: no invocation logging and retention mode `inherit` in `us-east-1`, `us-east-2` and `us-west-2`. Other Regions were not checked. `deploy.sh` now checks logging on each deploy; the retention mode is still the owner's to decide.
+- [x] Bedrock account settings (#176), read on 2026-12-31 at the owner's request: no invocation logging and retention mode `inherit` in `us-east-1`, `us-east-2` and `us-west-2`. Other Regions were not checked. `deploy.sh` now checks logging on each deploy. On 2026-12-31 the owner had it set to `none` for their account in `us-east-1`; 25 models in the app's families each answered a one-line test call there afterwards.
