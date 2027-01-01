@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChatStore, Snapshot } from '../chat/store'
 import type { Code, ConversationsApi, Summary } from '../conversations/api'
 import { REASONS } from '../conversations/messages'
+import { ExportSaved } from './ExportSaved'
 import { MoveChat } from './MoveChat'
 import { useKeepFocus } from './useKeepFocus'
 
@@ -118,6 +119,7 @@ export function SavedList({
       </p>
       {!loadError && items === null && <p className="message-status">Loading…</p>}
       {!loadError && items?.length === 0 && <p className="message-status">No saved conversations.</p>}
+      {!!items?.length && <ExportSaved api={api} projects={state.projects.list} disabled={deleting !== null} />}
       <ul className="saved-list">
         {items?.map((item) => (
           <li key={item.id} aria-current={item.id === state.id ? 'true' : undefined}>
