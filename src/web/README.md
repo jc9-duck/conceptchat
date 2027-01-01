@@ -152,8 +152,8 @@ The **Zero Data Retention** toggle is On for every new conversation ([ADR 0001](
 
 - **Off** saves the conversation so far, then again after each reply, including a stopped or failed one. Empty replies are left out. With each reply it saves whether it completed, stopped, or failed (not why), its model, effort, and token counts ([format](../api/README.md#saved-format-schema-2-3-and-4)). A reply's tool calls and results are saved with it, and reopen as they were (a web search [without its results' text](#web-search)), with links written out; a call still waiting for approval is not. A reopened reply does not repeat the length-limit notice.
 - **On again** asks for confirmation, then deletes the saved copy. The toggle turns On only when the API confirms. Until then nothing more is saved, and the delete can be tried again.
-- **Saved conversations** lists them, to open, continue, or delete (with confirmation), on any device signed in to the same account.
-- **Export as Markdown** and **Export as JSON**, above that list, download every saved conversation in one file (#62). See [export](#export).
+- **Saved conversations** lists them, to open, continue, or delete (with confirmation), on any device signed in to the same account. They can also be [searched and archived](#search-and-archive).
+- **Export as Markdown** and **Export as JSON**, below that list, download every saved conversation, archived ones too, in one file (#62). See [export](#export).
 
 An account with no saving key finds that out when the app reads its memories. The toggle then stays On and is disabled, and the status says saving isn't available for the account (#232). Any other failure leaves it usable; if the first save is refused for this reason, it turns On again and says nothing was saved.
 
@@ -162,6 +162,18 @@ The status beside the toggle says **Saved** or **deleted** only after the API co
 A line under the toggle says what the server records even when it is On, following the deployment's `usage_audit_mode` as `GET /models` reports it, and links to [what is and is not kept](../../docs/data-kept.md).
 
 **Memories you add are saved, even when this is On.** stays in view under the toggle, On or Off, unless memory isn't available for the account (#220). The section below it says what is kept even when it is On. Its Bedrock statement follows AWS's [abuse detection](https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html) and [data retention](https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html) pages as read on 2026-12-31. **Check them again when the model changes.** The owner's account retention mode was set to `none` in `us-east-1` on 2026-12-31 ([what was checked](../../infra/README.md#before-the-first-apply)); a copy's account may differ.
+
+### Search and archive
+
+**Search** (#61) runs in the browser, over what you can already read. No index is made, here or on the server, and the words you type are not sent anywhere.
+
+- **Titles** are searched as you type ([`search.ts`](src/conversations/search.ts)). This sends no request.
+- **Message text** is searched only after **Search message text too**, which reads every saved conversation through the read route, one at a time, with the same retries and shared request limits as [export](#export). The text is held in the tab's memory until the list closes, which includes opening a result. A conversation saved again since is read again only when you ask.
+- A conversation matches if every word appears in its title or, once read, its messages, whatever the case. Words are matched as typed: no spelling correction, word stems or ranking.
+- **Not searched:** tool calls, their results, search sources, project names, memories, instructions, and chats that were never saved. A title that cannot be decrypted is not searched.
+- A search covers archived conversations too, and marks them.
+
+**Archive** takes a conversation out of the list, and out of its project's list, without deleting it. **Show archived** lists those, to open, restore or delete. Adding a message to an archived conversation restores it. Archived conversations still count toward the saved limit and are still exported. The mark is encrypted with your key, as the title is ([how](../api/README.md#archive-61)).
 
 ### Export
 

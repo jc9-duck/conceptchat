@@ -21,7 +21,7 @@ const json = (status: number, body: object) => new Response(JSON.stringify(body)
 const lines = (...events: object[]) => new Response(events.map((event) => `${JSON.stringify(event)}\n`).join(''))
 
 let stored: Project[]
-let chats: { id: string; title: string; version: number; state: 'saved'; updatedAt: string; projectId?: string }[]
+let chats: { id: string; title: string; version: number; state: 'saved'; updatedAt: string; projectId?: string; archived?: boolean }[]
 let saves: Record<string, unknown>[]
 let applied: boolean
 let cannotSave: boolean
@@ -47,7 +47,11 @@ const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
     return json(200, { version: 1, messages, projectId: chat.projectId, ...(moved && { moved: true }) })
   }
   if (url.includes('/conversations/') && !('messages' in (JSON.parse(init.body as string) as object))) {
-    const { projectId } = JSON.parse(init.body as string) as { projectId: string | null }
+    const { projectId, archived } = JSON.parse(init.body as string) as { projectId: string | null; archived?: boolean }
+    if (archived !== undefined) {
+      chats = chats.map((chat) => ({ ...chat, archived }))
+      return json(200, { id: url.split('/').at(-1)!, archived })
+    }
     moved = true
     chats = chats.map((chat) => ({ ...chat, projectId: projectId ?? undefined }))
     return json(200, { id: url.split('/').at(-1)! })
@@ -201,4 +205,21 @@ test('an account that cannot save has no projects, and is told why', async () =>
     "Projects aren't available for this account, because it cannot save.",
   )
   expect(within(panel()).queryByRole('textbox')).toBeNull()
+})
+
+test('an archived chat leaves its project’s list, which says where it is', async () => {
+  stored = [{ id: 'p1', name: 'Garden', instructions: '', createdAt: at, updatedAt: at, verified: true }]
+  chats = [{ id: 'c1', title: 'Hello', version: 1, state: 'saved', updatedAt: at, projectId: 'p1' }]
+  const user = start()
+  await user.click(screen.getByRole('button', { name: 'Saved conversations' }))
+  await user.click(await screen.findByRole('button', { name: 'Archive Hello' }))
+  expect(await screen.findByText('All saved conversations are archived.')).toBeInTheDocument()
+  const sent = fetchMock.mock.calls.find(([url, init]) => url.endsWith('/conversations/c1') && init.method === 'PUT')!
+  // The flag and nothing else: no content, title or project.
+  expect(JSON.parse(sent[1].body as string)).toEqual({ archived: true })
+
+  await openProjects(user)
+  await user.click(await within(panel()).findByRole('button', { name: /Garden/ }))
+  expect(await within(panel()).findByText('1 archived chat is listed under Saved conversations.')).toBeInTheDocument()
+  expect(within(panel()).queryByRole('button', { name: 'Open Hello' })).toBeNull()
 })

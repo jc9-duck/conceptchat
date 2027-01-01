@@ -51,6 +51,8 @@ interface Sealed {
   title: string
   objectVersion: string
   sha256: string
+  /** Put away by the user (#61). Sealed, so the table does not show it. A save leaves it out. */
+  archived?: true
 }
 
 interface Entry {
@@ -78,6 +80,8 @@ export interface Summary {
   projectId?: string
   /** Replies may have followed a project it is no longer in, so their links are not live. */
   moved?: true
+  /** On the list only (#61). */
+  archived?: true
 }
 
 export type Conversation = Summary & { messages: Message[] }
@@ -221,7 +225,10 @@ async function sweep(store: Store, deleted: Set<string>): Promise<void> {
   }
 }
 
-/** Newest first. A title that cannot be decrypted, such as with a disabled key, is null. */
+/**
+ * Newest first. A title that cannot be decrypted, such as with a disabled key,
+ * is null, and whether that one is archived is then not known.
+ */
 export async function list(store: Store): Promise<Summary[]> {
   const deleted = new Set<string>()
   const entries = await allEntries(store, deleted)
@@ -232,8 +239,8 @@ export async function list(store: Store): Promise<Summary[]> {
     results.push(
       ...(await Promise.all(
         entries.slice(at, at + 10).map(async (entry) => {
-          const title = entry.sealed ? await unseal(store, entry).then((s) => s.title, () => null) : null
-          return summary(entry, title)
+          const sealed = entry.sealed ? await unseal(store, entry).catch(() => null) : null
+          return { ...summary(entry, sealed?.title ?? null), ...(sealed?.archived && { archived: true as const }) }
         }),
       )),
     )
@@ -404,9 +411,58 @@ export async function save(store: Store, id: string, request: SaveRequest): Prom
 }
 
 /**
+ * Rewrites the sealed field of a saved conversation. Its version and date stay,
+ * so an open chat's next save is not refused. `change` returns what to write,
+ * or null to leave the entry as it is. Returns what the entry then holds.
+ */
+async function reseal(
+  store: Store,
+  id: string,
+  change: (entry: Live, sealed: Sealed) => Sealed | null,
+  named?: Entry['named'],
+): Promise<Sealed> {
+  // Again if a save or another change got in between.
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const entry = live(await getEntry(store, id))
+    if (entry.state === 'deleting') throw new Refused(409, 'delete_incomplete')
+    if (!entry.sealed) throw new Refused(409, 'version_conflict')
+    const sealed = await unseal(store, entry)
+    const next = change(entry, sealed)
+    if (!next) return sealed
+    const CiphertextBlob = await seal(store, id, next)
+    try {
+      await store.dynamo.send(
+        new UpdateItemCommand({
+          TableName: store.table,
+          Key: itemKey(store, id),
+          UpdateExpression: named ? 'SET #sealed = :sealed, #named = :named' : 'SET #sealed = :sealed',
+          ConditionExpression: '#version = :expected AND #state = :saved AND #sealed = :old',
+          ExpressionAttributeNames: {
+            '#version': 'version',
+            '#state': 'state',
+            '#sealed': 'sealed',
+            ...(named && { '#named': 'named' }),
+          },
+          ExpressionAttributeValues: {
+            ':expected': { N: String(entry.version) },
+            ':saved': { S: 'saved' },
+            ':old': { B: entry.sealed },
+            ':sealed': { B: CiphertextBlob },
+            ...(named && { ':named': { S: named } }),
+          },
+        }),
+      )
+      return next
+    } catch (error) {
+      if (!isConditionFailure(error)) throw error
+    }
+  }
+  throw new Refused(409, 'version_conflict')
+}
+
+/**
  * Sets a saved conversation's title (#56). It is sealed with the user's key, as
- * every title is. Its version and date stay, so an open chat's next save is not
- * refused. A generated title never replaces one already set.
+ * every title is. A generated title never replaces one already set.
  */
 export async function rename(
   store: Store,
@@ -414,37 +470,24 @@ export async function rename(
   title: string,
   generated: boolean,
 ): Promise<{ id: string; title: string }> {
-  // Again if a save or another rename got in between.
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    const entry = live(await getEntry(store, id))
-    if (entry.state === 'deleting') throw new Refused(409, 'delete_incomplete')
-    if (!entry.sealed) throw new Refused(409, 'version_conflict')
-    const sealed = await unseal(store, entry)
-    if (generated && entry.named) return { id, title: sealed.title }
-    const CiphertextBlob = await seal(store, id, { ...sealed, title })
-    try {
-      await store.dynamo.send(
-        new UpdateItemCommand({
-          TableName: store.table,
-          Key: itemKey(store, id),
-          UpdateExpression: 'SET #sealed = :sealed, #named = :named',
-          ConditionExpression: '#version = :expected AND #state = :saved AND #sealed = :old',
-          ExpressionAttributeNames: { '#version': 'version', '#state': 'state', '#sealed': 'sealed', '#named': 'named' },
-          ExpressionAttributeValues: {
-            ':expected': { N: String(entry.version) },
-            ':saved': { S: 'saved' },
-            ':old': { B: entry.sealed },
-            ':sealed': { B: CiphertextBlob },
-            ':named': { S: generated ? 'generated' : 'manual' },
-          },
-        }),
-      )
-      return { id, title }
-    } catch (error) {
-      if (!isConditionFailure(error)) throw error
-    }
-  }
-  throw new Refused(409, 'version_conflict')
+  const sealed = await reseal(
+    store,
+    id,
+    (entry, sealed) => (generated && entry.named ? null : { ...sealed, title }),
+    generated ? 'generated' : 'manual',
+  )
+  return { id, title: sealed.title }
+}
+
+/**
+ * Archives a saved conversation, or restores it (#61). Its content is not read
+ * or written. The next save of it restores it too.
+ */
+export async function archive(store: Store, id: string, archived: boolean): Promise<{ id: string; archived: boolean }> {
+  await reseal(store, id, (_, { archived: was, ...sealed }) =>
+    Boolean(was) === archived ? null : { ...sealed, ...(archived && { archived: true }) },
+  )
+  return { id, archived }
 }
 
 /**

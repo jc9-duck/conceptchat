@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChatStore, Snapshot } from '../chat/store'
 import type { Code, ConversationsApi, Summary } from '../conversations/api'
 import { REASONS } from '../conversations/messages'
+import { useSavedSearch } from '../conversations/useSavedSearch'
 import { ExportSaved } from './ExportSaved'
 import { MoveChat } from './MoveChat'
 import { RenameChat } from './RenameChat'
+import { SearchSaved } from './SearchSaved'
 import { useKeepFocus } from './useKeepFocus'
 
 const STATES = { saved: '', incomplete: ' · First save did not finish', deleting: ' · Delete did not finish' }
@@ -35,7 +37,10 @@ export function SavedList({
   const [items, setItems] = useState<Summary[] | null>(null)
   const [loadError, setLoadError] = useState<Code | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [moved, setMoved] = useState('')
+  const [done, setDone] = useState('')
+  const [archiving, setArchiving] = useState(false)
+  const [showArchived, setShowArchived] = useState(false)
+  const search = useSavedSearch(api, items)
   const latest = useRef(0)
   const panel = useKeepFocus<HTMLDivElement>((root) => root)
 
@@ -82,7 +87,28 @@ export function SavedList({
     void load()
   }
 
-  const busy = state.busy !== null || deleting !== null
+  const archive = async (item: Summary) => {
+    const archived = !item.archived
+    setError(null)
+    setDone('')
+    setArchiving(true)
+    const code = await store.archive(item.id, archived)
+    setArchiving(false)
+    if (code) {
+      setError(`“${nameOf(item)}” was not ${archived ? 'archived' : 'restored'}. ${REASONS[code]}`)
+    } else {
+      setDone(archived ? `Archived “${nameOf(item)}”. Adding to it restores it.` : `Restored “${nameOf(item)}”.`)
+      setItems((all) => all?.map((other) => (other.id === item.id ? { ...other, archived } : other)) ?? null)
+    }
+    void load()
+  }
+
+  const busy = state.busy !== null || deleting !== null || archiving
+  const archivedCount = items?.filter((item) => item.archived).length ?? 0
+  // A search looks everywhere; otherwise the archive is a list of its own.
+  const shown = search.searching
+    ? search.matching(items ?? [])
+    : (items?.filter((item) => Boolean(item.archived) === showArchived) ?? [])
   const projectName = (item: Summary) => state.projects.list?.find((project) => project.id === item.projectId)?.name
 
   return (
@@ -103,19 +129,39 @@ export function SavedList({
         </>
       )}
       {/* Always present, so that a new message is announced. */}
-      <p className={moved ? 'save-status' : 'visually-hidden'} role="status">
-        {moved}
+      <p className={done ? 'save-status' : 'visually-hidden'} role="status">
+        {done}
       </p>
       {!loadError && items === null && <p className="message-status">Loading…</p>}
       {!loadError && items?.length === 0 && <p className="message-status">No saved conversations.</p>}
-      {!!items?.length && <ExportSaved api={api} projects={state.projects.list} disabled={deleting !== null} />}
+      {!!items?.length && (
+        <>
+          <SearchSaved search={search} found={shown.length} disabled={deleting !== null} />
+          {!search.searching && (archivedCount > 0 || showArchived) && (
+            <button
+              type="button"
+              className="button"
+              aria-pressed={showArchived}
+              onClick={() => setShowArchived(!showArchived)}
+            >
+              Show archived ({archivedCount})
+            </button>
+          )}
+          {!search.searching && shown.length === 0 && (
+            <p className="message-status">
+              {showArchived ? 'Nothing is archived.' : 'All saved conversations are archived.'}
+            </p>
+          )}
+        </>
+      )}
       <ul className="saved-list">
-        {items?.map((item) => (
+        {shown.map((item) => (
           <li key={item.id} aria-current={item.id === state.id ? 'true' : undefined}>
             <p className="saved-title">{nameOf(item)}</p>
             <p className="message-status">
               {new Date(item.updatedAt).toLocaleString()}
               {projectName(item) && ` · ${projectName(item)}`}
+              {item.archived && ' · Archived'}
               {STATES[item.state]}
               {item.id === state.id && ' · Open now'}
             </p>
@@ -140,6 +186,17 @@ export function SavedList({
               {deleting === item.id ? 'Deleting…' : 'Delete'}
             </button>
             {item.state === 'saved' && item.title !== null && (
+              <button
+                type="button"
+                className="button button-small"
+                disabled={busy}
+                aria-label={`${item.archived ? 'Restore' : 'Archive'} ${item.title}`}
+                onClick={() => void archive(item)}
+              >
+                {item.archived ? 'Restore' : 'Archive'}
+              </button>
+            )}
+            {item.state === 'saved' && item.title !== null && (
               <RenameChat store={store} id={item.id} title={item.title} disabled={busy} />
             )}
             {item.state === 'saved' && (
@@ -150,7 +207,7 @@ export function SavedList({
                 name={nameOf(item)}
                 disabled={busy}
                 onMoved={(words) => {
-                  setMoved(words)
+                  setDone(words)
                   void load()
                 }}
               />
@@ -158,6 +215,7 @@ export function SavedList({
           </li>
         ))}
       </ul>
+      {!!items?.length && <ExportSaved api={api} projects={state.projects.list} disabled={deleting !== null} />}
     </div>
   )
 }

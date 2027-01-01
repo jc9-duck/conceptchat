@@ -742,3 +742,73 @@ describe('titles (#56)', () => {
     expect(await title()).toBe(SECRET)
   })
 })
+
+describe('archive (#61)', () => {
+  const archive = (archived: boolean, options: Options = {}) => call('PUT', { body: { archived }, ...options })
+  const flags = async () => (await listOf()).map((item: { archived?: boolean }) => item.archived ?? false)
+
+  test('archives and restores, keeping the title, version and date', async () => {
+    await put(0)
+    const [before] = await listOf()
+    expect(await archive(true)).toEqual({ status: 200, body: { id: ID, archived: true } })
+    expect(await listOf()).toEqual([{ ...before, archived: true }])
+    expect((await call('GET')).status).toBe(200)
+    expect(await archive(false)).toEqual({ status: 200, body: { id: ID, archived: false } })
+    expect(await listOf()).toEqual([before])
+  })
+
+  test('is stored only sealed with the user’s key', async () => {
+    await put(0)
+    const { sealed: before, ...plain } = aws.items.get(`alice/${ID}`)!
+    await archive(true)
+    const { sealed: after, ...rest } = aws.items.get(`alice/${ID}`)!
+    expect(rest).toEqual(plain)
+    expect(after).not.toEqual(before)
+  })
+
+  test('a save restores it', async () => {
+    await put(0)
+    await archive(true)
+    expect(await put(1)).toMatchObject({ status: 200, body: { version: 2 } })
+    expect(await flags()).toEqual([false])
+  })
+
+  test('a rename keeps it archived', async () => {
+    await put(0)
+    await archive(true)
+    await call('PUT', { body: { title: 'Garden plans' } })
+    expect(await listOf()).toMatchObject([{ title: 'Garden plans', archived: true }])
+  })
+
+  test('an archived conversation can be deleted', async () => {
+    await put(0)
+    await archive(true)
+    expect((await call('DELETE')).status).toBe(200)
+    expect(await listOf()).toEqual([])
+    expect(entries()).toEqual([])
+  })
+
+  test('is refused for a missing or deleted conversation, which stays gone', async () => {
+    expect((await archive(true)).status).toBe(404)
+    await put(0)
+    await call('DELETE')
+    expect((await archive(false)).status).toBe(404)
+    expect(entries()).toEqual([])
+  })
+
+  test('bob cannot archive alice’s, and his list holds none of hers', async () => {
+    await put(0)
+    expect((await archive(true, { sub: 'bob' })).status).toBe(404)
+    expect(await listOf('bob')).toEqual([])
+    expect(await flags()).toEqual([false])
+  })
+
+  test.each([{ archived: 'yes' }, { archived: true, title: 'a' }, { archived: true, version: 1 }, { archived: null }])(
+    'refuses %j',
+    async (body) => {
+      await put(0)
+      expect((await call('PUT', { body })).status).toBe(400)
+      expect(await flags()).toEqual([false])
+    },
+  )
+})

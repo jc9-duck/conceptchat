@@ -9,8 +9,8 @@ import { handleInstructions } from '../instructions/handle'
 import { handleMemories } from '../memory/handle'
 import { handleProjects } from '../projects/handle'
 import { idTokenOf, keyFor, subjectOf, userCredentials, type Credentials } from '../session'
-import { isConversationId, readMove, readRename, readSave, type Limits } from './limits'
-import { list, move, read, Refused, remove, rename, save, type Store } from './store'
+import { isConversationId, readArchive, readMove, readRename, readSave, type Limits } from './limits'
+import { archive, list, move, read, Refused, remove, rename, save, type Store } from './store'
 
 export type Clients = Pick<Store, 's3' | 'dynamo' | 'kms'>
 
@@ -83,6 +83,7 @@ export async function handleConversations(event: APIGatewayProxyEvent, deps: Dep
     let request
     let moveTo
     let renameTo
+    let archiveTo
     if (id === undefined) {
       if (method !== 'GET') throw new Refused(400, 'invalid_request')
     } else {
@@ -90,8 +91,9 @@ export async function handleConversations(event: APIGatewayProxyEvent, deps: Dep
       if (method === 'PUT') {
         moveTo = readMove(event.body, event.isBase64Encoded)
         renameTo = moveTo ? undefined : readRename(event.body, event.isBase64Encoded)
-        request = moveTo || renameTo ? undefined : readSave(event.body, event.isBase64Encoded, limits)
-        if (!moveTo && !renameTo && !request) throw new Refused(400, 'invalid_request')
+        archiveTo = moveTo || renameTo ? undefined : readArchive(event.body, event.isBase64Encoded)
+        request = moveTo || renameTo || archiveTo ? undefined : readSave(event.body, event.isBase64Encoded, limits)
+        if (!moveTo && !renameTo && !archiveTo && !request) throw new Refused(400, 'invalid_request')
       } else if (method !== 'GET' && method !== 'DELETE') {
         throw new Refused(400, 'invalid_request')
       }
@@ -110,6 +112,7 @@ export async function handleConversations(event: APIGatewayProxyEvent, deps: Dep
     if (id === undefined) return respond(event, 200, { conversations: await list(store) })
     if (moveTo) return respond(event, 200, await move(store, id, moveTo.projectId))
     if (renameTo) return respond(event, 200, await rename(store, id, renameTo.title, renameTo.generated))
+    if (archiveTo) return respond(event, 200, await archive(store, id, archiveTo.archived))
     if (request) return respond(event, 200, await save(store, id, request))
     if (method === 'GET') return respond(event, 200, await read(store, id))
     await remove(store, id)
