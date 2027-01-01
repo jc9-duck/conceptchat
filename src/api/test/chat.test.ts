@@ -124,6 +124,8 @@ test('streams each piece as it arrives, then says it is done', async () => {
   expect(result.status).toBe(200)
   expect(result.headers).toMatchObject({
     'content-type': 'application/x-ndjson',
+    'strict-transport-security': 'max-age=31536000',
+    'x-content-type-options': 'nosniff',
     'cache-control': 'no-store',
     'access-control-allow-origin': ORIGIN,
     'access-control-expose-headers': 'x-amzn-RequestId',

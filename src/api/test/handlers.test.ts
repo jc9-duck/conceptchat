@@ -34,6 +34,8 @@ test('health answers without any identity', async () => {
   expect(response.headers).toMatchObject({
     'access-control-allow-origin': ORIGIN,
     'access-control-expose-headers': 'x-amzn-RequestId',
+    'strict-transport-security': 'max-age=31536000',
+    'x-content-type-options': 'nosniff',
     'cache-control': 'no-store',
   })
 })

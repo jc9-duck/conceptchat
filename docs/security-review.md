@@ -4,11 +4,30 @@ Done on 2026-12-31 by a coding agent, from the code and OpenTofu on `main` at co
 
 The repository is public. Anything exploitable and not yet fixed is left out of this page and reported to the owner privately, so this page is not a statement that nothing else was found.
 
-## Changed by this review
+## Second pass: features added since (2027-01-01)
+
+Read on `main` at commit `887a1a6`, again without running anything against AWS or the deployed app. The sections below it are the first pass, brought up to date where they changed.
+
+| Added | What was found in code |
+| --- | --- |
+| Export (#62) | Built in the browser from the routes the user already reads through; no new route, grant or stored copy. In Markdown, everything a conversation holds is inside code, so a viewer renders no link, image or HTML from it; hidden characters are written out. The file is not encrypted, and the screen says so |
+| Titles and rename (#56) | A title request takes the same budget, chat cap and usage record as a reply; the server picks the model and cuts the input. A title is sealed with the user's key, and rename works only under the caller's own `sub` |
+| Projects and moving a chat (#284, #297) | Same role, table and key as other saved data. A chat sends only a project ID; the server reads the text from the caller's own signed record. A chat cannot be moved into another user's project |
+| Custom instructions (#285, #298) | One signed, encrypted record for each user; the text never comes from the chat request; not read while web search is on |
+| Deploy script and authorizer (#176, #269, #312) | No secret in the notice or on a command line; the deploy still stops if invocation logging is on or cannot be checked. One `aws apigateway update-authorizer` call runs in an apply that creates an authorizer |
+| Hosted zone in the CloudFront plan (#310) | Off by default; no new grant |
+
+No IAM or KMS grant changed since the first pass.
+
+## Changed by the first pass
 
 The two APIs set no security policy, so AWS's default accepted TLS 1.0 and later (#218). `infra/dev/api.tf` now requires TLS 1.2 or later with forward secrecy. It costs nothing extra. **Deployed on 2026-12-31.** Checked live that day, after this review was written: TLS 1.2 works and a TLS 1.1 connection is refused ([#218](https://github.com/jc9-duck/conceptchat/issues/218)).
 
 The plan should show each REST API **updated in place**, with the same ID and so the same `execute-api` address. AWS says a change to [`SecurityPolicy` or `EndpointAccessMode`](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-apigateway-restapi.html) needs no interruption, and [an API can still be invoked while its policy updates](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-security-policies.html), which takes about 15 minutes. The AWS provider version used here (6.75.0) [changes both with `UpdateRestApi`](https://github.com/hashicorp/terraform-provider-aws/blob/v6.75.0/internal/service/apigateway/rest_api.go) and does not force a replacement. A new API deployment is expected too, because `api.tf` changed.
+
+## Changed by the second pass
+
+Answers from the functions now carry `Strict-Transport-Security` and `X-Content-Type-Options: nosniff`. Preflight and error answers that API Gateway writes itself do not. A test was added that one user cannot rename another's conversation. **Not deployed or checked live.**
 
 ## IAM and KMS
 
@@ -44,18 +63,19 @@ Functions are invoked only by their own API routes, user pool or schedule. No IA
 | Area | Found in code |
 | --- | --- |
 | CORS | One exact origin for each API, set by OpenTofu; the request's `Origin` is never read; no credentials mode. The `localhost` API and sign-in callbacks are public and live, for development |
-| CSP and headers | Scripts, styles and connections limited to the site, the sign-in domain and the API; images also from `data:` and Google's avatar host; no framing, plugins or inline script. CloudFront error responses (400 and above) carry the managed headers, which have no CSP. API responses add no `nosniff` or HSTS header of their own |
+| CSP and headers | Scripts, styles and connections limited to the site, the sign-in domain and the API; images also from `data:` and Google's avatar host; no framing, plugins or inline script. CloudFront error responses (400 and above) carry the managed headers, which have no CSP. Function responses add `nosniff` and HSTS; preflight and API Gateway's own errors do not |
 | Browser storage | Refresh token and one sign-in's `state`, `nonce` and verifier in `sessionStorage`; theme, "don't show the welcome" and a closed side menu in `localStorage`; access and ID tokens in memory; the app sets no cookie |
 | Logging | API access logs hold no address, header, query or body; execution logging and data tracing are off; functions log fixed codes; 14 days. The firewall keeps a short sample of site requests |
 | Public exposure | The site (private S3 bucket behind CloudFront), the sign-in domain, and the two APIs, where only `/health` and preflight need no token. All three S3 buckets block public access. No Lambda function URLs. The Gateway requires IAM |
 
 ## Cross-user and injection tests
 
-All passed on this branch: API 557, web 234, infrastructure 21, with lint, type checks, builds, `tofu fmt -check` and `tofu validate`.
+All passed on the second pass's branch: API 624, web 286, infrastructure 34, with lint, type checks, builds, `tofu fmt -check` and `tofu validate`. `npm audit` reported no known vulnerabilities in either package.
 
 | Case | Test files |
 | --- | --- |
-| Another user's ID or token, for saved conversations, memories and tool approvals | `conversations.test.ts`, `memory.test.ts`, `chat.test.ts`, `tool-loop.test.ts` |
+| Another user's ID or token, for saved conversations, renaming, memories, custom instructions, projects, moving a chat and tool approvals | `conversations.test.ts`, `memory.test.ts`, `custom-instructions.test.ts`, `projects.test.ts`, `chat.test.ts`, `tool-loop.test.ts` |
+| Exported Markdown renders nothing from a conversation | `export.test.tsx` |
 | Instructions planted in tool or search results run nothing without approval; altered or forged approvals are refused | `tool-loop.test.ts`, `web-search.test.ts`, `chat.test.ts` |
 | Model output cannot add HTML, images or unsafe links | `polish.test.tsx`, `avatar.test.tsx`, `tools.test.tsx`, `search.test.tsx` |
 | Only listed, verified Google accounts are created | `tests/infra/pre-sign-up.test.mjs` |
@@ -64,7 +84,7 @@ These use simulated AWS: they show what the code asks for, not what AWS enforces
 
 ## Infrastructure and secret scans
 
-Trivy 0.69.1, Checkov 3.2.440 and gitleaks 8.30.0 (whole history: no leaks), run by hand; CI scanning is #6. `infra/dev` must be scanned with placeholder values that set `enable_cognito`, `tools_enabled` and `web_search_enabled` to `true` (`trivy config --tf-vars`, `checkov --var-file`): with the defaults, both tools silently skip sign-in, saved data and most of the backend. One Trivy CloudFront rule was skipped as too new for this version. Dependency audit warnings were cleared separately (#279).
+Trivy 0.69.1, Checkov 3.2.440 and gitleaks 8.30.0 (whole history: no leaks), run by hand, and again on the second pass with no new kind of finding; CI scanning is #6. `infra/dev` must be scanned with placeholder values that set `enable_cognito`, `tools_enabled` and `web_search_enabled` to `true` (`trivy config --tf-vars`, `checkov --var-file`): with the defaults, both tools silently skip sign-in, saved data and most of the backend. One Trivy CloudFront rule was skipped as too new for this version. Dependency audit warnings were cleared separately (#279).
 
 No finding was changed. All are accepted:
 
@@ -89,5 +109,7 @@ No finding was changed. All are accepted:
 - [ ] **TLS (#218).** Before deploying, run `curl --tlsv1.1 --tls-max 1.1 "$(tofu -chdir=infra/dev output -raw api_url)/health"` and note the result. The plan must show both REST APIs **updated in place**, not replaced; stop if it says replaced. About 15 minutes after the deploy, the same command must fail, plain `curl` must still answer, and a chat from the site must work. If the command failed before the deploy too, your `curl` cannot offer TLS 1.1: check with another client. **Recorded on #218:** TLS 1.2 works and TLS 1.1 is refused. The other steps here are not recorded.
 - [ ] **Drift.** A `tofu plan` after the deploy shows no changes, so the live roles and policies match this review.
 - [ ] **Headers.** `curl -sI` on the site shows the CSP, and the browser console shows no violation while signing in and chatting.
-- [ ] Two real users (#145) and the checks in #178.
+- [ ] Two real users (#145) and the checks in #178, including that the second user cannot see the first one's projects or custom instructions.
+- [ ] **API headers.** After the next deploy, `curl -sI "$(tofu -chdir=infra/dev output -raw api_url)/health"` shows `strict-transport-security` and `x-content-type-options`, and a chat still works.
+- [ ] **Authorizer cache.** `aws apigateway get-authorizers` for each REST API shows `authorizerResultTtlInSeconds` of 0.
 - [x] Bedrock account settings (#176), read on 2026-12-31 at the owner's request: no invocation logging and retention mode `inherit` in `us-east-1`, `us-east-2` and `us-west-2`. Other Regions were not checked. `deploy.sh` now checks logging on each deploy. On 2026-12-31 the owner had it set to `none` for their account in `us-east-1`; 25 models in the app's families each answered a one-line test call there afterwards.
