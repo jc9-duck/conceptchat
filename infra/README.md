@@ -648,7 +648,7 @@ Empty output, or no `loggingConfig`, means off. The identity you deploy with nee
 - **If it cannot tell:** read the error above the message, usually an expired session or a missing permission.
 - **It checks only at a deploy.** Turning logging on later is not noticed, and the OpenTofu commands below do not check.
 
-The project does not set Bedrock's [data retention mode](https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html), which applies to the whole account in a Region and is yours to decide ([#176](https://github.com/jc9-duck/conceptchat/issues/176)). With `inherit`, each model's default applies.
+The project does not set Bedrock's [data retention mode](https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html), which applies to the whole account in a Region and is yours to decide ([#176](https://github.com/jc9-duck/conceptchat/issues/176)). With `inherit`, each model's default applies. With `none`, a model that requires retention is refused, for everything else in the account in that Region too. On 2026-12-31 the owner had it set to `none` for their account in `us-east-1`; 25 models in the app's families each answered a one-line test call there afterwards.
 
 Checked on 2026-12-31 with read-only calls, at the owner's request: in `us-east-1`, `us-east-2` and `us-west-2`, no invocation logging was configured and the account's data retention mode was `inherit`. Other Regions were not checked.
 
