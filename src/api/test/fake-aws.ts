@@ -86,6 +86,13 @@ export function fakeAws() {
             const next: Item = { ...existing, moved: values[':moved'] }
             delete next.project
             items.set(at, { ...next, ...(values[':project'] && { project: values[':project'] }) })
+          } else if (values[':named']) {
+            // A title set (#56).
+            const same = existing?.sealed && Buffer.from(existing.sealed.B!).equals(Buffer.from(values[':old'].B!))
+            if (!same || existing.version.N !== values[':expected'].N || existing.state.S !== values[':saved'].S) {
+              throw named('ConditionalCheckFailedException')
+            }
+            items.set(at, { ...existing, sealed: values[':sealed'], named: values[':named'] })
           } else if (!values[':next']) {
             const stub = { sub: key.sub, id: key.id, version: values[':zero'], createdAt: values[':at'], updatedAt: values[':at'] }
             items.set(at, { ...(existing ?? stub), state: values[':deleting'] })
@@ -94,7 +101,11 @@ export function fakeAws() {
             const blocked = [':deleting', ':deleted']
               .filter((name) => ConditionExpression?.includes(`#state <> ${name}`))
               .map((name) => values[name].S)
-            if (!existing || existing.version.N !== values[':expected'].N || blocked.includes(existing.state.S)) {
+            const old = values[':old']?.B
+            const sealedMoved = old
+              ? !existing?.sealed || !Buffer.from(existing.sealed.B!).equals(Buffer.from(old))
+              : ConditionExpression?.includes('attribute_not_exists(#sealed)') && existing?.sealed
+            if (!existing || existing.version.N !== values[':expected'].N || blocked.includes(existing.state.S) || sealedMoved) {
               throw named('ConditionalCheckFailedException')
             }
             items.set(at, {

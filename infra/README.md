@@ -31,7 +31,7 @@ Nothing here is tied to the original owner's domain or AWS account. Work from yo
    ```
 
 6. For sign-in and chat, set up [Google and the Cognito values](#sign-in-f-13-f-14-cognito-with-google-approved-users). Without `enable_cognito = true` you get only the static page, which says sign-in isn't set up.
-7. Run `bash infra/deploy.sh`, read the plan, and type `yes`. With Cognito on, this first deploy also asks every model, which is billed.
+7. Run `bash infra/deploy.sh`, read the plan, and type `yes`. With Cognito on, this first deploy also asks every model, which is billed, and a new address can take [a few minutes to answer](#checks-the-script-makes).
 8. With Cognito on, run it **a second time**: the web build needs addresses that exist only after the first apply.
 9. Open the address from `tofu -chdir=infra/dev output -raw site_url`, sign in, and pick a model. If none is offered, see [If no model is offered](#if-no-model-is-offered).
 10. [Subscribe to the alarms and deployment emails](#alarms-and-notification).
@@ -201,6 +201,16 @@ bash infra/deploy.sh
 - HTML is served with `no-cache`, so updates need no invalidation. Files under `assets/` are cached for a year under content-hashed names.
 - An update removes the previous hashed files. A tab left open keeps working from what it already loaded; if the app later splits code into lazy chunks, revisit this.
 - Paths whose last segment has no dot are served `index.html` (`dev/functions/spa-rewrite.js`). A client route containing a dot in its last segment would need a change there.
+
+#### Checks the script makes
+
+After the apply, in this order:
+
+1. The [model check](#model-check-154-162), when this run asks for it. It goes first so that a check below that fails cannot skip it (#312).
+2. The site answers 200 and its `/version.json` matches ([below](#deployed-version-151)).
+3. The API's `/health` answers 200.
+
+A new API or distribution can refuse requests for a few minutes: on a first deploy into an empty account, `/health` returned 403 (#312). The script asks again every 10 seconds, for up to 600 seconds for the site and for `/health` each. To change that limit: `DEPLOY_HEALTH_WAIT_SECONDS=900 bash infra/deploy.sh`. A check that still fails stops the script; run it again later. Waiting adds no charge of its own beyond the requests.
 
 ### Deployed version (#151)
 
@@ -537,6 +547,16 @@ To run `tofu plan` directly instead, build first: `(cd src/api && npm ci && npm 
 
 The session also needs rights for `apigateway`, `cloudwatch` alarms, `sns`, and attaching the managed policy to the new role.
 
+**Check after the first deploy with #312.** The plan should add two `terraform_data.authorizer_no_cache` resources and publish a new deployment of each API. Afterwards this should print `[0]` for each API:
+
+```bash
+for id in $(aws apigateway get-rest-apis --region "$region" --query "items[?starts_with(name, 'openchat-dev-')].id" --output text); do
+  aws apigateway get-authorizers --region "$region" --rest-api-id "$id" --query 'items[].authorizerResultTtlInSeconds' --output json --no-cli-pager
+done
+```
+
+`$region` is the Region you deploy to.
+
 ### Alarms and notification
 
 | Alarm | Fires when |
@@ -627,7 +647,7 @@ Not verified: sign-in from a local dev server, the browser console on the live p
 
 ### Security and reliability decisions
 
-- **Identity.** Access tokens only, `client_id` checked in the function, tenant from `sub`. No authorizer result cache and no API cache.
+- **Identity.** Access tokens only, `client_id` checked in the function, tenant from `sub`. No authorizer result cache and no API cache. Creating an authorizer with 0 still left it at 300 seconds on a first apply (#312), so each new authorizer is then updated to 0 with the AWS CLI, before the API is deployed (`terraform_data.authorizer_no_cache` in `dev/api.tf`). An apply run with `tofu` directly therefore needs the CLI too. This has not been tried on an empty account.
 - **Least privilege.** The health and identity roles may only write to their own log groups; the chat role may also invoke the [approved model families](../config/README.md), read the model check's result, update the count table, and, with tools or web search on, call the one Gateway; the model list role may also read the model check's result; the conversations function may only write its logs ([its data access](#saved-conversations-139) comes from the user). Only its routes on these two APIs may invoke each route's function.
 - **Throttling.** Per method (every method except `POST /chat`, which is [lower](#settings)): 2 requests a second (burst 10) live, 1 (burst 5) local. Preflight (`OPTIONS`) requests on the live API have their own limit, 10 a second (burst 20) for each path, and tell the browser to reuse the answer for up to 2 hours (`Access-Control-Max-Age`). So a release that changes the allowed methods or headers can take that long to reach an open browser. A new path goes in the preflight limit's list in `api.tf` (it is automatic for a route in `api_routes` or `conversation_urls`). It bounds cost and load for everyone together, so heavy abuse of `/health` or the API can also throttle real use. There is no WAF on the API.
 - **Logging.** Access logs hold request ID, time, method, route, status, size, latency, and error type, for 14 days. No addresses, headers, query strings, or bodies. Execution logging and data tracing are off.
@@ -649,6 +669,11 @@ Set these in `dev/terraform.tfvars` (or `TF_VAR_*`) and apply. No code change is
 | `chat_monthly_limit` | `2000` | Chats per UTC month. See [cost](../docs/cost.md#chat-f-29-f-30) before raising |
 | `chat_max_output_tokens` | `4096` | Longest reply, reasoning included |
 | `chat_reserved_concurrency` | `-1` | Most chats at once; `-1` reserves nothing |
+| `chat_titles_enabled` | `true` | Name each newly saved conversation with a model (#56). It counts as a chat and comes out of the user's budget |
+| `chat_title_model` | `""` | Model ID for titles; empty, or one not offered, means the cheapest offered |
+| `chat_title_max_output_tokens` | `256` | Most output tokens for a title, reasoning included. If titles never appear, raise it or name another model |
+| `chat_title_max_input_chars` | `1000` | Characters of the first question, and of its answer, given to the title model |
+| `chat_title_timeout_seconds` | `10` | Seconds before a title is given up |
 | `tester_budget_usd` | `5` | What each user may spend, once ([spending budgets](#spending-budgets-228)) |
 | `usage_audit_mode` | `metadata` | `strict` writes no usage record ([what is kept](../docs/data-kept.md)) |
 | `usage_audit_retention_days` | `90` | Days a per-reply usage record is kept; applies to new ones |
@@ -818,7 +843,7 @@ A user who is deleted in Cognito and signs up again gets a new `sub`, and so a n
 
 [`dev/model-check.tf`](dev/model-check.tf): a function that asks each [discovered model](../config/README.md#which-models-are-offered) at each level, an EventBridge Scheduler schedule that runs it once a day, and a table holding the result, which is the app's whole model list (`GET /models`). It exists with Cognito. The rules: [config/README.md](../config/README.md#daily-check). Cost: [docs/cost.md](../docs/cost.md#model-check-154-162). **Not recorded since the hand-picked list was removed (#171):** that the app offers Nemotron 3 Super, and that the log has no `skipped no_price` or `kept no_price`, which mean an approved model was not matched to a price.
 
-`bash infra/deploy.sh --check-models` runs it last and prints a count. Without the flag `deploy.sh` leaves it to the daily run, except on the deploy that creates it (#185). Use the flag after changing `config/models.json`, `chat_max_output_tokens`, or the check's own code. The count looks like `{"check":"done","passed":11,"failed":0,"hidden":0,"added":4}`. A failure there is a warning: the deployment stands. The deploy session needs rights for `scheduler` and `lambda:InvokeFunction`.
+`bash infra/deploy.sh --check-models` runs it after the apply, [before the site and API checks](#checks-the-script-makes), and prints a count. Without the flag `deploy.sh` leaves it to the daily run, except on the deploy that creates it (#185). Use the flag after changing `config/models.json`, `chat_max_output_tokens`, or the check's own code. The count looks like `{"check":"done","passed":11,"failed":0,"hidden":0,"added":4}`. A failure there is a warning: the deployment stands. The deploy session needs rights for `scheduler` and `lambda:InvokeFunction`.
 
 | Role | May |
 | --- | --- |

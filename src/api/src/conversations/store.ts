@@ -64,6 +64,8 @@ interface Entry {
   project?: string
   /** Moved into or out of a project at some time (#297). */
   moved?: true
+  /** Its title was set, by the user or generated (#56), so a save keeps it. */
+  named?: 'manual' | 'generated'
 }
 
 export interface Summary {
@@ -96,6 +98,7 @@ function toEntry(item: Record<string, AttributeValue>): Entry {
     sealed: item.sealed?.B,
     project: item.project?.S,
     ...(item.moved && { moved: true as const }),
+    ...(item.named && { named: item.named.S as Entry['named'] }),
   }
 }
 
@@ -255,6 +258,17 @@ export async function read(store: Store, id: string): Promise<Conversation> {
   return { ...summary(entry, sealed.title), messages }
 }
 
+async function seal(store: Store, id: string, sealed: Sealed): Promise<Uint8Array> {
+  const { CiphertextBlob } = await store.kms.send(
+    new EncryptCommand({
+      KeyId: store.keyArn,
+      Plaintext: Buffer.from(JSON.stringify(sealed)),
+      EncryptionContext: context(store, id),
+    }),
+  )
+  return CiphertextBlob!
+}
+
 /** Records a new conversation before any content is written, so none is ever unlisted. */
 async function claim(store: Store, id: string, project?: string): Promise<Live> {
   const found = await getEntry(store, id)
@@ -307,7 +321,6 @@ export async function save(store: Store, id: string, request: SaveRequest): Prom
 
   const version = entry.version + 1
   const updatedAt = store.now().toISOString()
-  const title = titleOf(request.messages)
   const body = JSON.stringify({
     schema: schemaFor(request.messages),
     id,
@@ -328,60 +341,110 @@ export async function save(store: Store, id: string, request: SaveRequest): Prom
     }),
   )
   const objectVersion = put.VersionId!
+  const saved = (title: string) => summary({ ...entry, version, state: 'saved', updatedAt }, title)
 
-  const { CiphertextBlob } = await store.kms.send(
-    new EncryptCommand({
-      KeyId: store.keyArn,
-      Plaintext: Buffer.from(JSON.stringify({ version, title, objectVersion, sha256: sha256(body) } satisfies Sealed)),
-      EncryptionContext: context(store, id),
-    }),
-  )
+  /** The entry this save replaces. A rename (#56) changes only its title. */
+  let basis: Live = entry
+  for (let attempt = 1; ; attempt++) {
+    // A title that was set stays; any other is the start of the first message.
+    const title = basis.named && basis.sealed ? (await unseal(store, basis)).title : titleOf(request.messages)
+    const CiphertextBlob = await seal(store, id, { version, title, objectVersion, sha256: sha256(body) })
 
-  try {
-    await store.dynamo.send(
-      new UpdateItemCommand({
-        TableName: store.table,
-        Key: itemKey(store, id),
-        UpdateExpression: 'SET #version = :next, #state = :saved, #updated = :updated, #sealed = :sealed',
-        // Refuses a conversation that was deleted while this save ran.
-        ConditionExpression: '#version = :expected AND #state <> :deleting AND #state <> :deleted',
-        ExpressionAttributeNames: { '#version': 'version', '#state': 'state', '#updated': 'updatedAt', '#sealed': 'sealed' },
-        ExpressionAttributeValues: {
-          ':next': { N: String(version) },
-          ':expected': { N: String(entry.version) },
-          ':saved': { S: 'saved' },
-          ':deleting': { S: 'deleting' },
-          ':deleted': { S: 'deleted' },
-          ':updated': { S: updatedAt },
-          ':sealed': { B: CiphertextBlob! },
-        },
-      }),
-    )
-  } catch (error) {
-    // Only a refused condition proves the entry does not point at this version.
-    // After any other error it might, so the version stays until a delete.
-    if (!isConditionFailure(error)) throw error
-    const latest = await getEntry(store, id)
-    // The SDK retries. If the first attempt landed, the retry is refused but the
-    // entry already holds this save.
-    if (latest?.sealed && Buffer.from(latest.sealed).equals(Buffer.from(CiphertextBlob!))) {
-      return summary({ ...entry, version, state: 'saved', updatedAt }, title)
-    }
-    await store.s3
-      .send(
-        new DeleteObjectCommand({
-          Bucket: store.bucket,
-          Key: objectKey(store, id),
-          VersionId: objectVersion,
-          BypassGovernanceRetention: true,
+    try {
+      await store.dynamo.send(
+        new UpdateItemCommand({
+          TableName: store.table,
+          Key: itemKey(store, id),
+          UpdateExpression: 'SET #version = :next, #state = :saved, #updated = :updated, #sealed = :sealed',
+          // Refuses a conversation that was deleted or renamed while this save ran.
+          ConditionExpression:
+            '#version = :expected AND #state <> :deleting AND #state <> :deleted AND ' +
+            (basis.sealed ? '#sealed = :old' : 'attribute_not_exists(#sealed)'),
+          ExpressionAttributeNames: { '#version': 'version', '#state': 'state', '#updated': 'updatedAt', '#sealed': 'sealed' },
+          ExpressionAttributeValues: {
+            ':next': { N: String(version) },
+            ':expected': { N: String(entry.version) },
+            ':saved': { S: 'saved' },
+            ':deleting': { S: 'deleting' },
+            ':deleted': { S: 'deleted' },
+            ':updated': { S: updatedAt },
+            ':sealed': { B: CiphertextBlob },
+            ...(basis.sealed && { ':old': { B: basis.sealed } }),
+          },
         }),
       )
-      .catch(() => console.warn('conversations: orphan_version'))
-    live(latest)
-    throw new Refused(409, 'version_conflict')
+      return saved(title)
+    } catch (error) {
+      // Only a refused condition proves the entry does not point at this version.
+      // After any other error it might, so the version stays until a delete.
+      if (!isConditionFailure(error)) throw error
+      const latest = await getEntry(store, id)
+      // The SDK retries. If the first attempt landed, the retry is refused but the
+      // entry already holds this save.
+      if (latest?.sealed && Buffer.from(latest.sealed).equals(Buffer.from(CiphertextBlob))) return saved(title)
+      // Renamed while this save ran: once more, with the new title.
+      if (attempt === 1 && latest?.state === entry.state && latest.version === entry.version) {
+        basis = latest as Live
+        continue
+      }
+      await store.s3
+        .send(
+          new DeleteObjectCommand({
+            Bucket: store.bucket,
+            Key: objectKey(store, id),
+            VersionId: objectVersion,
+            BypassGovernanceRetention: true,
+          }),
+        )
+        .catch(() => console.warn('conversations: orphan_version'))
+      live(latest)
+      throw new Refused(409, 'version_conflict')
+    }
   }
+}
 
-  return summary({ ...entry, version, state: 'saved', updatedAt }, title)
+/**
+ * Sets a saved conversation's title (#56). It is sealed with the user's key, as
+ * every title is. Its version and date stay, so an open chat's next save is not
+ * refused. A generated title never replaces one already set.
+ */
+export async function rename(
+  store: Store,
+  id: string,
+  title: string,
+  generated: boolean,
+): Promise<{ id: string; title: string }> {
+  // Again if a save or another rename got in between.
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const entry = live(await getEntry(store, id))
+    if (entry.state === 'deleting') throw new Refused(409, 'delete_incomplete')
+    if (!entry.sealed) throw new Refused(409, 'version_conflict')
+    const sealed = await unseal(store, entry)
+    if (generated && entry.named) return { id, title: sealed.title }
+    const CiphertextBlob = await seal(store, id, { ...sealed, title })
+    try {
+      await store.dynamo.send(
+        new UpdateItemCommand({
+          TableName: store.table,
+          Key: itemKey(store, id),
+          UpdateExpression: 'SET #sealed = :sealed, #named = :named',
+          ConditionExpression: '#version = :expected AND #state = :saved AND #sealed = :old',
+          ExpressionAttributeNames: { '#version': 'version', '#state': 'state', '#sealed': 'sealed', '#named': 'named' },
+          ExpressionAttributeValues: {
+            ':expected': { N: String(entry.version) },
+            ':saved': { S: 'saved' },
+            ':old': { B: entry.sealed },
+            ':sealed': { B: CiphertextBlob },
+            ':named': { S: generated ? 'generated' : 'manual' },
+          },
+        }),
+      )
+      return { id, title }
+    } catch (error) {
+      if (!isConditionFailure(error)) throw error
+    }
+  }
+  throw new Refused(409, 'version_conflict')
 }
 
 /**

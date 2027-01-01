@@ -633,6 +633,17 @@ summary {
   gap: 0.5rem 0.75rem;
 }
 
+.export {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.export p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .saved-list {
   margin: 0;
   padding: 0;
@@ -659,6 +670,18 @@ summary {
 
 .saved-title {
   overflow-wrap: anywhere;
+}
+
+/* The box for renaming a chat (#56). */
+.saved-list input {
+  max-width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--muted);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
 }
 
 .retention {
@@ -809,6 +832,7 @@ summary {
   }
 
   /* 16px, or iOS zooms the page when a box is tapped. */
+  .saved-list input,
   .memory-form input,
   .memory-form textarea,
   .memory-form select {

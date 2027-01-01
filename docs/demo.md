@@ -2,7 +2,7 @@
 
 A short look at ConceptChat, and a script for showing it with two users.
 
-**The screenshots use made-up data and made-up replies.** They show the real web app from `main` at `217b55d`, run on one computer with sign-in and every API call faked. No model, AWS service or Google account was involved, and `alice@example.com` is not a real account. The model names, token counts, costs, dates and search query are examples. The images show how the screens look, not that anything works live. A deployed copy may be older or set up differently: see [current status](../README.md#current-status).
+**The screenshots use made-up data and made-up replies.** They show the real web app from `main` at `217b55d`, run on one computer with sign-in and every API call faked. No model, AWS service or Google account was involved, and `alice@example.com` is not a real account. The model names, token counts, costs, dates and search query are examples. The images show how the screens look, not that anything works live. The two saved-conversations screenshots are newer, from the branch that added export (#62). A deployed copy may be older or set up differently: see [current status](../README.md#current-status).
 
 ConceptChat is a proof of concept. [What it is and its limits](about.md) and the [threat model](threat-model.md) say what has and has not been shown.
 
@@ -104,4 +104,4 @@ The limits that matter most:
 
 The [threat model](threat-model.md#highest-risks) ranks the gaps.
 
-Ideas for after the first release, none promised: a user bringing their own key without help from whoever runs the copy, generated conversation titles ([#56](https://github.com/jc9-duck/conceptchat/issues/56)), invitations and automatic user setup ([#238](https://github.com/jc9-duck/conceptchat/issues/238), [#234](https://github.com/jc9-duck/conceptchat/issues/234)), automatic model routing ([#164](https://github.com/jc9-duck/conceptchat/issues/164)), side-by-side model comparison ([#199](https://github.com/jc9-duck/conceptchat/issues/199)), and documents and images. [GitHub Issues](https://github.com/jc9-duck/conceptchat/issues) hold the current scope.
+Ideas for after the first release, none promised: a user bringing their own key without help from whoever runs the copy, invitations and automatic user setup ([#238](https://github.com/jc9-duck/conceptchat/issues/238), [#234](https://github.com/jc9-duck/conceptchat/issues/234)), automatic model routing ([#164](https://github.com/jc9-duck/conceptchat/issues/164)), side-by-side model comparison ([#199](https://github.com/jc9-duck/conceptchat/issues/199)), and documents and images. [GitHub Issues](https://github.com/jc9-duck/conceptchat/issues) hold the current scope.

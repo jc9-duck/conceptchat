@@ -4,7 +4,7 @@ For the owner of a running copy who wants it in a **new member account of the sa
 
 **Nothing here has been tried.** It was written from this repository's code and AWS's documentation as read on 2026-12-31. No command in it has been run. Follow AWS's current pages if they differ.
 
-**Nothing saved comes across.** Users, saved conversations, memories, projects, custom instructions, usage records, spending budgets and the daily chat counts all stay in the old account, and are deleted when you remove it. There is no export.
+**Nothing saved comes across.** Users, saved conversations, memories, projects, custom instructions, usage records, spending budgets and the daily chat counts all stay in the old account, and are deleted when you remove it. Each user can first [export](../src/web/README.md#export) their saved conversations to a file; nothing imports it.
 
 ## How it goes
 
@@ -133,7 +133,7 @@ On the same OAuth client, **add** the new login host's origin and redirect URI (
 
 ### Bootstrap and deploy
 
-Follow [Deploy your own copy](../infra/README.md#deploy-your-own-copy) from step 4 in `new-copy`, with `new-profile`. Deploy **twice**, as it says. Then:
+Follow [Deploy your own copy](../infra/README.md#deploy-your-own-copy) from step 4 in `new-copy`, with `new-profile`. Deploy **twice**, as it says: the first build has no sign-in settings yet. A new API can refuse requests for a few minutes, and the script [waits for it](../infra/README.md#checks-the-script-makes). Then:
 
 - [ ] [Subscribe to the alarms and deployment emails](../infra/README.md#alarms-and-notification) and confirm the email. The old subscription is to the old account's topic.
 - [ ] Sign in. You are a new user, with a new `sub`.

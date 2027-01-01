@@ -76,6 +76,33 @@ export function readMove(body: string | null, isBase64Encoded: boolean): { proje
   return projectId === null || isUuid(projectId) ? { projectId } : null
 }
 
+/** One line, with no control or hidden characters. */
+export const cleanTitle = (text: string) =>
+  text
+    .replace(/\s+/g, ' ')
+    .replace(/[\p{Cc}\p{Cf}]/gu, '')
+    .trim()
+
+/**
+ * A request to set a saved conversation's title (#56): by the user (`title`), or
+ * the generated one (`generatedTitle`), which never replaces a title already set.
+ * That field and nothing else, as for a move.
+ */
+export function readRename(body: string | null, isBase64Encoded: boolean): { title: string; generated: boolean } | null {
+  if (!body || body.length > 2_000) return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(isBase64Encoded ? Buffer.from(body, 'base64').toString('utf8') : body)
+  } catch {
+    return null
+  }
+  const generated = isRecord(parsed) && 'generatedTitle' in parsed
+  const key = generated ? 'generatedTitle' : 'title'
+  if (!isRecord(parsed) || !hasOnly(parsed, [key]) || typeof parsed[key] !== 'string') return null
+  const title = cleanTitle(parsed[key])
+  return title && Array.from(title).length <= TITLE_CHARS ? { title, generated } : null
+}
+
 /** The start of the first message, on one line. Splits no surrogate pair. */
 export const titleOf = (messages: Message[]) =>
   Array.from(textOf(messages[0]).replace(/\s+/g, ' ').trim()).slice(0, TITLE_CHARS).join('')

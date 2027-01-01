@@ -27,6 +27,7 @@ import { readRequest } from './limits'
 import { startReply, toFailure, type Failure, type ModelEvent } from './model'
 import { allowedTools, runCalls, stepMessages } from './tool-loop'
 import { jsonBytes, MAX_CALLS, MAX_RESULTS_BYTES, type Step } from './tool-steps'
+import { isTitleRequest, makeTitle, readTitleRequest } from './title'
 import { reserveChat, reserveSearch } from './usage'
 
 export interface Reply {
@@ -128,6 +129,9 @@ async function offeredChoice(
  * With tools (docs/mcp-tools-design.md): `tool_calls` comes before a `done`
  * whose stopReason is `tool_use`, and a request that continues the reply starts
  * with one `tool_result` for each of those calls.
+ * A body with `title` instead of `messages` asks for a conversation title
+ * (#56, title.ts), answered with one JSON object.
+ *
  * Nothing from the request, the reply, or the caller is ever logged.
  */
 export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promise<void> {
@@ -176,6 +180,17 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
       return refuse(401, 'unauthorized')
     }
     if (deps.env.CHAT_ENABLED !== 'true') return refuse(503, 'disabled')
+
+    // A title for a saved conversation (#56): its own limits, and not a reply.
+    if (isTitleRequest(event.body, event.isBase64Encoded)) {
+      const wanted = readTitleRequest(event.body, event.isBase64Encoded)
+      if (!wanted) return refuse(400, 'invalid_request')
+      const { status, body } = await makeTitle(wanted, identity.sub, deps)
+      const answer = open(status, 'application/json')
+      answer.write(JSON.stringify(body))
+      answer.end()
+      return
+    }
 
     const request = readRequest(event.body, event.isBase64Encoded)
     if (!request) return refuse(400, 'invalid_request')
