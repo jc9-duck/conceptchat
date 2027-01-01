@@ -4,6 +4,7 @@ import type { Code, ConversationsApi, Summary } from '../conversations/api'
 import { REASONS } from '../conversations/messages'
 import { ExportSaved } from './ExportSaved'
 import { MoveChat } from './MoveChat'
+import { RenameChat } from './RenameChat'
 import { useKeepFocus } from './useKeepFocus'
 
 const STATES = { saved: '', incomplete: ' · First save did not finish', deleting: ' · Delete did not finish' }
@@ -52,7 +53,7 @@ export function SavedList({
   // Again after a save or delete in the open conversation.
   useEffect(() => {
     void load()
-  }, [load, state.saved, state.id])
+  }, [load, state.saved, state.id, state.renamed])
 
   const open = async (item: Summary) => {
     setError(null)
@@ -150,6 +151,9 @@ export function SavedList({
             >
               {deleting === item.id ? 'Deleting…' : 'Delete'}
             </button>
+            {item.state === 'saved' && item.title !== null && (
+              <RenameChat store={store} id={item.id} title={item.title} disabled={busy} />
+            )}
             {item.state === 'saved' && (
               <MoveChat
                 store={store}

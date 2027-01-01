@@ -20,6 +20,7 @@ import { NOTICES, streamReply } from './client'
 import { recentTurns, type Approval, type ChatMessage } from './history'
 import { fromParts, settle, toParts } from './saved-parts'
 import { asked, SEARCH_ID, toolRun, type Decision, type ToolCall, type ToolRun, type ToolServer } from './tools'
+import { requestTitle, type Exchange } from './title'
 import type { Spend, Tokens } from './usage'
 
 /** What the picker may show, from the daily model check (#154). */
@@ -32,6 +33,8 @@ export interface Offer {
   /** What the server records of a chat (#254), for the wording by the switch. */
   usageRecords?: Availability['usageRecords']
   webSearch?: boolean
+  /** Saved conversations are named by a model (#56). */
+  titles?: boolean
   /** The user's spending budget (#228), if their account has one. */
   budget?: Availability['budget']
   /** 'unset': there is no API to ask. */
@@ -118,6 +121,8 @@ export interface Snapshot {
   problem: { during: 'save' | 'delete'; code: Code } | null
   /** Why Zero Data Retention is On again. */
   notice: 'deleted' | 'deleted_elsewhere' | 'unavailable' | null
+  /** Changes when a saved title is set (#56), so that a list reads them again. */
+  renamed: number
 }
 
 /** True if the chosen model can be given web search (#243). */
@@ -226,8 +231,21 @@ const sameMessages = (a: SavedMessage[], b: SavedMessage[]) => {
   return sameTurns(a, b) && a.every((message, i) => recorded(message) === recorded(b[i]))
 }
 
+/** True for a reply that answered: not one that failed, was stopped or said nothing. */
+const answered = ({ role, status, text }: ChatMessage) =>
+  role === 'assistant' && status !== 'failed' && status !== 'stopped' && text.trim() !== ''
+
+/** The first question with a complete answer, if there is one, as saved. */
+const firstExchange = (messages: SavedMessage[]): Exchange | null => {
+  const at = messages.findIndex(
+    (message) => message.role === 'assistant' && message.reply?.status === 'complete' && textOf(message).trim() !== '',
+  )
+  const user = messages[at - 1]
+  return user?.role === 'user' ? { user: textOf(user), reply: textOf(messages[at]) } : null
+}
+
 /** What does not belong to one conversation. */
-type Shared = 'offer' | 'memories' | 'projects' | 'instructions'
+type Shared = 'offer' | 'memories' | 'projects' | 'instructions' | 'renamed'
 
 const fresh = (choice: Choice, id: string = crypto.randomUUID(), project: string | null = null): Omit<Snapshot, Shared> => ({
   project,
@@ -266,6 +284,7 @@ export function createChatStore(options: {
     toolServers: found.toolServers,
     usageRecords: found.usageRecords,
     webSearch: found.webSearch,
+    titles: found.titles,
     budget: found.budget,
   })
   const first: Offer = initial ? listed(initial) : { models: [], checkedAt: null, list: apiUrl ? 'loading' : 'unset' }
@@ -278,7 +297,10 @@ export function createChatStore(options: {
     memories: noMemories,
     projects: noProjects,
     instructions: noInstructions,
+    renamed: 0,
   }
+  /** Whether this conversation has had a title asked for, or is past it (#56). */
+  let named = false
   /** The saved version to build on, or 0 for none. */
   let version = 0
   /** A copy may exist on the server, confirmed or not. */
@@ -304,6 +326,7 @@ export function createChatStore(options: {
     version = 0
     mayExist = false
     unconfirmed = []
+    named = false
     set({ id: crypto.randomUUID(), retention: 'on', saved: null, problem: null, notice })
   }
 
@@ -315,6 +338,7 @@ export function createChatStore(options: {
   }
 
   const reset = (project: string | null = null) => {
+    named = false
     version = 0
     mayExist = false
     unconfirmed = []
@@ -337,6 +361,23 @@ export function createChatStore(options: {
     return api.save(state.id, found.value.version, messages)
   }
 
+  /**
+   * Names a conversation from its first exchange (#56), after it is saved, and
+   * beside anything else: nothing waits for it, and a failure is not shown.
+   */
+  const nameChat = async (id: string, exchange: Exchange) => {
+    const token = getAccessToken()
+    if (!apiUrl || !token) return
+    const { session } = state
+    const found = await requestTitle(apiUrl, token, exchange, session)
+    void readBudget()
+    if (!found) return
+    if (found.spend && state.session === session) set({ spent: [...state.spent, found.spend] })
+    // The server refuses a copy deleted since, and keeps a title the user set.
+    const result = await api.nameGenerated(id, found.title)
+    if (result.ok) set({ renamed: state.renamed + 1 })
+  }
+
   const runSave = async (of: number) => {
     if (of !== epoch || state.retention !== 'off') return
     const messages = toSave(state.messages)
@@ -355,7 +396,13 @@ export function createChatStore(options: {
     if (result.ok) {
       version = result.value.version
       unconfirmed = []
-      return set({ saved: signature })
+      set({ saved: signature })
+      const exchange = named ? null : firstExchange(messages)
+      if (exchange) {
+        named = true
+        if (state.offer.titles) void nameChat(state.id, exchange)
+      }
+      return
     }
     unconfirmed.push(messages)
 
@@ -830,6 +877,16 @@ export function createChatStore(options: {
       return null
     },
 
+    /** The user's own title for a saved chat (#56). Returns the failure, if any. */
+    async rename(id: string, title: string): Promise<Code | null> {
+      // After any save on its way, which for a first one creates the entry.
+      await queue
+      const result = await api.rename(id, title)
+      if (!result.ok) return result.code
+      set({ renamed: state.renamed + 1 })
+      return null
+    },
+
     /**
      * Moves a saved chat into a project, or with null out of one (#297). The
      * open chat asks its next message in the new one. Returns the failure, if any.
@@ -900,6 +957,8 @@ export function createChatStore(options: {
       )
       const spent = [...counted, ...unseen]
       const saved = JSON.stringify(toSave(messages))
+      // One already answered keeps the title it has.
+      named = messages.some(answered)
       // Made on another device since the list was read, perhaps.
       if (project && !state.projects.list?.some((entry) => entry.id === project)) void loadProjects()
       replace({ ...fresh(state.choice, id, project), messages, spent, reopened: true, retention: 'off', saved })

@@ -46,6 +46,8 @@ Request body, and nothing else is accepted (no system prompt or token limit):
 
 Turns start and end with the user and alternate. At most 20 messages, 4,000 characters for a user message, 20,000 for an assistant one, and 32 KB in all. No content is stored: the browser resends recent turns, so a user could alter earlier "assistant" text. That affects only their own chat.
 
+**A title (#56).** The same route takes `{"title": {"user": "…", "reply": "…"}, "session": "<uuid>"}` (each at most 4,000 characters, `session` optional) and answers one JSON object: `{"title","model","effort","usage","costUsd"}`. The server picks the model: `TITLE_MODEL` if offered, else the cheapest offered, at its least effort. It passes the budget, the chat caps and the usage record first, as a reply does, and stops after `TITLE_TIMEOUT_MS`. Errors are `{"code"}`: 400, 402 `budget_used`, 429 (a cap), 502 (the model failed, timed out, or wrote nothing), 503 (`disabled`, or no model). The web app asks once, after the first saved exchange, and ignores any failure.
+
 Success is status 200 with `application/x-ndjson`, one JSON object per line:
 
 | Line | Meaning |
@@ -172,6 +174,12 @@ Send the access token in `Authorization` and the ID token in `X-Id-Token`. The f
 ```
 
 The first message is the user's. Anything not listed here is refused.
+
+### Titles (#56)
+
+A conversation's title is the start of its first message until one is set. `PUT /conversations/{id}` also takes, alone, `{"title": "…"}` (the user's own) or `{"generatedTitle": "…"}`, each 1 to 60 characters. A generated title never replaces a title already set, by either; the answer `{"id","title"}` gives the title the conversation now has. Neither changes the version or date. The title is stored only in the entry's encrypted `sealed` field; the entry's `named` (`manual` or `generated`) tells a later save to keep it.
+
+**Rolling back** to the version before titles: the next save of a conversation puts back the start of its first message.
 
 ### Saved format (schema 2, 3 and 4)
 

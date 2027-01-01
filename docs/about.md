@@ -22,6 +22,7 @@ Only accounts that whoever runs this copy has approved. There is no public sign-
 ## Your data
 
 - If you turn Zero Data Retention off, the conversation is saved, encrypted with the key for your account.
+- A saved conversation gets a short title: a model reads its first question and answer once. The title is encrypted like the conversation, and you can rename it.
 - You can export your saved conversations as a Markdown or JSON file. The file is not encrypted.
 - A memory, custom instructions (including what you write about yourself), or a project’s name and instructions that you save are kept either way, until you delete them.
 - Records that are still kept include your sign-in record (name, email address, and Google picture address), usage details without your messages, request logs, and a short sample of web requests with IP addresses.
@@ -34,7 +35,7 @@ Only accounts that whoever runs this copy has approved. There is no public sign-
 
 - Only open-weight models, meaning the model itself can be downloaded. That is not always open source: some licenses restrict use.
 - Models are found and tested automatically on Amazon Bedrock. Expensive ones are left out, and their licenses have not been reviewed one by one.
-- Everyone shares a limit of 100 chats a day and 2,000 a month (UTC), and each account has a one-time spending budget. Whoever runs this copy can change both. Approving a tool call or search uses one more chat, and searches have their own limits.
+- Everyone shares a limit of 100 chats a day and 2,000 a month (UTC), and each account has a one-time spending budget. Whoever runs this copy can change both. Approving a tool call or search uses one more chat, and so does naming a newly saved conversation. Searches have their own limits.
 - Running your own copy can cost you money, and these limits are not a cap on your AWS bill.
 - Models and other third-party parts have their own license terms.
 

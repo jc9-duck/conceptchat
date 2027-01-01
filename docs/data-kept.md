@@ -17,7 +17,7 @@ The one list of what stays behind after a chat (#254). The app links here from t
 | **Kept because the user saved them** | Projects' names and instructions (#284), whatever ZDR says, encrypted with their key, until they delete them. A saved chat also keeps the random ID of its project, and a mark if it was ever moved between projects |
 | **Outside ConceptChat's control** | What a tool server or web search keeps, what Cloudflare and domain registries keep of the website names in search results and, with web search on, in your message ([the check](web-search-design.md#the-check-of-the-sites-245)), and AWS's abuse-detection policy |
 
-With ZDR off, all of the above applies and the conversation is also saved, encrypted with the user's key ([ADR 0001](adr/0001-zero-data-retention.md)).
+With ZDR off, all of the above applies and the conversation is also saved, encrypted with the user's key ([ADR 0001](adr/0001-zero-data-retention.md)). Its title is encrypted with it. Unless the deployer turns titles off, a model reads the first question and answer once to write that title ([#56](https://github.com/jc9-duck/conceptchat/issues/56)): one more model call, with its own usage record and budget charge, and no content in either. The entry also records, unencrypted, whether the title was generated or set by the user.
 
 A user can [export](../src/web/README.md#export) their saved conversations (#62). The file is made in the browser, so the server keeps nothing more. The downloaded copy is not encrypted, and deleting a conversation does not remove it.
 

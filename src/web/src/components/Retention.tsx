@@ -105,6 +105,7 @@ export function Retention({ store, state, open }: { store: ChatStore; state: Sna
       {retention === 'off' && (
         <p className="memory-note" hidden={!open}>
           Off: this chat is saved, encrypted with your key, until you delete it.
+          {state.offer.titles && ' A model also reads its first exchange, once, to give it a title.'}
         </p>
       )}
       {state.memories.error !== 'saving_unavailable' && (

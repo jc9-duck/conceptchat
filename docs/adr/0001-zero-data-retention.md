@@ -22,6 +22,12 @@ ConceptChat exists to show the difference between a consumer chat that keeps his
 - *Rejected: compliance mode.* Nobody could delete until the lock expired, neither a user nor the owner taking the site down.
 - *Rejected: no versioning* (#139 as first written). A delete would be final, but a bad or malicious overwrite would be silent and permanent.
 
+**A title is content ([#56](https://github.com/jc9-duck/conceptchat/issues/56)).** It is classed as sensitive as the messages it comes from: it is stored only for a saved conversation, only inside the entry's `sealed` field, encrypted with the user's key, and is never logged or put in a usage record. A deleted conversation's marker drops it. To generate one, the browser sends the first question and answer to the chat route, which stores nothing of them, and then saves the title through the conversations function, so the chat function still writes no content and the conversations function still calls no model. It is asked for only while a conversation is being saved. Outside `sealed`, the entry records only that a title was set, and whether by the user (`named`), so that a save keeps it and a generated title never replaces the user's.
+
+- *Rejected: generate it in the conversations function.* It would need permission to call models, and its caps and budget.
+- *Rejected: generate it as part of the reply.* A slow or failed title would then delay or break the reply, and would happen with Zero Data Retention on.
+- *Rejected: let the browser choose the model.* The server picks it, as for every call.
+
 **Usage is recorded without content, whatever the switch says ([#254](https://github.com/jc9-duck/conceptchat/issues/254)).** The owner has to be able to answer who used what, when, and at what cost. Zero Data Retention means no content is kept; it has never meant nothing is recorded, and the app says so by the switch. The deployer may set `strict` mode, which writes no such record. Users cannot choose it. In both modes each user's spending budget (#228) is kept: what was granted and what is left, so a running total even in `strict`. [What is and is not kept](../data-kept.md) is the one list.
 
 - *Rejected: record nothing while the switch is On.* The owner could not see cost or set budgets (#228), and a user could avoid both with one switch.

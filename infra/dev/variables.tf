@@ -249,6 +249,61 @@ variable "tester_budget_usd" {
 }
 
 # ---------------------------------------------------------------------------
+# #56: titles for saved conversations. One small model call per new saved chat,
+# taken from the user's budget and the chat limits. See docs/cost.md.
+# ---------------------------------------------------------------------------
+
+variable "chat_titles_enabled" {
+  description = "Name each new saved conversation with a model (#56). false keeps the start of its first message, and calls nothing."
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
+variable "chat_title_model" {
+  description = "Model ID to name conversations with. Empty, the default, or one the model check does not offer, means the cheapest offered model."
+  type        = string
+  default     = ""
+  nullable    = false
+}
+
+variable "chat_title_max_output_tokens" {
+  description = "Most output tokens for a title, reasoning included. A model that reasons and gets too few writes no title."
+  type        = number
+  default     = 256
+  nullable    = false
+
+  validation {
+    condition     = var.chat_title_max_output_tokens >= 16 && var.chat_title_max_output_tokens <= 1024 && floor(var.chat_title_max_output_tokens) == var.chat_title_max_output_tokens
+    error_message = "Give a whole number from 16 to 1024."
+  }
+}
+
+variable "chat_title_max_input_chars" {
+  description = "Characters of the first message, and of its reply, that the title model is given, each."
+  type        = number
+  default     = 1000
+  nullable    = false
+
+  validation {
+    condition     = var.chat_title_max_input_chars >= 100 && var.chat_title_max_input_chars <= 4000 && floor(var.chat_title_max_input_chars) == var.chat_title_max_input_chars
+    error_message = "Give a whole number from 100 to 4000."
+  }
+}
+
+variable "chat_title_timeout_seconds" {
+  description = "Most seconds to wait for a title before giving up."
+  type        = number
+  default     = 10
+  nullable    = false
+
+  validation {
+    condition     = var.chat_title_timeout_seconds >= 1 && var.chat_title_timeout_seconds <= 30 && floor(var.chat_title_timeout_seconds) == var.chat_title_timeout_seconds
+    error_message = "Give a whole number from 1 to 30."
+  }
+}
+
+# ---------------------------------------------------------------------------
 # #254: usage audit records, without content. See docs/data-kept.md.
 # ---------------------------------------------------------------------------
 

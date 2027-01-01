@@ -25,6 +25,7 @@ Only accounts that whoever runs this copy has approved. There is no public sign-
 ## Your data
 
 - If you turn Zero Data Retention off, the conversation is saved, encrypted with the key for your account.
+- A saved conversation gets a short title: a model reads its first question and answer once. The title is encrypted like the conversation, and you can rename it.
 - You can export your saved conversations as a Markdown or JSON file. The file is not encrypted.
 - A memory, custom instructions (including what you write about yourself), or a project’s name and instructions that you save are kept either way, until you delete them.
 - Records that are still kept include your sign-in record (name, email address, and Google picture address), usage details without your messages, request logs, and a short sample of web requests with IP addresses.
@@ -37,7 +38,7 @@ Only accounts that whoever runs this copy has approved. There is no public sign-
 
 - Only open-weight models, meaning the model itself can be downloaded. That is not always open source: some licenses restrict use.
 - Models are found and tested automatically on Amazon Bedrock. Expensive ones are left out, and their licenses have not been reviewed one by one.
-- Everyone shares a limit of 100 chats a day and 2,000 a month (UTC), and each account has a one-time spending budget. Whoever runs this copy can change both. Approving a tool call or search uses one more chat, and searches have their own limits.
+- Everyone shares a limit of 100 chats a day and 2,000 a month (UTC), and each account has a one-time spending budget. Whoever runs this copy can change both. Approving a tool call or search uses one more chat, and so does naming a newly saved conversation. Searches have their own limits.
 - Running your own copy can cost you money, and these limits are not a cap on your AWS bill.
 - Models and other third-party parts have their own license terms.
 
@@ -117,7 +118,7 @@ ConceptChat is an educational artifact, not a commercial competitor. It is inten
 - A public delivery process using GitHub Projects, issues, pull requests, and AI-assisted Claude Code and OpenCode sessions.
 - Small, reviewable, demonstrable feature increments, with decisions, trade-offs, and limitations documented along the way.
 
-The first release is intentionally bounded: responsive text chat for a few approved accounts (two demo identities in the plan, at most 10 since #228), with classic chat behaviors such as stop, copy, and last-response regeneration. A saved conversation is titled with the start of its first message; generated titles are planned ([#56](https://github.com/jc9-duck/conceptchat/issues/56)). Tools from approved MCP servers (#150), memory (#165) and web search (#46) were added after that plan. Native applications, arbitrary tools chosen by users, file uploads, RAG, image generation, and public self-service registration are outside the initial MVP.
+The first release is intentionally bounded: responsive text chat for a few approved accounts (two demo identities in the plan, at most 10 since #228), with classic chat behaviors such as stop, copy, and last-response regeneration. A saved conversation gets a short generated title that its owner can change ([#56](https://github.com/jc9-duck/conceptchat/issues/56)). Tools from approved MCP servers (#150), memory (#165) and web search (#46) were added after that plan. Native applications, arbitrary tools chosen by users, file uploads, RAG, image generation, and public self-service registration are outside the initial MVP.
 
 ## Current status
 
@@ -146,7 +147,8 @@ The first release is intentionally bounded: responsive text chat for a few appro
 | [Web search](docs/web-search-design.md) with approval of each query (#46), off unless the deployer sets [`web_search_enabled`](infra/README.md#web-search-241) | Deployed on 2026-12-30 (version 0.48.2) and on in the owner's copy. The owner's `search:check` made one search through the Gateway. The owner also searched from the app while signed in; the other [live checks](https://github.com/jc9-duck/conceptchat/issues/244) are open. The [check of result sites](docs/web-search-design.md#the-check-of-the-sites-245) (#245, deployed 2026-12-30) and [refusing a blocked site](docs/web-search-design.md#refusing-a-blocked-site-262) (#262, deployed 2026-12-31, version 0.50.3) work for the owner: a named piracy site was refused, and sources that passed showed as checked |
 | [One-time spending budget per account](infra/README.md#spending-budgets-228) (#228), and up to 10 sign-in accounts | Deployed on 2026-12-31 (version 0.51.0); a refusal and the amount taken have not been checked live |
 | [Usage records without content](docs/data-kept.md), with cost per conversation (#254) | Deployed on 2026-12-30 (version 0.50.1). Its [checks](infra/README.md#usage-records-254) are not recorded |
-| [Generated conversation titles](https://github.com/jc9-duck/conceptchat/issues/56), deployment from GitHub Actions | Planned |
+| [Generated conversation titles](https://github.com/jc9-duck/conceptchat/issues/56) and renaming | Built, not deployed or tried live |
+| Deployment from GitHub Actions | Planned |
 
 To run, revoke access, respond to an incident, or remove a deployment, see the [operations guide](docs/operations.md) (not yet rehearsed, [#40](https://github.com/jc9-duck/conceptchat/issues/40)).
 

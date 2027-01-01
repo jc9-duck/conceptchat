@@ -661,3 +661,77 @@ describe('infrastructure', () => {
     expect(read('chat.tf')).not.toMatch(/conversation|kms:|s3:/i)
   })
 })
+
+describe('titles (#56)', () => {
+  const rename = (title: string, options: Options = {}) => call('PUT', { body: { title }, ...options })
+  const generate = (generatedTitle: string) => call('PUT', { body: { generatedTitle } })
+  const title = async () => (await listOf())[0].title
+
+  test('a generated title replaces the first words, and a save keeps it', async () => {
+    await put(0)
+    expect(await generate('Garden plans')).toEqual({ status: 200, body: { id: ID, title: 'Garden plans' } })
+    expect(await title()).toBe('Garden plans')
+    // The version stays, so the open chat's next save is not refused.
+    expect(await put(1)).toMatchObject({ status: 200, body: { title: 'Garden plans' } })
+    expect((await call('GET')).body.title).toBe('Garden plans')
+  })
+
+  test('the user’s own title wins over a generated one, before or after it', async () => {
+    await put(0)
+    await rename('  Mine\n first ')
+    expect(await generate('Generated')).toEqual({ status: 200, body: { id: ID, title: 'Mine first' } })
+    await rename('Mine again')
+    await put(1)
+    expect(await title()).toBe('Mine again')
+  })
+
+  test('is stored only sealed with the user’s key', async () => {
+    await put(0)
+    await rename('Garden plans')
+    const item = aws.items.get(`alice/${ID}`)!
+    expect(item.named).toEqual({ S: 'manual' })
+    expect(Object.keys(item)).not.toContain('title')
+    const { sealed, ...rest } = item
+    expect(JSON.stringify(rest)).not.toContain('Garden')
+    expect(sealed).toBeDefined()
+  })
+
+  test('a rename while a save runs is kept', async () => {
+    await put(0)
+    aws.state.before = async (op: string) => {
+      if (op !== 'UpdateItem') return
+      aws.state.before = undefined
+      await rename('Renamed meanwhile')
+    }
+    expect(await put(1)).toMatchObject({ status: 200, body: { title: 'Renamed meanwhile', version: 2 } })
+    expect(await title()).toBe('Renamed meanwhile')
+  })
+
+  test('is refused for a missing or deleted conversation, which stays gone', async () => {
+    expect((await rename('x')).status).toBe(404)
+    await put(0)
+    await call('DELETE')
+    expect((await generate('x')).status).toBe(404)
+    expect(entries()).toEqual([])
+  })
+
+  test('deleting removes the title', async () => {
+    await put(0)
+    await rename('Garden plans')
+    await call('DELETE')
+    expect(aws.items.get(`alice/${ID}`)).not.toHaveProperty('sealed')
+    expect(aws.items.get(`alice/${ID}`)).not.toHaveProperty('named')
+  })
+
+  test.each([
+    { title: '' },
+    { title: 'x'.repeat(61) },
+    { title: 5 },
+    { title: 'a', generatedTitle: 'b' },
+    { title: 'a', version: 1 },
+  ])('refuses %j', async (body) => {
+    await put(0)
+    expect((await call('PUT', { body })).status).toBe(400)
+    expect(await title()).toBe(SECRET)
+  })
+})

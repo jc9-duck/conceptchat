@@ -669,6 +669,11 @@ Set these in `dev/terraform.tfvars` (or `TF_VAR_*`) and apply. No code change is
 | `chat_monthly_limit` | `2000` | Chats per UTC month. See [cost](../docs/cost.md#chat-f-29-f-30) before raising |
 | `chat_max_output_tokens` | `4096` | Longest reply, reasoning included |
 | `chat_reserved_concurrency` | `-1` | Most chats at once; `-1` reserves nothing |
+| `chat_titles_enabled` | `true` | Name each newly saved conversation with a model (#56). It counts as a chat and comes out of the user's budget |
+| `chat_title_model` | `""` | Model ID for titles; empty, or one not offered, means the cheapest offered |
+| `chat_title_max_output_tokens` | `256` | Most output tokens for a title, reasoning included. If titles never appear, raise it or name another model |
+| `chat_title_max_input_chars` | `1000` | Characters of the first question, and of its answer, given to the title model |
+| `chat_title_timeout_seconds` | `10` | Seconds before a title is given up |
 | `tester_budget_usd` | `5` | What each user may spend, once ([spending budgets](#spending-budgets-228)) |
 | `usage_audit_mode` | `metadata` | `strict` writes no usage record ([what is kept](../docs/data-kept.md)) |
 | `usage_audit_retention_days` | `90` | Days a per-reply usage record is kept; applies to new ones |
