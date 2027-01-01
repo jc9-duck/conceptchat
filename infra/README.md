@@ -300,7 +300,7 @@ Also load the site in a browser and confirm the console shows no errors.
 
 **Operations.** One root, no modules, no CI deployment yet. Deployment is a manual `plan` and `apply`.
 
-**Performance and sustainability.** Compression, edge caching, and HTTP/3 are on, and nothing runs while idle. `PriceClass_All` uses every edge location; under the flat rate this adds no charge.
+**Performance and sustainability.** Compression, edge caching, and HTTP/3 are on, and nothing runs while idle. `PriceClass_All` and no geographic restriction give global access to the site from every edge location; under the flat rate this adds no charge. The setup is sized to keep MVP cost down, and the API runs in one Region ([global access and cost](../docs/cost.md#global-access-and-what-keeps-the-cost-down)).
 
 ## Sign-in (F-13, F-14): Cognito with Google, approved users
 

@@ -317,6 +317,8 @@ resource "aws_wafv2_web_acl" "site" {
 # CloudFront
 # ---------------------------------------------------------------------------
 
+# price_class: global access on purpose. The Free plan is likely to refuse a
+# narrower class, and one would not lower the bill (docs/cost.md).
 resource "aws_cloudfront_distribution" "site" {
   comment             = "OpenChat dev static site"
   enabled             = true
