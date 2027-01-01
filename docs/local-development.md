@@ -81,7 +81,7 @@ tofu -chdir=infra/dev validate
 
 ## Settings
 
-Only the web app reads settings, from the ignored file `src/web/.env.local`. All are public values, built into the page, but they identify your account, so do not commit them. Never put a secret in a `VITE_` variable.
+Only the web app reads settings, from the ignored file `src/web/.env.local`. `infra/deploy.sh` does not read it (#38): it passes the deployed values itself. All are public values, built into the page, but they identify your account, so do not commit them. Never put a secret in a `VITE_` variable.
 
 | Variable | Needed for | OpenTofu output |
 | --- | --- | --- |

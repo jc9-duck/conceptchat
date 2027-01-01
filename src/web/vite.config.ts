@@ -3,6 +3,9 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   plugins: [react()],
+  // infra/deploy.sh passes every setting itself. Git ignores .env files, so a
+  // deployed build reads none of them; local development still does.
+  envDir: process.env.CONCEPTCHAT_DEPLOY_BUILD ? false : undefined,
   // The app client's sign-out URL is exactly http://localhost:5173/, so fail
   // rather than move to another port.
   // fs.allow: the model name comes from the reviewed config at the repository root,

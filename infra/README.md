@@ -186,7 +186,14 @@ aws sso login
 bash infra/deploy.sh
 ```
 
-[`deploy.sh`](deploy.sh) stops unless `main` is clean and matches `origin/main` and the AWS session works. It then runs `init`, reads the public sign-in settings from the OpenTofu outputs, builds the site with them, runs `plan`, [checks that Bedrock invocation logging is off](#before-the-first-apply), and applies only after you type `yes`. It deletes the saved plan, checks that the site returns 200, and checks that `/version.json` [matches the deployed commit](#deployed-version-151). A run that applied changes and got that far then sends a [deployment email](#deployment-email-269).
+[`deploy.sh`](deploy.sh) stops unless `main` is clean and matches `origin/main` and the AWS session works. It then runs `init`, reads the public sign-in settings from the OpenTofu outputs, builds the site with them, runs `plan`, [checks that Bedrock invocation logging is off](#before-the-first-apply), and applies only after you type `yes`. The saved plan holds secrets, so the script creates it readable by your account only (a volume that ignores file ownership does not enforce that). It deletes the saved plan, checks that the site returns 200, and checks that `/version.json` [matches the deployed commit](#deployed-version-151). A run that applied changes and got that far then sends a [deployment email](#deployment-email-269).
+
+**Two kinds of ignored file get special handling** (#38), because Git's checks do not see them:
+
+- An OpenTofu override file in `infra/dev` (`override.tf`, `*_override.tf`, and their `.json` and `.tofu` forms) stops the script before it runs OpenTofu. Move it out of the folder.
+- The web build reads no `.env` file. The script passes every setting itself, so your `src/web/.env.local` for local development can stay where it is.
+
+Other ignored files are still used, for example `terraform.tfvars` and `config/tools.local.json`.
 
 **The installs and builds do not get your AWS session** (#177). They run third-party code, so `deploy.sh` runs each through [`isolate.sh`](isolate.sh), which passes none of your shell's variables and gives it an empty home directory.
 
@@ -973,7 +980,7 @@ Add names to check your own: `npm run domains:check -- example.org`. They are se
 
 ## Saved conversations (#139)
 
-[`dev/conversations.tf`](dev/conversations.tf): one KMS key per user, a versioned S3 bucket with Object Lock, a DynamoDB table, a role that only a signed-in user's ID token can unlock, and one function behind [`/conversations`](../src/api/README.md#saved-conversations). Design and limits of the protection: [ADR 0001](../docs/adr/0001-zero-data-retention.md). Applied by the owner and [tested live](#live-smoke-test) on 2026-12-27. The web app's toggle and list were deployed the same day, and the owner confirmed that saving works. The full [browser check](#check-the-web-app) is not recorded.
+[`dev/conversations.tf`](dev/conversations.tf): one KMS key per user, a versioned S3 bucket with Object Lock (a lifecycle rule removes uploads left unfinished for 7 days, and no saved object), a DynamoDB table, a role that only a signed-in user's ID token can unlock, and one function behind [`/conversations`](../src/api/README.md#saved-conversations). Design and limits of the protection: [ADR 0001](../docs/adr/0001-zero-data-retention.md). Applied by the owner and [tested live](#live-smoke-test) on 2026-12-27. The web app's toggle and list were deployed the same day, and the owner confirmed that saving works. The full [browser check](#check-the-web-app) is not recorded.
 
 ### Invite a user so they can save at once (#234)
 

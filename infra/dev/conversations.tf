@@ -338,6 +338,28 @@ resource "aws_s3_bucket_versioning" "conversations" {
   }
 }
 
+# Removes the parts of uploads that were started and never finished, which are
+# billed but do not show as objects. It has no expiry action, so it removes no
+# saved object or version.
+resource "aws_s3_bucket_lifecycle_configuration" "conversations" {
+  count = local.cognito_count
+
+  bucket = aws_s3_bucket.conversations[0].id
+
+  rule {
+    id     = "abort-unfinished-uploads"
+    status = "Enabled"
+
+    filter {}
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.conversations]
+}
+
 # Governance mode: a version cannot be removed before the lock expires except
 # with s3:BypassGovernanceRetention, which the bucket policy leaves to users.
 resource "aws_s3_bucket_object_lock_configuration" "conversations" {

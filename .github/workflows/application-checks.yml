@@ -72,6 +72,11 @@ jobs:
         working-directory: .
         run: node --test tests/infra/authorizer-cache.test.mjs
 
+      - name: Test the saved-conversations lifecycle rule
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: node --test tests/infra/conversations-lifecycle.test.mjs
+
       # Each API step runs even if a web check failed, so one run reports
       # every problem.
       - name: Install locked API dependencies
