@@ -159,7 +159,7 @@ The status beside the toggle says **Saved** or **deleted** only after the API co
 
 A line under the toggle says what the server records even when it is On, following the deployment's `usage_audit_mode` as `GET /models` reports it, and links to [what is and is not kept](../../docs/data-kept.md).
 
-**Memories you add are saved, even when this is On.** stays in view under the toggle, On or Off, unless memory isn't available for the account (#220). The section below it says what is kept even when it is On. Its Bedrock statement follows AWS's [abuse detection](https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html) and [data retention](https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html) pages as read on 2026-12-27. **Check them again when the model changes.** The account's Bedrock retention mode was not read.
+**Memories you add are saved, even when this is On.** stays in view under the toggle, On or Off, unless memory isn't available for the account (#220). The section below it says what is kept even when it is On. Its Bedrock statement follows AWS's [abuse detection](https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html) and [data retention](https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html) pages as read on 2026-12-31. **Check them again when the model changes.** The owner's account retention mode was `inherit` in three US Regions on 2026-12-31 ([what was checked](../../infra/README.md#before-the-first-apply)); a copy's account may differ.
 
 ## Error report (#233)
 

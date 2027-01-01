@@ -89,4 +89,5 @@ No finding was changed. All are accepted:
 - [ ] **TLS (#218).** Before deploying, run `curl --tlsv1.1 --tls-max 1.1 "$(tofu -chdir=infra/dev output -raw api_url)/health"` and note the result. The plan must show both REST APIs **updated in place**, not replaced; stop if it says replaced. About 15 minutes after the deploy, the same command must fail, plain `curl` must still answer, and a chat from the site must work. If the command failed before the deploy too, your `curl` cannot offer TLS 1.1: check with another client. **Recorded on #218:** TLS 1.2 works and TLS 1.1 is refused. The other steps here are not recorded.
 - [ ] **Drift.** A `tofu plan` after the deploy shows no changes, so the live roles and policies match this review.
 - [ ] **Headers.** `curl -sI` on the site shows the CSP, and the browser console shows no violation while signing in and chatting.
-- [ ] Two real users (#145), the checks in #178, and the Bedrock account settings (#176).
+- [ ] Two real users (#145) and the checks in #178.
+- [x] Bedrock account settings (#176), read on 2026-12-31 at the owner's request: no invocation logging and retention mode `inherit` in `us-east-1`, `us-east-2` and `us-west-2`. Other Regions were not checked. `deploy.sh` now checks logging on each deploy; the retention mode is still the owner's to decide.

@@ -11,6 +11,10 @@
 # Without it the daily check does that, except on the deploy that creates the
 # check, which runs it so that the app has models to offer.
 #
+# It stops before applying anything if Bedrock model invocation logging is on in
+# the Region being deployed to, or if it cannot tell (#176): the log would hold
+# prompts and replies. Nothing overrides this.
+#
 # A deploy that applies changes and completes sends one notice to the alarms
 # topic (#269), which emails whoever has subscribed to it.
 #
@@ -144,6 +148,36 @@ code=0
 tofu -chdir=infra/dev plan -input=false -detailed-exitcode -out="$plan" || code=$?
 
 case "$code" in
+  0 | 2) ;;
+  *) die "plan failed" ;;
+esac
+
+# #176: invocation logging is an account setting for each Region, so OpenTofu
+# does not see it. The Region comes from the plan, which is what gets applied.
+step "Checking Bedrock model invocation logging"
+region="$(tofu -chdir=infra/dev show -json "$plan" | node -e '
+  const plan = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+  process.stdout.write(plan.variables?.aws_region?.value ?? "")
+')" && [ -n "$region" ] ||
+  die "could not read the Region from the plan, so invocation logging was not checked; nothing was applied"
+# Prints only "null" or "object", so no bucket or log group name is shown.
+logging="$(aws bedrock get-model-invocation-logging-configuration --region "$region" \
+  --query 'type(loggingConfig)' --output text)" ||
+  die "could not tell whether Bedrock model invocation logging is on in $region, so nothing was applied.
+The error is above. Your identity needs bedrock:GetModelInvocationLoggingConfiguration; check that and
+the AWS session, then run this again."
+case "$logging" in
+  null) echo "Off in $region" ;;
+  object)
+    die "Bedrock model invocation logging is on in $region, so nothing was applied.
+It can record every prompt and reply, which breaks Zero Data Retention. It covers the whole account in
+that Region, so check who else relies on it. Then turn it off (Bedrock console, Settings) and run this
+again. Logs already written stay until you delete them. See infra/README.md."
+    ;;
+  *) die "could not tell whether Bedrock model invocation logging is on in $region (unexpected answer), so nothing was applied" ;;
+esac
+
+case "$code" in
   0)
     step "Nothing to change"
     ;;
@@ -160,9 +194,6 @@ case "$code" in
 
     step "Applying"
     tofu -chdir=infra/dev apply -input=false "$plan"
-    ;;
-  *)
-    die "plan failed"
     ;;
 esac
 
