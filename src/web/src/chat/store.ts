@@ -95,7 +95,7 @@ export interface Snapshot {
   choice: Choice
   /** MCP servers on for this conversation, and web search. All off for each new one. */
   tools: string[]
-  /** The ID of the project this chat was started in (#284). It may since be deleted. */
+  /** The ID of the project this chat is in (#284). It may since be deleted. */
   project: string | null
   projects: Projects
   messages: ChatMessage[]
@@ -827,6 +827,22 @@ export function createChatStore(options: {
       return null
     },
 
+    /**
+     * Moves a saved chat into a project, or with null out of one (#297). The
+     * open chat asks its next message in the new one. Returns the failure, if any.
+     */
+    async move(id: string, project: string | null): Promise<Code | null> {
+      // After any save on its way, which for a first one creates the entry.
+      await queue
+      const result = await api.move(id, project)
+      if (!result.ok) {
+        if (result.code === 'project_not_found') void loadProjects()
+        return result.code
+      }
+      if (id === state.id) set({ project })
+      return null
+    },
+
     /** The Zero Data Retention toggle. */
     toggleRetention() {
       if (busy()) return
@@ -867,10 +883,12 @@ export function createChatStore(options: {
       mayExist = true
       unconfirmed = []
       const project = result.value.projectId ?? null
-      // Whether instructions were used is not saved, so in a project they are taken to have been.
+      // Whether instructions were used is not saved, so in a project, or once moved
+      // between projects (#297), they are taken to have been.
+      const followed = project !== null || result.value.moved === true
       const messages = result.value.messages
         .map(fromSaved)
-        .map((message) => (project && message.role === 'assistant' ? { ...message, unlinked: true } : message))
+        .map((message) => (followed && message.role === 'assistant' ? { ...message, unlinked: true } : message))
       // Loading the open conversation again keeps what this tab has counted, and
       // adds replies it has not seen, such as from another device.
       const counted = id === state.id ? state.spent : []

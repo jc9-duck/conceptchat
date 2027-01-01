@@ -10,6 +10,7 @@ const TIMEOUT_MS = 30_000
 const SERVER_CODES = [
   'saving_unavailable',
   'not_found',
+  'project_not_found',
   'version_conflict',
   'delete_incomplete',
   'limit_reached',
@@ -164,7 +165,7 @@ export interface Summary {
   version: number
   state: 'saved' | 'incomplete' | 'deleting'
   updatedAt: string
-  /** The project it was started in (#284), which may since be deleted. */
+  /** The project it is in (#284), which may since be deleted. */
   projectId?: string
 }
 
@@ -234,6 +235,7 @@ export function createConversationsApi(
               version: body.version,
               messages: body.messages as SavedMessage[],
               ...(typeof body.projectId === 'string' && { projectId: body.projectId }),
+              ...(body.moved === true && { moved: true }),
             }
           : null,
         { id },
@@ -244,6 +246,9 @@ export function createConversationsApi(
         id,
         body: { version: expected, messages, ...(projectId && expected === 0 && { projectId }) },
       }),
+    /** Into a project, or with null out of one. */
+    move: (id: string, projectId: string | null) =>
+      call('PUT', '/conversations/{id}', (body) => (body?.id === id ? true : null), { id, body: { projectId } }),
     remove: (id: string) => call('DELETE', '/conversations/{id}', deleted, { id }),
     memories: () =>
       call('GET', '/memories', (body) => {

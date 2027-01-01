@@ -59,6 +59,23 @@ export function readSave(body: string | null, isBase64Encoded: boolean, limits: 
   return { version, messages: clean, ...(projectId !== undefined && { projectId }) }
 }
 
+/**
+ * A request to move a saved conversation into a project, or with null out of
+ * one (#297): that field and nothing else, so that it is never taken for a save.
+ */
+export function readMove(body: string | null, isBase64Encoded: boolean): { projectId: string | null } | null {
+  if (!body || body.length > 200) return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(isBase64Encoded ? Buffer.from(body, 'base64').toString('utf8') : body)
+  } catch {
+    return null
+  }
+  if (!isRecord(parsed) || !hasOnly(parsed, ['projectId'])) return null
+  const { projectId } = parsed
+  return projectId === null || isUuid(projectId) ? { projectId } : null
+}
+
 /** The start of the first message, on one line. Splits no surrogate pair. */
 export const titleOf = (messages: Message[]) =>
   Array.from(textOf(messages[0]).replace(/\s+/g, ' ').trim()).slice(0, TITLE_CHARS).join('')

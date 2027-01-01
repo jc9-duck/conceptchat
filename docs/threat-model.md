@@ -255,7 +255,7 @@ The chat function now receives the ID token when a user has memory in use. It na
 
 ## Projects
 
-A named group of chats with instructions (#284), each encrypted with the user's key and signed by the server, as a memory is. **Names and instructions are stored even with Zero Data Retention on.** The [design](projects-design.md#threats) has the table of threats. In short: the browser sends only a project's ID; instructions are not read while web search is on; the same isolation by `sub` applies; and the same limits as memory apply (a deleted or older record put back is accepted, and the chat function's read-only session is its own code's choice, #210). Which chats share a project is a random ID in the table that the account can read. Deployed on 2026-12-31; not tried signed in.
+A named group of chats with instructions (#284), each encrypted with the user's key and signed by the server, as a memory is. **Names and instructions are stored even with Zero Data Retention on.** The [design](projects-design.md#threats) has the table of threats. In short: the browser sends only a project's ID; instructions are not read while web search is on; the same isolation by `sub` applies; and the same limits as memory apply (a deleted or older record put back is accepted, and the chat function's read-only session is its own code's choice, #210). Which chats share a project is a random ID in the table that the account can read. A saved chat can be [moved](projects-design.md#moving-a-chat-297) between the user's own projects (#297), which changes what later messages are told; a moved chat's links are written out when reopened, and another open tab keeps the old project until then. Deployed on 2026-12-31; not tried signed in.
 
 ## Open follow-ups
 
