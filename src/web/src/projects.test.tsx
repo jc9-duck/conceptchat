@@ -100,7 +100,7 @@ const start = () => {
   return userEvent.setup()
 }
 type User = ReturnType<typeof userEvent.setup>
-const panel = () => screen.getByRole('complementary')
+const panel = () => screen.getByRole('group', { name: 'Projects' })
 const openProjects = (user: User) => user.click(screen.getByRole('button', { name: 'Projects' }))
 async function ask(user: User, text: string) {
   await user.type(screen.getByRole('textbox', { name: 'Message' }), `${text}{Enter}`)
@@ -119,7 +119,7 @@ test('create a project, chat in it, save the chat, then delete the project', asy
   await create(user)
   expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
   await user.click(within(panel()).getByRole('button', { name: 'New chat in this project' }))
-  expect(screen.queryByRole('complementary')).toBeNull()
+  expect(screen.queryByRole('group', { name: 'Projects' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Garden' })).toBeInTheDocument()
 
   await ask(user, 'Hello')
@@ -151,34 +151,35 @@ test('moves a saved chat into a project and out, and asks the next message accor
   stored = [{ id: 'p1', name: 'Garden', instructions: 'Use metric.', createdAt: at, updatedAt: at, verified: true }]
   chats = [{ id: 'c1', title: 'Hello', version: 1, state: 'saved', updatedAt: at }]
   const user = start()
+  const list = () => screen.getByRole('group', { name: 'Saved conversations' })
   const openSaved = () => user.click(screen.getByRole('button', { name: 'Saved conversations' }))
   await openSaved()
-  await user.click(await within(panel()).findByRole('button', { name: 'Open Hello' }))
+  await user.click(await within(list()).findByRole('button', { name: 'Open Hello' }))
   expect(await screen.findByRole('link', { name: 'a link' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Garden' })).toBeNull()
 
   const moveTo = async (project: string) => {
-    await user.click(await within(panel()).findByRole('button', { name: 'Move Hello' }))
-    expect(within(panel()).getByRole('button', { name: 'Move here' })).toBeDisabled()
-    await user.selectOptions(within(panel()).getByRole('combobox', { name: 'Project' }), project)
-    await user.click(within(panel()).getByRole('button', { name: 'Move here' }))
+    await user.click(await within(list()).findByRole('button', { name: 'Move Hello' }))
+    expect(within(list()).getByRole('button', { name: 'Move here' })).toBeDisabled()
+    await user.selectOptions(within(list()).getByRole('combobox', { name: 'Project' }), project)
+    await user.click(within(list()).getByRole('button', { name: 'Move here' }))
   }
   await openSaved()
   await moveTo('Garden')
-  expect(await within(panel()).findByText(/Moved “Hello” to “Garden”/)).toBeInTheDocument()
+  expect(await within(list()).findByText(/Moved “Hello” to “Garden”/)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Garden' })).toBeInTheDocument()
   expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
   await ask(user, 'Again')
   expect(request().body.project).toBe('p1')
 
   await moveTo('No project')
-  expect(await within(panel()).findByText(/Removed “Hello” from its project/)).toBeInTheDocument()
+  expect(await within(list()).findByText(/Removed “Hello” from its project/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Garden' })).toBeNull()
   await ask(user, 'Once more')
   expect(request().body.project).toBeUndefined()
 
   // Reopened, its replies may have followed a project, so links are written out.
-  await user.click(within(panel()).getByRole('button', { name: 'Open Hello' }))
+  await user.click(within(list()).getByRole('button', { name: 'Open Hello' }))
   expect(await screen.findByText(/a link/)).toBeInTheDocument()
   expect(screen.queryByRole('link', { name: 'a link' })).toBeNull()
 })

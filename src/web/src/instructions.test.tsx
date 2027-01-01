@@ -70,7 +70,7 @@ const start = () => {
   render(<App models={LIST} account={account} apiUrl={apiUrl} />)
   return userEvent.setup()
 }
-const panel = () => screen.getByRole('complementary', { name: 'Custom instructions' })
+const panel = () => screen.getByRole('group', { name: 'Custom instructions' })
 const opener = () => screen.getByRole('button', { name: /^Instructions/, hidden: true })
 async function open(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: /^Chat details/ }))

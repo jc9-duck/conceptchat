@@ -80,7 +80,7 @@ const start = () => {
   render(<App models={models} account={account} apiUrl={apiUrl} />)
   return userEvent.setup()
 }
-const panel = () => screen.getByRole('complementary', { name: 'Memory' })
+const panel = () => screen.getByRole('group', { name: 'Memory' })
 const opener = () => screen.getByRole('button', { name: /^Memory/, hidden: true })
 const messages = () => screen.getByRole('log', { name: 'Messages' })
 async function ask(user: ReturnType<typeof userEvent.setup>, text: string) {

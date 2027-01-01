@@ -76,7 +76,7 @@ afterEach(() => {
 
 const toggle = () => screen.getByRole('switch', { name: 'Zero Data Retention', hidden: true })
 const status = () => screen.getByRole('status', { name: 'Save status' })
-const panel = () => screen.getByRole('complementary', { name: 'Saved conversations' })
+const panel = () => screen.getByRole('group', { name: 'Saved conversations' })
 
 function start(titles = true) {
   const user = userEvent.setup()
@@ -103,7 +103,7 @@ describe('a generated title', () => {
     await saved()
     await openList(user)
     expect(await within(panel()).findByText('A short name')).toBeInTheDocument()
-    await user.click(within(panel()).getByRole('button', { name: 'Close' }))
+    await user.keyboard('{Escape}')
 
     await ask(user, 'More')
     await saved()
@@ -156,7 +156,7 @@ test('the user renames a saved chat, and later saves keep that name', async () =
   await user.click(within(panel()).getByRole('button', { name: 'Save title' }))
   expect(await within(panel()).findByText('My own name')).toBeInTheDocument()
 
-  await user.click(within(panel()).getByRole('button', { name: 'Close' }))
+  await user.keyboard('{Escape}')
   await ask(user, 'More')
   await saved()
   await openList(user)

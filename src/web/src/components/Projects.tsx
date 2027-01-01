@@ -193,7 +193,6 @@ export function ProjectsPanel({
   store,
   state,
   initial,
-  onClose,
   onChat,
 }: {
   api: ConversationsApi
@@ -201,7 +200,6 @@ export function ProjectsPanel({
   state: Snapshot
   /** The project to start on, if any. */
   initial: string | null
-  onClose: () => void
   /** A chat was started or opened from here. */
   onChat: () => void
 }) {
@@ -210,13 +208,14 @@ export function ProjectsPanel({
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<{ failed: boolean; words: string } | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
-  const panel = useKeepFocus<HTMLElement>(() => heading.current)
+  const panel = useKeepFocus<HTMLDivElement>((root) => heading.current ?? root)
   const project = list?.find((entry) => entry.id === shown) ?? null
 
   useEffect(() => {
     void store.loadProjects()
   }, [store])
-  useEffect(() => heading.current?.focus(), [shown])
+  // The project's name if one is shown, or the section itself.
+  useEffect(() => (heading.current ?? panel.current)?.focus({ preventScroll: true }), [shown, panel])
 
   const show = (id: string | null) => {
     setStatus(null)
@@ -253,24 +252,12 @@ export function ProjectsPanel({
   const max = limits?.maxInstructionChars ?? 0
 
   return (
-    <aside
-      ref={panel}
-      className="saved"
-      aria-labelledby="projects-heading" onKeyDown={(e) => {
-        if (e.key !== 'Escape') return
-        // This panel only, not also the one over the message box.
-        e.stopPropagation()
-        onClose()
-      }}
-    >
-      <div className="saved-header">
-        <h2 id="projects-heading" className="title" tabIndex={-1} ref={heading}>
-          {project ? nameOf(project) : 'Projects'}
+    <div ref={panel} className="menu-panel" role="group" aria-label="Projects" tabIndex={-1}>
+      {project && (
+        <h2 className="title" tabIndex={-1} ref={heading}>
+          {nameOf(project)}
         </h2>
-        <button type="button" className="button" onClick={onClose}>
-          Close
-        </button>
-      </div>
+      )}
 
       {loadError && (
         <>
@@ -339,16 +326,16 @@ export function ProjectsPanel({
             key, even while Zero Data Retention is on. Instructions are sent to the model with each message.
           </p>
           {list.length === 0 && <p className="message-status">No projects yet.</p>}
-          <ul className="saved-list" aria-label="Projects">
+          <ul className="saved-list picker-list" aria-label="Projects">
             {list.map((entry) => (
               <li key={entry.id}>
-                <button type="button" className="button" onClick={() => show(entry.id)}>
+                <button type="button" onClick={() => show(entry.id)}>
                   {nameOf(entry)}
                 </button>
               </li>
             ))}
           </ul>
-          <h3 className="title">New project</h3>
+          <h2 className="title">New project</h2>
           {full ? (
             <p className="message-status">{PROJECT_REASONS.limit_reached}</p>
           ) : (
@@ -362,6 +349,6 @@ export function ProjectsPanel({
           )}
         </>
       )}
-    </aside>
+    </div>
   )
 }

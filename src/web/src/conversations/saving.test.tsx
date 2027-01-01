@@ -94,7 +94,7 @@ afterEach(() => {
 const toggle = () => screen.getByRole('switch', { name: 'Zero Data Retention', hidden: true })
 const status = () => screen.getByRole('status', { name: 'Save status' })
 const messages = () => screen.getByRole('log', { name: 'Messages' })
-const panel = () => screen.getByRole('complementary', { name: 'Saved conversations' })
+const panel = () => screen.getByRole('group', { name: 'Saved conversations' })
 const click = (user: ReturnType<typeof userEvent.setup>, name: string | RegExp) =>
   user.click(screen.getByRole('button', { name }))
 const says = (text: string) => waitFor(() => expect(status()).toHaveTextContent(text))
@@ -220,7 +220,7 @@ test('a delete from the list that is not confirmed keeps the row and says so', a
   })
 
   await user.click(await within(panel()).findByRole('button', { name: 'Delete Hello' }))
-  expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Saved conversations' })).toBeDisabled()
   release()
 
   expect(await within(panel()).findByRole('alert')).toHaveTextContent('Delete of “Hello” not confirmed.')
@@ -393,8 +393,8 @@ test('the list shows loading, an error with a retry, and empty', async () => {
   await user.click(within(panel()).getByRole('button', { name: 'Try again' }))
   expect(await within(panel()).findByText('No saved conversations.')).toBeInTheDocument()
 
-  await click(user, 'Close')
-  expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('group', { name: 'Saved conversations' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Saved conversations' })).toHaveFocus()
 })
 

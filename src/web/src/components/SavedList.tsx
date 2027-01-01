@@ -11,14 +11,15 @@ const STATES = { saved: '', incomplete: ' · First save did not finish', deletin
 
 const nameOf = (item: Summary) => item.title ?? 'Untitled (title unavailable)'
 
-/** The saved conversations. Loaded only while this panel is open. */
+/** The saved conversations. Loaded only while this section of the menu is open. */
 export function SavedList({
   api,
   store,
   state,
   deleting,
   setDeleting,
-  onClose,
+  onOpened,
+  onFailed,
 }: {
   api: ConversationsApi
   store: ChatStore
@@ -26,15 +27,17 @@ export function SavedList({
   /** The ID being deleted from this list. */
   deleting: string | null
   setDeleting: (id: string | null) => void
-  onClose: () => void
+  /** A chat was opened from here. */
+  onOpened: () => void
+  /** Something here failed, and should be seen even if the menu was closed. */
+  onFailed: () => void
 }) {
   const [items, setItems] = useState<Summary[] | null>(null)
   const [loadError, setLoadError] = useState<Code | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [moved, setMoved] = useState('')
-  const heading = useRef<HTMLHeadingElement>(null)
   const latest = useRef(0)
-  const panel = useKeepFocus<HTMLElement>(() => heading.current)
+  const panel = useKeepFocus<HTMLDivElement>((root) => root)
 
   const load = useCallback(
     () => {
@@ -49,7 +52,7 @@ export function SavedList({
     [api],
   )
 
-  useEffect(() => heading.current?.focus(), [])
+  useEffect(() => panel.current?.focus({ preventScroll: true }), [panel])
   // Again after a save or delete in the open conversation.
   useEffect(() => {
     void load()
@@ -62,7 +65,7 @@ export function SavedList({
       setError(`Couldn't open “${nameOf(item)}”. ${REASONS[code]}`)
       void load()
     } else if (store.getState().id === item.id) {
-      onClose()
+      onOpened()
     }
   }
 
@@ -72,8 +75,10 @@ export function SavedList({
     setDeleting(item.id)
     const code = await store.remove(item.id)
     setDeleting(null)
-    if (code) setError(`Delete of “${nameOf(item)}” not confirmed. ${REASONS[code]}`)
-    else setItems((all) => all?.filter((other) => other.id !== item.id) ?? null)
+    if (code) {
+      setError(`Delete of “${nameOf(item)}” not confirmed. ${REASONS[code]}`)
+      onFailed()
+    } else setItems((all) => all?.filter((other) => other.id !== item.id) ?? null)
     void load()
   }
 
@@ -81,24 +86,7 @@ export function SavedList({
   const projectName = (item: Summary) => state.projects.list?.find((project) => project.id === item.projectId)?.name
 
   return (
-    <aside
-      ref={panel}
-      className="saved"
-      aria-labelledby="saved-heading" onKeyDown={(e) => {
-        if (e.key !== 'Escape') return
-        // This panel only, not also the one over the message box.
-        e.stopPropagation()
-        onClose()
-      }}
-    >
-      <div className="saved-header">
-        <h2 id="saved-heading" className="title" tabIndex={-1} ref={heading}>
-          Saved conversations
-        </h2>
-        <button type="button" className="button" disabled={deleting !== null} onClick={onClose}>
-          Close
-        </button>
-      </div>
+    <div ref={panel} className="menu-panel" role="group" aria-label="Saved conversations" tabIndex={-1}>
       {error && (
         <p className="save-status save-status-failed" role="alert">
           {error}
@@ -170,6 +158,6 @@ export function SavedList({
           </li>
         ))}
       </ul>
-    </aside>
+    </div>
   )
 }
