@@ -165,7 +165,7 @@ Figures, assumptions and caps are in the [cost inventory](cost.md). They are est
 | Daily model check | Usage, **even with no users** | Once a day; `chat_enabled = false` stops it |
 | Web search | Usage beyond the free allowance | Search caps |
 | KMS requests, Lambda, API Gateway, DynamoDB, S3, logs | Usage | Throttles and size limits |
-| Route 53 hosted zone (custom domain only) | Fixed, outside this project's OpenTofu | |
+| Route 53 hosted zone (custom domain only) | Fixed; the zone is created outside this project's OpenTofu | Free inside the CloudFront plan if [attached](../infra/README.md#cover-the-hosted-zone-with-the-plan-310) |
 | WAF web ACL | Free inside the CloudFront plan, **billed if the plan is lost** | [Recovery](../infra/README.md#if-the-subscription-fails) |
 
 Turning chat off does not stop the KMS key charge. An AWS budget only warns; it stops nothing.
