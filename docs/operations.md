@@ -22,6 +22,7 @@ A new checkout first needs the [ignored files](../infra/README.md#using-a-new-ch
 ## Deployment
 
 - **First time:** [Deploy your own copy](../infra/README.md#deploy-your-own-copy).
+- **To a new account in your organization:** [account move](account-move.md) (not tried).
 - **Every time after:** `bash infra/deploy.sh`. [What it checks](../infra/README.md#deploy-or-update); read the plan before typing `yes`.
 - **Answer no** if the plan destroys or replaces the user pool, app client, REST APIs, CloudFront distribution, KMS keys, conversations bucket or a table.
 - **Roll back:** revert on `main` through a pull request, then deploy. This rolls back code, not data.
