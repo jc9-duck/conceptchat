@@ -1,6 +1,7 @@
 // #176: deploy.sh applies nothing while Bedrock model invocation logging is on,
 // or when it cannot tell. #312: it waits for a new API, and a failed check does
-// not skip the model check. It runs a copy of the script against pretend tools, so
+// not skip the model check. It also checks what the deploy does about ignored
+// files and the saved plan (#38). It runs a copy of the script against pretend tools, so
 // no AWS, OpenTofu or npm is used.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -31,7 +32,7 @@ case "$2" in
   output) if [ "$3" = "-raw" ]; then echo https://example.test
     # The model check does not exist until the apply has run.
     elif grep -q ' apply ' "$CALLS"; then echo "$OUTPUTS"; else echo '{}'; fi ;;
-  plan) : >infra/dev/deploy.tfplan; exit "$PLAN_CODE" ;;
+  plan) : >infra/dev/deploy.tfplan; ls -l infra/dev/deploy.tfplan | cut -c1-10 >"$PLAN_MODE"; exit "$PLAN_CODE" ;;
   show) echo "$SHOWN" ;;
 esac`,
   curl: `echo "curl $*" >>"$CALLS"
@@ -44,14 +45,15 @@ esac`,
 }
 
 // Runs `bash infra/deploy.sh --yes` in a pretend checkout.
-function deploy(t, { logging = 'null', awsFails = '', planCode = '2', region = 'eu-west-1', health403s = 0, wait, outputs = {} } = {}) {
+function deploy(t, { logging = 'null', awsFails = '', planCode = '2', region = 'eu-west-1', health403s = 0, wait, outputs = {}, files = [] } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'deploy-test-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   for (const folder of ['bin', 'infra/dev', 'src/api/dist', 'src/web/dist']) {
     mkdirSync(join(root, folder), { recursive: true })
   }
   copyFileSync(script, join(root, 'infra/deploy.sh'))
-  writeFileSync(join(root, 'infra/isolate.sh'), '')
+  writeFileSync(join(root, 'infra/isolate.sh'), 'echo "isolate $*" >>"$CALLS"\n')
+  for (const file of files) writeFileSync(join(root, file), '', { mode: 0o644 })
   writeFileSync(join(root, 'infra/version.mjs'), `console.log('${stamp}')\n`)
   writeFileSync(join(root, 'infra/backend.hcl'), '')
   symlinkSync(process.execPath, join(root, 'bin/node'))
@@ -68,6 +70,7 @@ function deploy(t, { logging = 'null', awsFails = '', planCode = '2', region = '
       PATH: `${join(root, 'bin')}:/usr/bin:/bin`,
       HOME: root,
       CALLS: calls,
+      PLAN_MODE: join(root, 'plan-mode'),
       LOGGING: logging,
       AWS_FAILS: awsFails,
       PLAN_CODE: planCode,
@@ -78,8 +81,10 @@ function deploy(t, { logging = 'null', awsFails = '', planCode = '2', region = '
       ...(wait === undefined ? {} : { DEPLOY_HEALTH_WAIT_SECONDS: wait }),
     },
   })
+  const planMode = join(root, 'plan-mode')
   return {
     ...run,
+    planMode: existsSync(planMode) ? readFileSync(planMode, 'utf8').trim() : '',
     calls: readFileSync(calls, 'utf8'),
     planLeft: existsSync(join(root, 'infra/dev/deploy.tfplan')),
   }
@@ -150,3 +155,49 @@ test('refuses a wait that is not a number, before doing anything', (t) => {
   assert.match(run.stderr, /DEPLOY_HEALTH_WAIT_SECONDS/)
   assert.equal(run.calls, '')
 })
+
+for (const file of [
+  'override.tf',
+  'override.tf.json',
+  'extra_override.tf',
+  'extra_override.tf.json',
+  'override.tofu',
+  'extra_override.tofu.json',
+]) {
+  test(`stops before OpenTofu runs when infra/dev has ${file}`, (t) => {
+    const run = deploy(t, { files: [`infra/dev/${file}`] })
+    assert.equal(run.status, 1, run.stdout)
+    assert.ok(run.stderr.includes(`infra/dev/${file} would change what is applied`), run.stderr)
+    assert.equal(run.calls, '')
+  })
+}
+
+test('ignored files that a normal checkout has do not stop a deploy', (t) => {
+  const run = deploy(t, {
+    files: [
+      'infra/dev/terraform.tfvars',
+      'infra/dev/._extra_override.tf',
+      'src/web/.env.local',
+      'src/web/tsconfig.tsbuildinfo',
+    ],
+  })
+  assert.equal(run.status, 0, run.stderr)
+  assert.ok(applied(run))
+})
+
+test('tells the web build to read no .env files', (t) => {
+  const run = deploy(t)
+  assert.match(run.calls, /^isolate src\/web .*CONCEPTCHAT_DEPLOY_BUILD=1 npm run build$/m)
+})
+
+for (const [name, files] of [
+  ['a new plan', []],
+  ['a plan left by an earlier run', ['infra/dev/deploy.tfplan']],
+]) {
+  test(`${name} is readable only by its owner`, (t) => {
+    const run = deploy(t, { files })
+    assert.equal(run.status, 0, run.stderr)
+    assert.equal(run.planMode, '-rw-------')
+    assert.ok(!run.planLeft)
+  })
+}

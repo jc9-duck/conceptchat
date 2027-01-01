@@ -82,6 +82,11 @@ done
 [ -z "$(git status --porcelain --untracked-files=no)" ] || die "there are uncommitted changes"
 # An untracked file here would be built or applied without having been reviewed.
 [ -z "$(git status --porcelain -- src infra)" ] || die "there are untracked files in src/ or infra/"
+# Git ignores OpenTofu override files, so the checks above miss them, and
+# OpenTofu would load them.
+for file in infra/dev/{override,*_override}.{tf,tofu}{,.json}; do
+  [ ! -e "$file" ] || die "$file would change what is applied without review; move it out of infra/dev"
+done
 
 git fetch --quiet origin main
 [ "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ] || die "main does not match origin/main; run: git pull --ff-only"
@@ -153,6 +158,7 @@ echo "Version ${version:-unknown}, commit ${commit:0:7}, committed $commit_date"
   VITE_APP_VERSION="$version" \
   VITE_APP_COMMIT="$commit" \
   VITE_APP_COMMIT_DATE="$commit_date" \
+  CONCEPTCHAT_DEPLOY_BUILD=1 \
   npm run build
 # OpenTofu follows links, with your rights, so a link here could publish any file.
 links="$(find src/api/dist src/web/dist -type l)" || die "could not check the build output"
@@ -162,12 +168,14 @@ printf '%s\n' "$stamp" >src/web/dist/version.json
 
 step "Planning"
 plan=deploy.tfplan
-# A saved plan can contain account details, so never leave it behind.
+# A saved plan can contain secrets and account details, so keep it readable only
+# by you and never leave it behind. An earlier file would keep its permissions.
+rm -f "infra/dev/$plan"
 trap 'rm -f "infra/dev/$plan"' EXIT
 
 # Exit code 0 means no changes, 2 means changes, anything else is an error.
 code=0
-tofu -chdir=infra/dev plan -input=false -detailed-exitcode -out="$plan" || code=$?
+(umask 077 && tofu -chdir=infra/dev plan -input=false -detailed-exitcode -out="$plan") || code=$?
 
 case "$code" in
   0 | 2) ;;
