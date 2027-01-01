@@ -16,6 +16,7 @@ import {
   PutObjectCommand,
   type S3Client,
 } from '@aws-sdk/client-s3'
+import { PREFIX as PROJECT_PREFIX } from '../projects/store'
 import { Refused } from '../session'
 import { isUuid, messagesOf, schemaFor, type Message } from './format'
 import { titleOf, type Limits, type SaveRequest } from './limits'
@@ -59,8 +60,10 @@ interface Entry {
   createdAt: string
   updatedAt: string
   sealed?: Uint8Array
-  /** The project it was started in (#284). A random ID, which may name none. */
+  /** The project it is in (#284). A random ID, which may name none. */
   project?: string
+  /** Moved into or out of a project at some time (#297). */
+  moved?: true
 }
 
 export interface Summary {
@@ -71,12 +74,14 @@ export interface Summary {
   createdAt: string
   updatedAt: string
   projectId?: string
+  /** Replies may have followed a project it is no longer in, so their links are not live. */
+  moved?: true
 }
 
 export type Conversation = Summary & { messages: Message[] }
 
 const objectKey = (store: Store, id: string) => `users/${store.sub}/${id}.json`
-const itemKey = (store: Store, id: string) => ({ sub: { S: store.sub }, id: { S: id } })
+const itemKey = (store: Pick<Store, 'sub'>, id: string) => ({ sub: { S: store.sub }, id: { S: id } })
 const context = (store: Store, id: string) => ({ app: 'openchat', sub: store.sub, id })
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 const isConditionFailure = (error: unknown) => (error as Error)?.name === 'ConditionalCheckFailedException'
@@ -90,6 +95,7 @@ function toEntry(item: Record<string, AttributeValue>): Entry {
     updatedAt: item.updatedAt.S!,
     sealed: item.sealed?.B,
     project: item.project?.S,
+    ...(item.moved && { moved: true as const }),
   }
 }
 
@@ -104,9 +110,10 @@ const summary = (entry: Entry & { state: Exclude<Entry['state'], 'deleted'> }, t
   createdAt: entry.createdAt,
   updatedAt: entry.updatedAt,
   ...(entry.project && { projectId: entry.project }),
+  ...(entry.moved && { moved: true }),
 })
 
-async function getEntry(store: Store, id: string): Promise<Entry | null> {
+async function getEntry(store: Pick<Store, 'dynamo' | 'table' | 'sub'>, id: string): Promise<Entry | null> {
   const { Item } = await store.dynamo.send(
     new GetItemCommand({ TableName: store.table, Key: itemKey(store, id), ConsistentRead: true }),
   )
@@ -375,6 +382,48 @@ export async function save(store: Store, id: string, request: SaveRequest): Prom
   }
 
   return summary({ ...entry, version, state: 'saved', updatedAt }, title)
+}
+
+/**
+ * Puts a saved conversation in a project, or in none (#297). One attribute of
+ * its entry: no content is read or written, so it needs no KMS, and its version
+ * and date stay.
+ */
+export async function move(
+  store: Pick<Store, 'dynamo' | 'table' | 'sub'>,
+  id: string,
+  project: string | null,
+): Promise<{ id: string; projectId?: string }> {
+  if (project) {
+    const { Item } = await store.dynamo.send(
+      new GetItemCommand({ TableName: store.table, Key: itemKey(store, PROJECT_PREFIX + project), ConsistentRead: true }),
+    )
+    if (!Item) throw new Refused(404, 'project_not_found')
+  }
+  try {
+    await store.dynamo.send(
+      new UpdateItemCommand({
+        TableName: store.table,
+        Key: itemKey(store, id),
+        UpdateExpression: project ? 'SET #moved = :moved, #project = :project' : 'SET #moved = :moved REMOVE #project',
+        // Neither creates an entry nor touches one being or already deleted.
+        ConditionExpression: 'attribute_exists(#id) AND #state <> :deleting AND #state <> :deleted',
+        ExpressionAttributeNames: { '#id': 'id', '#state': 'state', '#moved': 'moved', '#project': 'project' },
+        ExpressionAttributeValues: {
+          ':moved': { BOOL: true },
+          ':deleting': { S: 'deleting' },
+          ':deleted': { S: 'deleted' },
+          ...(project && { ':project': { S: project } }),
+        },
+      }),
+    )
+  } catch (error) {
+    if (!isConditionFailure(error)) throw error
+    // Says which: gone, or a delete that has not finished.
+    live(await getEntry(store, id))
+    throw new Refused(409, 'delete_incomplete')
+  }
+  return { id, ...(project && { projectId: project }) }
 }
 
 /**

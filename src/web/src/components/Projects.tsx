@@ -5,6 +5,7 @@ import { projectOf, searchOn, type ChatStore, type Snapshot } from '../chat/stor
 import { visible } from '../chat/tools'
 import type { Code, ConversationsApi, Project, Summary } from '../conversations/api'
 import { PROJECT_REASONS, REASONS } from '../conversations/messages'
+import { MoveChat } from './MoveChat'
 import { useKeepFocus } from './useKeepFocus'
 
 const NAME_CHARS = 60
@@ -106,6 +107,9 @@ function ProjectChats({
 }) {
   const [items, setItems] = useState<Summary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [moved, setMoved] = useState('')
+  // Counts moves made here, to load the list again after each.
+  const [moves, setMoves] = useState(0)
 
   // Again after a save or delete in the open conversation.
   useEffect(() => {
@@ -118,7 +122,7 @@ function ProjectChats({
     return () => {
       current = false
     }
-  }, [api, project, state.saved, state.id])
+  }, [api, project, state.saved, state.id, moves])
 
   const open = async (item: Summary) => {
     setError(null)
@@ -135,6 +139,9 @@ function ProjectChats({
           {error}
         </p>
       )}
+      <p className={moved ? 'save-status' : 'visually-hidden'} role="status">
+        {moved}
+      </p>
       {!error && items === null && <p className="message-status">Loading…</p>}
       {items?.length === 0 && (
         <p className="message-status">No saved chats. A chat is listed here once it is saved.</p>
@@ -159,6 +166,19 @@ function ProjectChats({
                 >
                   Open
                 </button>
+              )}
+              {item.state === 'saved' && (
+                <MoveChat
+                  store={store}
+                  state={state}
+                  item={item}
+                  name={title}
+                  disabled={state.busy !== null}
+                  onMoved={(words) => {
+                    setMoved(words)
+                    setMoves((count) => count + 1)
+                  }}
+                />
               )}
             </li>
           )

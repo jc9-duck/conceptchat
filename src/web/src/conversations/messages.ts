@@ -5,6 +5,7 @@ export const REASONS: Record<Code, string> = {
   unauthorized: 'Your sign-in has expired. Sign out, then sign in again.',
   saving_unavailable: "Saving isn't available for this account.",
   not_found: 'That conversation no longer exists.',
+  project_not_found: 'That project no longer exists.',
   version_conflict: 'It was changed on another device or tab.',
   delete_incomplete: 'A delete of this conversation has not finished.',
   limit_reached: 'A limit on saved conversations or saves is reached. Delete one, or start a new chat.',

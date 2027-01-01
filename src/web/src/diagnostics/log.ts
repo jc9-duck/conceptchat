@@ -39,6 +39,7 @@ const CODES = [
   'network',
   'not_found',
   'not_verified',
+  'project_not_found',
   'saving_unavailable',
   'throttled',
   'timeout',

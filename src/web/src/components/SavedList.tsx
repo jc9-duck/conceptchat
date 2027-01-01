@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChatStore, Snapshot } from '../chat/store'
 import type { Code, ConversationsApi, Summary } from '../conversations/api'
 import { REASONS } from '../conversations/messages'
+import { MoveChat } from './MoveChat'
 import { useKeepFocus } from './useKeepFocus'
 
 const STATES = { saved: '', incomplete: ' · First save did not finish', deleting: ' · Delete did not finish' }
@@ -28,6 +29,7 @@ export function SavedList({
   const [items, setItems] = useState<Summary[] | null>(null)
   const [loadError, setLoadError] = useState<Code | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [moved, setMoved] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
   const latest = useRef(0)
   const panel = useKeepFocus<HTMLElement>(() => heading.current)
@@ -110,6 +112,10 @@ export function SavedList({
           </button>
         </>
       )}
+      {/* Always present, so that a new message is announced. */}
+      <p className={moved ? 'save-status' : 'visually-hidden'} role="status">
+        {moved}
+      </p>
       {!loadError && items === null && <p className="message-status">Loading…</p>}
       {!loadError && items?.length === 0 && <p className="message-status">No saved conversations.</p>}
       <ul className="saved-list">
@@ -142,6 +148,19 @@ export function SavedList({
             >
               {deleting === item.id ? 'Deleting…' : 'Delete'}
             </button>
+            {item.state === 'saved' && (
+              <MoveChat
+                store={store}
+                state={state}
+                item={item}
+                name={nameOf(item)}
+                disabled={busy}
+                onMoved={(words) => {
+                  setMoved(words)
+                  void load()
+                }}
+              />
+            )}
           </li>
         ))}
       </ul>

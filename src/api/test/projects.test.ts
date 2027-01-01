@@ -202,7 +202,7 @@ describe('a chat in a project', () => {
   test('keeps the project from its first save, and survives its deletion', async () => {
     await add(A)
     expect((await save({ version: 0, messages, projectId: A })).body.projectId).toBe(A)
-    // A later save cannot move it, and one that says nothing keeps it.
+    // A later save does not move it, and one that says nothing keeps it.
     await save({ version: 1, messages, projectId: B })
     await save({ version: 2, messages })
     expect(await chats()).toEqual([expect.objectContaining({ id: CHAT, projectId: A })])
@@ -222,6 +222,71 @@ describe('a chat in a project', () => {
 
   test('refuses a project ID that is not one', async () => {
     expect((await save({ version: 0, messages, projectId: 'x' })).status).toBe(400)
+  })
+})
+
+describe('moving a saved chat (#297)', () => {
+  const conversation = '/conversations/{id}'
+  const messages = [{ role: 'user', parts: [{ type: 'text', text: 'hi' }] }]
+  const save = (body: object) => api('PUT', { id: CHAT, resource: conversation, body })
+  const move = (projectId: string | null, sub?: string) => api('PUT', { sub, id: CHAT, resource: conversation, body: { projectId } })
+  const read = () => api('GET', { id: CHAT, resource: conversation })
+
+  test('into a project, to another, and out, without touching what is saved', async () => {
+    await add(A)
+    await add(B)
+    await save({ version: 0, messages })
+    const before = (await read()).body
+    expect(before.moved).toBeUndefined()
+
+    const calls = aws.calls.length
+    expect(await move(A)).toEqual({ status: 200, body: { id: CHAT, projectId: A } })
+    // No object or key is used.
+    expect(aws.calls.slice(calls)).toEqual(['AssumeRoleWithWebIdentity', 'GetItem', 'UpdateItem'])
+    expect((await read()).body).toEqual({ ...before, projectId: A, moved: true })
+    expect((await move(B)).body).toEqual({ id: CHAT, projectId: B })
+    expect((await move(null)).body).toEqual({ id: CHAT })
+    expect((await read()).body).toEqual({ ...before, moved: true })
+
+    // The next save builds on the same version and leaves it where it was put.
+    await move(A)
+    expect((await save({ version: 1, messages, projectId: B })).status).toBe(200)
+    expect((await read()).body).toMatchObject({ version: 2, projectId: A, moved: true })
+  })
+
+  test('only one’s own chat, into one’s own project', async () => {
+    await add(A)
+    await add(B, fields, 'bob')
+    await save({ version: 0, messages })
+    expect(await move(B)).toEqual({ status: 404, body: { code: 'project_not_found' } })
+    expect(await move(B, 'bob')).toEqual({ status: 404, body: { code: 'not_found' } })
+    expect(aws.items.get(`alice/${CHAT}`)!.project).toBeUndefined()
+    expect(aws.items.has(`bob/${CHAT}`)).toBe(false)
+  })
+
+  test('neither creates a chat nor brings back a deleted one', async () => {
+    await add(A)
+    expect((await move(A)).status).toBe(404)
+    expect(aws.items.has(`alice/${CHAT}`)).toBe(false)
+    await save({ version: 0, messages })
+    await api('DELETE', { id: CHAT, resource: conversation })
+    expect((await move(null)).status).toBe(404)
+    expect(aws.items.get(`alice/${CHAT}`)!.state).toEqual({ S: 'deleted' })
+  })
+
+  test('says when a delete has not finished', async () => {
+    await save({ version: 0, messages })
+    aws.state.fail = 'ListObjectVersions'
+    await api('DELETE', { id: CHAT, resource: conversation })
+    aws.state.fail = undefined
+    expect(await move(null)).toEqual({ status: 409, body: { code: 'delete_incomplete' } })
+  })
+
+  test('takes the project and nothing else', async () => {
+    for (const body of [{ projectId: 'x' }, { projectId: A, messages }, { projectId: A, version: 1 }, {}]) {
+      expect((await api('PUT', { id: CHAT, resource: conversation, body })).status).toBe(400)
+    }
+    expect(aws.calls).toEqual([])
   })
 })
 
