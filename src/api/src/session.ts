@@ -20,30 +20,49 @@ export interface Credentials {
   sessionToken: string
 }
 
-/** The sub claim of an ID token. Not verified here: STS verifies the signature. */
-export function subjectOf(token: string): unknown {
+/** The claim the pre-token function adds for an invited user (#234). */
+export const SLOT_CLAIM = 'https://aws.amazon.com/tags/principal_tags/openchat_slot'
+
+/** An ID token's claims. Not verified here: STS verifies the signature. */
+function claimsOf(token: string | undefined): Record<string, unknown> | undefined {
   try {
-    return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')).sub
+    const claims: unknown = JSON.parse(Buffer.from(token!.split('.')[1], 'base64url').toString('utf8'))
+    return typeof claims === 'object' && claims !== null ? (claims as Record<string, unknown>) : undefined
   } catch {
     return undefined
   }
 }
 
+export const subjectOf = (token: string): unknown => claimsOf(token)?.sub
+
 export const idTokenOf = (headers: Record<string, string | undefined> | null | undefined) =>
   Object.entries(headers ?? {}).find(([name]) => name.toLowerCase() === 'x-id-token')?.[1]
 
-/**
- * The caller's KMS key, from the server's own map. Null if there is none.
- * hasOwn, so that no sub can match something inherited from Object.
- */
-export function keyFor(raw: string | undefined, sub: string): string | null {
+/** hasOwn, so that no name can match something inherited from Object. */
+function lookUp(raw: string | undefined, name: string): string | null {
   try {
     const keys = JSON.parse(raw ?? '') as Record<string, unknown>
-    const key = Object.hasOwn(keys, sub) ? keys[sub] : null
+    const key = Object.hasOwn(keys, name) ? keys[name] : null
     return typeof key === 'string' && key !== '' ? key : null
   } catch {
     return null
   }
+}
+
+/**
+ * The caller's KMS key, from the server's own maps. Null if there is none.
+ *
+ * A mapped sub comes first (USER_KEYS). Otherwise, for an invited user, the
+ * slot tag in the caller's ID token picks it (SLOT_KEYS). The tag is read
+ * unverified, only to choose a key: STS verifies the token, and the key's
+ * policy allows only sessions that carry that tag.
+ */
+export function keyFor(env: Record<string, string | undefined>, sub: string, idToken: string | undefined): string | null {
+  const mapped = lookUp(env.USER_KEYS, sub)
+  if (mapped) return mapped
+  const claims = claimsOf(idToken)
+  const slot = claims?.sub === sub ? claims[SLOT_CLAIM] : undefined
+  return typeof slot === 'string' ? lookUp(env.SLOT_KEYS, slot) : null
 }
 
 /** Without this token nothing works. A `policy` narrows the session further. */

@@ -35,14 +35,14 @@ Each row is what the OpenTofu grants. "Own logs" means `logs:CreateLogStream` an
 
 | Principal | May do |
 | --- | --- |
-| `/health`, `/me`, saved-conversations and pre-sign-up functions | Own logs |
+| `/health`, `/me`, saved-conversations, pre-sign-up and pre-token functions | Own logs |
 | Model list function | Own logs; `GetItem` on the model list and budget tables |
 | Chat function | Own logs; stream from the approved model families; `GetItem` on the model list; `UpdateItem` on the count, budget and usage record tables (none on the last in `strict` mode); invoke the one Gateway, if tools or search are on |
 | Model check | Own logs; stream from the same families; `bedrock:ListFoundationModels` (`*`, AWS offers no narrower resource); `GetItem` and `PutItem` on the model list |
 | Its schedule | Invoke the model check; trusted only for this account's default schedule group |
 | Gateway role | Nothing, or `InvokeWebSearch` on AWS's search tool; trusted only for this account and Gateway name |
-| Signed-in user's role | S3 and DynamoDB under the token's own `sub` only; trusted only for this app's ID tokens from mapped users |
-| Each user's KMS key | The account may administer it but not use it; only the role above, with the owner's `sub`, may encrypt and decrypt |
+| Signed-in user's role | S3 and DynamoDB under the token's own `sub` only; trusted only for this app's ID tokens from mapped users, or tagged with an invited slot (#234, added after this review) |
+| Each user's KMS key | The account may administer it but not use it; only the role above, with the owner's `sub` (or, for an unpinned invited slot, its session tag, #234) may encrypt and decrypt |
 | API Gateway logging role | AWS's managed policy, for every API in the account and Region (AWS requires one account-wide role) |
 
 Functions are invoked only by their own API routes, user pool or schedule. No IAM users or access keys are created.

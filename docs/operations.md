@@ -83,7 +83,7 @@ rm infra/dev/rotate.tfplan
 
 ## KMS keys
 
-One key per user slot, named `alias/openchat-dev-<slot>` (`user-1` and `user-2` by default). A key you brought yourself is managed in its own account.
+One key per user slot, named `alias/openchat-dev-<slot>` (`user-1` and `user-2` by default, plus one for each [invited user](../infra/README.md#invite-a-user-so-they-can-save-at-once-234)). A key you brought yourself is managed in its own account.
 
 **Rotation** is automatic and yearly (`enable_key_rotation`). Saved data needs no change: KMS keeps the old key material and uses it to decrypt. Rotation does not re-encrypt anything, so it does not help after data has been read. The key policy does not allow on-demand rotation. There is no supported way to move a user's saved data to a new key.
 
@@ -127,7 +127,7 @@ Do the steps in this order.
 
 3. **Stop a new account:** take their address out of `allowed_sign_in_emails` and deploy ([Removing access](../infra/README.md#removing-access)).
 
-4. **If they could save and you distrust them:** in `conversation_users`, leave their slot but remove its `sub` (`"user-2" = {}`), and deploy. Their key can then be used by nobody, including sessions already open. Their data stays.
+4. **If they could save and you distrust them:** in `conversation_users`, leave their slot but remove its `sub` (`"user-2" = {}`), and if it is in `invited_users` set that address to `null` (or they are let back in by tag), and deploy. Their key can then be used by nobody, including sessions already open. Their data stays.
 
 **What lags.** Tokens already issued keep working at the API for up to 15 minutes. AWS credentials they obtained directly with their ID token ([ADR 0001](adr/0001-zero-data-retention.md)) last up to an hour; they reach only their own data, and step 4 cuts off the key.
 
@@ -165,7 +165,7 @@ A leaked AWS session or key is the most serious case: it can change everything a
 | Source | Holds | Kept |
 | --- | --- | --- |
 | `/aws/apigateway/openchat-dev-web` and `-local` | Request time, route, status. No addresses or users | 14 days |
-| `/aws/lambda/openchat-dev-api-*`, `/aws/lambda/openchat-dev-pre-sign-up`, `/aws/lambda/openchat-dev-model-check` | Fixed codes. No content | 14 days |
+| `/aws/lambda/openchat-dev-api-*`, `/aws/lambda/openchat-dev-pre-sign-up`, `/aws/lambda/openchat-dev-pre-token`, `/aws/lambda/openchat-dev-model-check` | Fixed codes. No content | 14 days |
 | CloudTrail event history | Management changes, and KMS key use | 90 days |
 | [`npm run usage`](../infra/README.md#usage-records-254) | Who used which model, when, and the estimated cost | 90 days per reply |
 
@@ -186,7 +186,7 @@ Figures, assumptions and caps are in the [cost inventory](cost.md). They are est
 
 | Driver | Kind | What limits it |
 | --- | --- | --- |
-| KMS keys, one per user slot | **Fixed**, each month from creation, used or not; more after the first two rotations | Number of slots. Not billed while pending deletion |
+| KMS keys, one per user slot | **Fixed**, each month from creation, used or not; more after the first two rotations | Number of slots, capped by `max_user_keys`. Not billed while pending deletion |
 | Bedrock tokens | Usage, and the largest variable cost ([worst month](cost.md#worst-month-at-the-cap)) | Chat caps, per-account budgets, the model price limit |
 | Daily model check | Usage, **even with no users** | Once a day; `chat_enabled = false` stops it |
 | Web search | Usage beyond the free allowance | Search caps |

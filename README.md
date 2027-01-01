@@ -148,6 +148,7 @@ The first release is intentionally bounded: responsive text chat for a few appro
 | [One-time spending budget per account](infra/README.md#spending-budgets-228) (#228), and up to 10 sign-in accounts | Deployed on 2026-12-31 (version 0.51.0); a refusal and the amount taken have not been checked live |
 | [Usage records without content](docs/data-kept.md), with cost per conversation (#254) | Deployed on 2026-12-30 (version 0.50.1). Its [checks](infra/README.md#usage-records-254) are not recorded |
 | [Generated conversation titles](https://github.com/jc9-duck/conceptchat/issues/56) and renaming | Built, not deployed or tried live |
+| [Saving at first sign-in for invited users](infra/README.md#invite-a-user-so-they-can-save-at-once-234) (#234) | Built, not deployed or tried live |
 | Deployment from GitHub Actions | Planned |
 
 To run, revoke access, respond to an incident, or remove a deployment, see the [operations guide](docs/operations.md) (not yet rehearsed, [#40](https://github.com/jc9-duck/conceptchat/issues/40)).

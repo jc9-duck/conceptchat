@@ -15,7 +15,7 @@ ConceptChat exists to show the difference between a consumer chat that keeps his
 - *Rejected: the function role holds the access.* Separation would rest on code alone, and a bug or a forged event could reach another user (the confused deputy problem).
 - *Rejected: a role per user.* It adds roles without adding separation: the key and data policies already test `sub`.
 
-**One KMS key per user, and a user may bring one.** OpenTofu creates keys by default. A slot may instead name an existing key, including one in another account, which its owner can disable. Bringing your own key is optional. For new users the owner has chosen one key each, created by [automated onboarding](../automatic-user-setup-design.md) (#234). It is not built, and this ADR changes when it is.
+**One KMS key per user, and a user may bring one.** OpenTofu creates keys by default. A slot may instead name an existing key, including one in another account, which its owner can disable. Bringing your own key is optional. A person invited by address gets a key at invite time, before their `sub` exists (#234, [design](../automatic-user-setup-design.md)). Until their slot is pinned to their `sub`, their key's policy tests a slot tag that our sign-in function puts in their ID token, not their `sub`. The owner accepted this on 2027-01-01.
 
 **Versioned storage with Object Lock in governance mode.** A save adds a version and never alters one. The bucket and table refuse writes and deletes from anyone but a signed-in user's session, administrators included. The owner can still delete every version, so that turning Zero Data Retention back on works.
 
@@ -44,6 +44,7 @@ ConceptChat exists to show the difference between a consumer chat that keeps his
 ## Consequences
 
 - **A delete cannot be undone**, and a lost or deleted key makes its conversations unreadable for good.
+- **For an invited, unpinned user one AWS check tests their `sub` instead of two (#234).** The data role's policy still limits S3 and DynamoDB to the token's `sub`. A faulty or altered sign-in function could give one invited person another's slot, and so the use of their key, but not their data. It cannot open a mapped user's key. Pinning restores the `sub` check.
 - **Versioning is not a backup.** It keeps history until the conversation is deleted, then keeps only the marker above.
 - **A save that races a delete can leave an encrypted version behind for a while ([#180](https://github.com/jc9-duck/conceptchat/issues/180)).** The save writes its version first, so if the delete has already finished, and the function then stops or cannot remove it, the version stays. Loading the saved list removes anything stored under a deleted ID. Until the user next does that it stays in S3, unlisted and unreadable in the app. It is not swept for a conversation deleted before markers existed; repeating `DELETE` for its ID does that.
 - Deleting an ID that was never saved leaves a marker too, so a user can add markers without limit, among their own entries only.

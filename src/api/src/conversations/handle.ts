@@ -39,10 +39,10 @@ export async function handleConversations(event: APIGatewayProxyEvent, deps: Dep
     const identity = readIdentity(event.requestContext.authorizer?.claims, env.CLIENT_ID)
     if (!identity) throw new Refused(401, 'unauthorized')
 
-    const keyArn = keyFor(env.USER_KEYS, identity.sub)
+    const idToken = idTokenOf(event.headers)
+    const keyArn = keyFor(env, identity.sub, idToken)
     if (!keyArn) throw new Refused(403, 'saving_unavailable')
 
-    const idToken = idTokenOf(event.headers)
     if (!idToken || subjectOf(idToken) !== identity.sub) throw new Refused(401, 'unauthorized')
 
     const limits: Limits = {

@@ -10,7 +10,27 @@ locals {
   # Without "https://". IAM names token claims "<this>:sub" and "<this>:aud".
   issuer_host = var.enable_cognito ? "cognito-idp.${var.aws_region}.amazonaws.com/${aws_cognito_user_pool.main[0].id}" : ""
 
-  conversation_slots = var.enable_cognito ? var.conversation_users : {}
+  # #234: invited slot => address. Slot names are not personal data; the
+  # addresses are, so only the names lose the sensitive mark.
+  invited       = var.enable_cognito ? var.invited_users : {}
+  invited_slots = nonsensitive(toset(keys(local.invited)))
+  # Slots that still have an address. A null one belongs to a removed person.
+  invited_listed = nonsensitive(toset([for slot, email in local.invited : slot if email != null]))
+
+  # An invited slot needs no conversation_users entry.
+  conversation_slots = {
+    for slot in setunion(keys(var.conversation_users), local.invited_slots) : slot => {
+      sub         = try(var.conversation_users[slot].sub, null)
+      kms_key_arn = try(var.conversation_users[slot].kms_key_arn, null)
+    } if var.enable_cognito
+  }
+
+  # Slots whose key is checked against the tag in the sign-in token: invited,
+  # not yet pinned to a sub, and with a key from here.
+  tag_slots = toset([
+    for slot in local.invited_listed : slot
+    if local.conversation_slots[slot].sub == null && local.conversation_slots[slot].kms_key_arn == null
+  ])
 
   # Slot => sub, for users who have signed in and been mapped.
   conversation_subs = { for slot, user in local.conversation_slots : slot => user.sub if user.sub != null }
@@ -59,6 +79,11 @@ locals {
     INSTRUCTION_MAX_CHARS = tostring(var.instruction_max_chars)
   } : {}
 
+  # #234: which key each invited slot's tag means. Absent with nobody invited.
+  slot_keys_environment = length(local.tag_slots) > 0 ? {
+    SLOT_KEYS = jsonencode({ for slot in local.tag_slots : slot => local.conversation_key_arns[slot] })
+  } : {}
+
   conversation_resources = {
     for pair in setproduct(keys(local.apis), keys(local.conversation_paths)) :
     "${pair[0]}/${pair[1]}" => { api = pair[0], path = pair[1] }
@@ -95,7 +120,7 @@ resource "aws_iam_role" "conversation_data" {
   # placeholder matches no sub.
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
+    Statement = concat([{
       Effect    = "Allow"
       Principal = { Federated = aws_iam_openid_connect_provider.cognito[0].arn }
       Action    = "sts:AssumeRoleWithWebIdentity"
@@ -105,7 +130,21 @@ resource "aws_iam_role" "conversation_data" {
           "${local.issuer_host}:sub" = length(local.conversation_subs) > 0 ? values(local.conversation_subs) : ["unmapped"]
         }
       }
-    }]
+      }],
+      # #234: or an ID token tagged with an invited slot. What the session may
+      # reach is still limited to its own sub by the role's policy below.
+      length(local.tag_slots) == 0 ? [] : [{
+        Effect    = "Allow"
+        Principal = { Federated = aws_iam_openid_connect_provider.cognito[0].arn }
+        Action    = ["sts:AssumeRoleWithWebIdentity", "sts:TagSession"]
+        Condition = {
+          StringEquals = {
+            "${local.issuer_host}:aud"     = aws_cognito_user_pool_client.web[0].id
+            "aws:RequestTag/openchat_slot" = sort(local.tag_slots)
+          }
+        }
+      }]
+    )
   })
 }
 
@@ -218,6 +257,18 @@ resource "aws_kms_key" "conversation" {
         Condition = {
           StringEquals = { "${local.issuer_host}:sub" = local.conversation_subs[each.key] }
         }
+      }] : [],
+      # #234: an invited slot not yet pinned to a sub. Only a session that
+      # carries this slot's tag, which the pre-token function sets.
+      contains(local.tag_slots, each.key) ? [{
+        Sid       = "InvitedSlotSessionOnly"
+        Effect    = "Allow"
+        Principal = { AWS = aws_iam_role.conversation_data[0].arn }
+        Action    = ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey", "kms:DescribeKey"]
+        Resource  = "*"
+        Condition = {
+          StringEquals = { "aws:PrincipalTag/openchat_slot" = each.key }
+        }
       }] : []
     )
   })
@@ -225,6 +276,33 @@ resource "aws_kms_key" "conversation" {
   # Deleting a key makes everything it encrypted unreadable for good.
   lifecycle {
     prevent_destroy = true
+
+    # #234: every key costs money each month, used or not.
+    precondition {
+      condition     = length(local.conversation_own_keys) <= var.max_user_keys
+      error_message = "conversation_users and invited_users name more slots than max_user_keys allows (see docs/cost.md)."
+    }
+  }
+}
+
+# #234: remembers the first address of each invited slot, so that a used slot,
+# and its key, is never given to someone else. Removing a person keeps the line
+# in invited_users with a null address. See infra/README.md.
+resource "terraform_data" "invited_slot" {
+  for_each = local.invited_slots
+
+  input = local.invited[each.key] == null ? null : sha256(lower(local.invited[each.key]))
+
+  lifecycle {
+    ignore_changes  = [input]
+    prevent_destroy = true
+
+    postcondition {
+      condition = nonsensitive(
+        self.output == null || local.invited[each.key] == null ? true : self.output == sha256(lower(local.invited[each.key]))
+      )
+      error_message = "This invited_users slot belonged to another address. Use a new slot name (see infra/README.md)."
+    }
   }
 }
 
@@ -368,6 +446,18 @@ resource "aws_s3_bucket_policy" "conversations" {
         Action    = "s3:PutObject"
         Resource  = "${aws_s3_bucket.conversations[0].arn}/users/${sub}/*"
         Condition = { ArnNotEquals = { "s3:x-amz-server-side-encryption-aws-kms-key-id" = local.conversation_key_arns[slot] } }
+      }],
+      # #234: the same for an invited slot, by its session tag.
+      [for slot in sort(local.tag_slots) : {
+        Sid       = "DenyOtherKeyInvited${replace(slot, "-", "")}"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:PutObject"
+        Resource  = "${aws_s3_bucket.conversations[0].arn}/*"
+        Condition = {
+          StringEquals = { "aws:PrincipalTag/openchat_slot" = slot }
+          ArnNotEquals = { "s3:x-amz-server-side-encryption-aws-kms-key-id" = local.conversation_key_arns[slot] }
+        }
       }],
       # Nobody else may write or remove, account administrators included.
       # Teardown removes this statement: see infra/README.md.
@@ -527,7 +617,7 @@ resource "aws_lambda_function" "conversations" {
   source_code_hash = data.archive_file.conversations[0].output_base64sha256
 
   environment {
-    variables = merge(local.user_data_environment, {
+    variables = merge(local.user_data_environment, local.slot_keys_environment, {
       CLIENT_ID          = aws_cognito_user_pool_client.web[0].id
       BUCKET             = aws_s3_bucket.conversations[0].bucket
       MAX_CONVERSATIONS  = tostring(var.conversation_max_count)

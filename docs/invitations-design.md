@@ -1,6 +1,6 @@
 # Invitations and access requests (#238): design
 
-**Status: proposed. Nothing is built.** AWS, Google and OpenTofu pages were read on 2026-12-29. Nothing was run against AWS or Google. See [Unverified](#unverified).
+**Status: proposed. Stages 1 and 2 of the [build order](#staged-build-order) are built (#234), with the invite list in `terraform.tfvars`; nothing else is.** AWS, Google and OpenTofu pages were read on 2026-12-29. Nothing was run against AWS or Google. See [Unverified](#unverified).
 
 It builds on [option D](automatic-user-setup-design.md) (#234): one key for each person, guarded by a tag our sign-in code adds. The owner [chose one key per person, set up automatically](https://github.com/jc9-duck/conceptchat/issues/234), starting with a one-account test of the tag.
 

@@ -36,7 +36,7 @@ export async function openReader(
   sub: string,
   idToken: string,
 ): Promise<Reader> {
-  const keyArn = keyFor(env.USER_KEYS, sub)
+  const keyArn = keyFor(env, sub, idToken)
   const { TABLE: table, TABLE_ARN: tableArn, MEMORY_SIGNING_KEY: signingKey } = env
   if (!keyArn || !table || !tableArn || !signingKey) throw new Error('not configured')
   const credentials = await userCredentials(deps.sts, {

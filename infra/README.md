@@ -455,7 +455,7 @@ Do not paste callback addresses, tokens, user details, or your addresses into is
 
 Removing an address from the list does **not** affect a user who already exists. To stop their spending at once, without a deploy, [remove their budget](#spending-budgets-228). To remove one:
 
-1. Remove the address from `allowed_sign_in_emails` and apply, so the user cannot be created again. The list cannot be empty; to remove everyone, set `local.sign_in_allowed` to `false` instead.
+1. Remove the address from `allowed_sign_in_emails` (for an [invited](#invite-a-user-so-they-can-save-at-once-234) user, follow **Remove someone** there) and apply, so the user cannot be created again. The list cannot be empty; to remove everyone, set `local.sign_in_allowed` to `false` instead.
 2. In the Cognito console, open the user, choose **Disable user access**, then **Sign out** of all sessions. A disabled user cannot sign in. Sign-out stops their refresh tokens.
 3. A service that checks tokens locally still accepts an already-issued access or ID token until it expires (at most 15 minutes). AWS credentials the user obtained directly with their ID token last up to an hour, and reach only their own data ([more](../docs/operations.md#revoking-a-user)).
 
@@ -816,9 +816,11 @@ The list shows names and addresses: keep it out of Git, issues, and chat.
 
 ### Add a tester
 
-1. Add their Google address to `allowed_sign_in_emails` in the ignored `infra/dev/terraform.tfvars` (at most 10, yours included).
-2. `bash infra/deploy.sh`, with your Google values loaded as [above](#plan-and-apply). Expect a change to the pre-sign-up function's settings, and nothing destroyed.
-3. Send them the site's address. They sign in with that Google account and get USD 5 at their first message. **Chat only:** without a [`conversation_users` slot](#saved-conversations-139) they have no key, so nothing of theirs is saved, no key is billed, and the app says saving isn't available.
+1. Choose one, in the ignored `infra/dev/terraform.tfvars` (10 addresses at most, yours included):
+   - **Chat and saving (#234):** add a line to `invited_users` with a slot nobody has had, such as `"user-3" = "<their address>"`. The slot gets a KMS key, about [USD 1 a month](../docs/cost.md). An unused slot such as `user-2` can be given this way, and its key is already billed.
+   - **Chat only:** add their address to `allowed_sign_in_emails`. No key, so nothing of theirs is saved, and the app says saving isn't available.
+2. `bash infra/deploy.sh`, with your Google values loaded as [above](#plan-and-apply). Expect [the changes of an invite](#invite-a-user-so-they-can-save-at-once-234), and nothing destroyed.
+3. Send them the site's address. They sign in with that Google account and get USD 5 at their first message.
 4. To give a different amount, take their `sub` from the list above (they appear after their first sign-in) and `set` it.
 
 ### Commands
@@ -980,9 +982,40 @@ Add names to check your own: `npm run domains:check -- example.org`. They are se
 
 [`dev/conversations.tf`](dev/conversations.tf): one KMS key per user, a versioned S3 bucket with Object Lock (a lifecycle rule removes uploads left unfinished for 7 days, and no saved object), a DynamoDB table, a role that only a signed-in user's ID token can unlock, and one function behind [`/conversations`](../src/api/README.md#saved-conversations). Design and limits of the protection: [ADR 0001](../docs/adr/0001-zero-data-retention.md). Applied by the owner and [tested live](#live-smoke-test) on 2026-12-27. The web app's toggle and list were deployed the same day, and the owner confirmed that saving works. The full [browser check](#check-the-web-app) is not recorded.
 
+### Invite a user so they can save at once (#234)
+
+```hcl
+invited_users = {
+  "user-3" = "<their Google address>"
+}
+```
+
+One deploy. The plan should show: a new KMS key and alias (none for a slot that already has a key), a `terraform_data.invited_slot`, new statements in the data role's trust policy, that key's policy and the bucket policy, changed settings on the chat, conversations, pre-sign-up and pre-token functions, and the user pool gaining the pre-token trigger. **Statements for users already mapped by `sub` must not change, and nothing may be destroyed or replaced** (the APIs' deployment resources aside).
+
+Their key is checked against a tag that the [pre-token function](dev/functions/pre-token.mjs) adds to their sign-in token, not against their `sub`. That is [weaker than for a mapped user](../docs/adr/0001-zero-data-retention.md#consequences). Saving needs them to sign in after the deploy; someone already signed in gets the tag within 15 minutes.
+
+**The first deploy after #234, with nobody invited,** adds only the pre-token function, its role, log group and permission, and updates the functions' code and the API deployments. Do that before your first invite, so the permission for Cognito exists before the trigger is attached. Do not do both in one apply: for a few seconds sign-in and token refresh could fail for everyone.
+
+**Pin a user (optional, restores the `sub` check).** At any later deploy, put their `sub` in **the same slot**, and leave their `invited_users` line:
+
+```hcl
+conversation_users = {
+  "user-1" = { sub = "<your sub>" }
+  "user-3" = { sub = "<their sub>" }
+}
+```
+
+Check the slot and the `sub` before applying. A `sub` put under another slot gets that slot's key, and what they saved cannot be read until it is moved back. Saving may be refused for up to 15 minutes after the apply, until their token is refreshed.
+
+**Remove someone.** Set their line to `"user-3" = null`, remove their `sub` from `conversation_users` if you pinned them (keep the slot there as `"user-3" = {}`), deploy, then disable them in Cognito ([Removing access](#removing-access)). Do both edits: with a `sub` they keep their key, and with an address and no `sub` they are tagged again. Their key and data stay, and the key bills until you delete it by hand.
+
+**Never delete an `invited_users` line or reuse a slot**, also not one used by a `sub` before. The plan refuses another address in an invited slot. If you mistyped an address **before that person signed in**, run `tofu -chdir=infra/dev state rm 'terraform_data.invited_slot["user-3"]'`, correct it, and deploy.
+
+A bring-your-own-key slot still needs the `sub`. `max_user_keys` (10) limits the slots with a key, removed people included.
+
 ### Map the users to keys
 
-**Each user who should be able to save needs a `conversation_users` entry that names their `sub`,** including anyone added to the sign-in allowlist later. A key is usable only once its slot names one. Sign in on your site, open developer tools, reload, and copy `sub` from the response of the `me` request. Add it to the ignored `infra/dev/terraform.tfvars`:
+**Your own account, and anyone not [invited](#invite-a-user-so-they-can-save-at-once-234), needs a `conversation_users` entry that names their `sub` to be able to save.** Without an invitation, a key is usable only once its slot names one. Sign in on your site, open developer tools, reload, and copy `sub` from the response of the `me` request. Add it to the ignored `infra/dev/terraform.tfvars`:
 
 ```hcl
 conversation_users = {
@@ -993,7 +1026,7 @@ conversation_users = {
 
 **Without one**, a user can still chat, but nothing of theirs is saved and there is no memory: the API answers `403 saving_unavailable`. In the web app the **Zero Data Retention** switch stays On and is disabled, with "Saving isn't available for this account." beside it, and the Memory button is hidden (#232). If the app could not read the memories for a passing reason, the switch stays usable, and turning it Off then reports the same and turns it back On.
 
-**The second user** gets a key too, which nobody can use. Until mapped they are in that state. After their first sign-in, add their `sub` and deploy again. (They can read it the same way, or find the user in the Cognito console.) A [proposed design](../docs/automatic-user-setup-design.md) removes this step (#234); it is not built.
+**The second user** gets a key too, which nobody can use. Until mapped they are in that state. After their first sign-in, add their `sub` and deploy again. (They can read it the same way, or find the user in the Cognito console.) [Inviting them](#invite-a-user-so-they-can-save-at-once-234) avoids that second deploy.
 
 **Bring your own key (optional).** Set `kms_key_arn` on a slot to use an existing symmetric key instead of creating one. Its key policy must allow `kms:Encrypt`, `kms:Decrypt`, and `kms:GenerateDataKey` to the role in the `conversations_role_arn` output, with the condition `"cognito-idp.<region>.amazonaws.com/<pool id>:sub": "<their sub>"`. Disabling it stops reads and saves; delete still works. Changing a slot's key does not re-encrypt what was saved, and removing a slot that had a created key fails on `prevent_destroy`. A key in another account has not been tried.
 

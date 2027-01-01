@@ -98,6 +98,20 @@ denied() {
 # Users and tokens. Passwords are new on every run and never written down.
 # ---------------------------------------------------------------------------
 
+# AWS CLI 2.37 on macOS cannot read file:///dev/stdin ("Invalid JSON received"),
+# so input goes through a file in $work, which only its owner can open, and is
+# removed after each call.
+# from_file <option> <command...>: standard input becomes "<option> file://..."
+from_file() {
+  local option="$1" file status=0
+  shift
+  file="$(mktemp "$work/in.XXXXXX")"
+  cat >"$file"
+  "$@" "$option" "file://$file" || status=$?
+  rm -f "$file"
+  return "$status"
+}
+
 # sign_in <user>: prints "<id token> <refresh token>".
 sign_in() {
   local password
@@ -107,10 +121,10 @@ sign_in() {
       --message-action SUPPRESS >/dev/null
   fi
   printf '{"UserPoolId":"%s","Username":"%s","Password":"%s","Permanent":true}' "$pool" "$1" "$password" |
-    aws cognito-idp admin-set-user-password --cli-input-json file:///dev/stdin
+    from_file --cli-input-json aws cognito-idp admin-set-user-password
   printf '{"UserPoolId":"%s","ClientId":"%s","AuthFlow":"ADMIN_USER_PASSWORD_AUTH","AuthParameters":{"USERNAME":"%s","PASSWORD":"%s"}}' \
     "$pool" "$client" "$1" "$password" |
-    aws cognito-idp admin-initiate-auth --cli-input-json file:///dev/stdin \
+    from_file --cli-input-json aws cognito-idp admin-initiate-auth \
       --query 'AuthenticationResult.[IdToken,RefreshToken]' --output text
 }
 
@@ -118,7 +132,7 @@ sign_in() {
 refresh() {
   printf '{"UserPoolId":"%s","ClientId":"%s","AuthFlow":"REFRESH_TOKEN_AUTH","AuthParameters":{"REFRESH_TOKEN":"%s"}}' \
     "$pool" "$client" "$1" |
-    aws cognito-idp admin-initiate-auth --cli-input-json file:///dev/stdin \
+    from_file --cli-input-json aws cognito-idp admin-initiate-auth \
       --query 'AuthenticationResult.IdToken' --output text
 }
 
@@ -136,9 +150,8 @@ tag_in() {
 
 # assume <role> <id token>: prints "<key id> <secret> <session token>".
 assume() {
-  printf '%s' "$2" | aws sts assume-role-with-web-identity --role-arn "$1" \
-    --role-session-name openchat-tagtest --duration-seconds 900 \
-    --web-identity-token file:///dev/stdin \
+  printf '%s' "$2" | from_file --web-identity-token aws sts assume-role-with-web-identity \
+    --role-arn "$1" --role-session-name openchat-tagtest --duration-seconds 900 \
     --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text
 }
 
