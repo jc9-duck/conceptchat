@@ -26,6 +26,7 @@ The first release. Everything before it was `0.y.z`. What is proven to work live
 ### Security
 
 - The APIs require TLS 1.2 or later.
+- Answers from the API's functions carry HSTS and `nosniff` headers.
 - A deploy applies nothing if Bedrock model invocation logging is on in its Region, or if that cannot be checked.
 - Dependency installs and builds during a deploy run without the deployer's AWS session.
 - A [threat model](docs/threat-model.md) and a [security and IAM review](docs/security-review.md).
