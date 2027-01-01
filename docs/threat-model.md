@@ -116,6 +116,7 @@ A rough ceiling from [cost.md](cost.md#worst-month-at-the-cap), for 2,000 chats 
 | A deleted conversation is saved again by another device or a late save | The marker: its ID is refused from then on (`store.ts`, `conversations.test.ts`) | Conversations deleted before the marker existed have none | **Code** (#214) |
 | Deleted or lost by mistake | `prevent_destroy` on keys, bucket and pool; table deletion protection | There is no backup. A lost key makes its data unreadable | **No** |
 | An approved user skips the app's limits | Accepted in [ADR 0001](adr/0001-zero-data-retention.md): their own ID token gets credentials for their own data only | Through those credentials the app's size and count limits do not apply, so they can run up storage charges | Own-data limits **Live** |
+| Text in an exported file acts when the file is opened (#62) | The Markdown export puts everything a conversation holds inside code, with hidden characters written out (`export.ts`, `export.test.tsx`) | The file is not encrypted, and deleting a conversation does not remove a copy already downloaded | **Code** |
 | Removing a user leaves their data | Removing access stops sign-in ([Removing access](../infra/README.md#removing-access)) | Their saved conversations and memories stay, encrypted, until deleted | **No** |
 
 ### What the two keys do and do not show

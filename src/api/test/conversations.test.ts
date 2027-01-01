@@ -311,6 +311,13 @@ describe('tenant isolation', () => {
     expect((await call('GET')).body.messages).toEqual(messages)
   })
 
+  test.each([{ title: 'bob was here' }, { generatedTitle: 'bob was here' }])('bob cannot rename alice’s with %o', async (body) => {
+    const before = (await listOf())[0]
+    expect(await call('PUT', { sub: 'bob', body })).toEqual({ status: 404, body: { code: 'not_found' } })
+    expect((await listOf())[0]).toEqual(before)
+    expect(await listOf('bob')).toEqual([])
+  })
+
   test.each(['sub', 'userId', 'keyId', 'kmsKeyId', 'title'])('rejects %s in a request', async (field) => {
     expect((await call('PUT', { sub: 'bob', body: { version: 0, messages, [field]: 'alice' } })).status).toBe(400)
   })

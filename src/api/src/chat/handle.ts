@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { auditMode, costMicroUsd, DEFAULT_RETENTION_DAYS, startRecord, type Outcome } from '../audit/record'
 import { budgetsFrom, giveBack, takeFromBudget } from '../budget/budget'
 import { readIdentity } from '../claims'
-import { corsHeaders } from '../http'
+import { corsHeaders, securityHeaders } from '../http'
 import { recall as recallInstructions } from '../instructions/store'
 import { openReader, recallWith, systemText, type MemoryDeps, type Reader } from '../memory/chat'
 import { defaultOf } from '../models/default'
@@ -140,6 +140,7 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
     deps.open(statusCode, {
       'content-type': contentType,
       'cache-control': 'no-store',
+      ...securityHeaders,
       ...corsHeaders(origin),
     })
   const refuse = (statusCode: number, code: string) => {
