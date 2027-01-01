@@ -9,8 +9,8 @@ import { handleInstructions } from '../instructions/handle'
 import { handleMemories } from '../memory/handle'
 import { handleProjects } from '../projects/handle'
 import { idTokenOf, keyFor, subjectOf, userCredentials, type Credentials } from '../session'
-import { isConversationId, readSave, type Limits } from './limits'
-import { list, read, Refused, remove, save, type Store } from './store'
+import { isConversationId, readMove, readSave, type Limits } from './limits'
+import { list, move, read, Refused, remove, save, type Store } from './store'
 
 export type Clients = Pick<Store, 's3' | 'dynamo' | 'kms'>
 
@@ -81,13 +81,15 @@ export async function handleConversations(event: APIGatewayProxyEvent, deps: Dep
     const method = event.httpMethod
     const id = event.pathParameters?.id
     let request
+    let moveTo
     if (id === undefined) {
       if (method !== 'GET') throw new Refused(400, 'invalid_request')
     } else {
       if (!isConversationId(id)) throw new Refused(400, 'invalid_request')
       if (method === 'PUT') {
-        request = readSave(event.body, event.isBase64Encoded, limits)
-        if (!request) throw new Refused(400, 'invalid_request')
+        moveTo = readMove(event.body, event.isBase64Encoded)
+        request = moveTo ? undefined : readSave(event.body, event.isBase64Encoded, limits)
+        if (!moveTo && !request) throw new Refused(400, 'invalid_request')
       } else if (method !== 'GET' && method !== 'DELETE') {
         throw new Refused(400, 'invalid_request')
       }
@@ -104,6 +106,7 @@ export async function handleConversations(event: APIGatewayProxyEvent, deps: Dep
     }
 
     if (id === undefined) return respond(event, 200, { conversations: await list(store) })
+    if (moveTo) return respond(event, 200, await move(store, id, moveTo.projectId))
     if (request) return respond(event, 200, await save(store, id, request))
     if (method === 'GET') return respond(event, 200, await read(store, id))
     await remove(store, id)

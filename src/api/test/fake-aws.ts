@@ -13,7 +13,7 @@ export const idToken = (sub: string) => `h.${Buffer.from(JSON.stringify({ sub })
 const named = (name: string) => Object.assign(new Error(`${name}: very-private-content`), { name })
 
 type Input = Record<string, never>
-type Item = Record<string, { S?: string; N?: string; B?: Uint8Array }>
+type Item = Record<string, { S?: string; N?: string; B?: Uint8Array; BOOL?: boolean }>
 
 export function fakeAws() {
   const items = new Map<string, Item>()
@@ -79,7 +79,14 @@ export function fakeAws() {
         if (op === 'UpdateItem') {
           const values = input.ExpressionAttributeValues
           // A delete's mark creates the entry if there is none.
-          if (!values[':next']) {
+          if (values[':moved']) {
+            // A move between projects (#297).
+            const gone = !existing || ['deleting', 'deleted'].includes(existing.state.S!)
+            if (gone) throw named('ConditionalCheckFailedException')
+            const next: Item = { ...existing, moved: values[':moved'] }
+            delete next.project
+            items.set(at, { ...next, ...(values[':project'] && { project: values[':project'] }) })
+          } else if (!values[':next']) {
             const stub = { sub: key.sub, id: key.id, version: values[':zero'], createdAt: values[':at'], updatedAt: values[':at'] }
             items.set(at, { ...(existing ?? stub), state: values[':deleting'] })
           } else {

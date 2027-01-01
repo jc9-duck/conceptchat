@@ -25,6 +25,7 @@ let chats: { id: string; title: string; version: number; state: 'saved'; updated
 let saves: Record<string, unknown>[]
 let applied: boolean
 let cannotSave: boolean
+let moved: boolean
 
 const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
   if (url.endsWith('/chat')) {
@@ -37,11 +38,25 @@ const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
   }
   if (cannotSave) return json(403, { code: 'saving_unavailable' })
   if (url.endsWith('/conversations')) return json(200, { conversations: chats })
+  if (url.includes('/conversations/') && init.method === 'GET') {
+    const chat = chats[0]!
+    const messages = [
+      { role: 'user', parts: [{ type: 'text', text: 'Hello' }] },
+      { role: 'assistant', parts: [{ type: 'text', text: '[a link](https://example.com)' }] },
+    ]
+    return json(200, { version: 1, messages, projectId: chat.projectId, ...(moved && { moved: true }) })
+  }
+  if (url.includes('/conversations/') && !('messages' in (JSON.parse(init.body as string) as object))) {
+    const { projectId } = JSON.parse(init.body as string) as { projectId: string | null }
+    moved = true
+    chats = chats.map((chat) => ({ ...chat, projectId: projectId ?? undefined }))
+    return json(200, { id: url.split('/').at(-1)! })
+  }
   if (url.includes('/conversations/')) {
-    const body = JSON.parse(init.body as string) as { projectId?: string }
+    const body = JSON.parse(init.body as string) as { version: number; projectId?: string }
     saves.push(body)
     const id = url.split('/').at(-1)!
-    chats = [{ id, title: 'Hello', version: 1, state: 'saved', updatedAt: at, projectId: body.projectId }]
+    chats = [{ id, title: 'Hello', version: 1, state: 'saved', updatedAt: at, projectId: body.version === 0 ? body.projectId : chats[0]?.projectId }]
     return json(200, { version: 1 })
   }
   if (url.endsWith('/memories')) return json(200, { memories: [], limits: { maxMemories: 3, maxChars: 40 } })
@@ -71,6 +86,7 @@ beforeEach(() => {
   saves = []
   applied = true
   cannotSave = false
+  moved = false
   vi.stubGlobal('fetch', fetchMock)
   vi.stubGlobal('confirm', () => true)
 })
@@ -129,6 +145,42 @@ test('create a project, chat in it, save the chat, then delete the project', asy
   await ask(user, 'Again')
   expect(request().body.project).toBeUndefined()
   expect(chats).toHaveLength(1)
+})
+
+test('moves a saved chat into a project and out, and asks the next message accordingly', async () => {
+  stored = [{ id: 'p1', name: 'Garden', instructions: 'Use metric.', createdAt: at, updatedAt: at, verified: true }]
+  chats = [{ id: 'c1', title: 'Hello', version: 1, state: 'saved', updatedAt: at }]
+  const user = start()
+  const openSaved = () => user.click(screen.getByRole('button', { name: 'Saved conversations' }))
+  await openSaved()
+  await user.click(await within(panel()).findByRole('button', { name: 'Open Hello' }))
+  expect(await screen.findByRole('link', { name: 'a link' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Garden' })).toBeNull()
+
+  const moveTo = async (project: string) => {
+    await user.click(await within(panel()).findByRole('button', { name: 'Move Hello' }))
+    expect(within(panel()).getByRole('button', { name: 'Move here' })).toBeDisabled()
+    await user.selectOptions(within(panel()).getByRole('combobox', { name: 'Project' }), project)
+    await user.click(within(panel()).getByRole('button', { name: 'Move here' }))
+  }
+  await openSaved()
+  await moveTo('Garden')
+  expect(await within(panel()).findByText(/Moved “Hello” to “Garden”/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Garden' })).toBeInTheDocument()
+  expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
+  await ask(user, 'Again')
+  expect(request().body.project).toBe('p1')
+
+  await moveTo('No project')
+  expect(await within(panel()).findByText(/Removed “Hello” from its project/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Garden' })).toBeNull()
+  await ask(user, 'Once more')
+  expect(request().body.project).toBeUndefined()
+
+  // Reopened, its replies may have followed a project, so links are written out.
+  await user.click(within(panel()).getByRole('button', { name: 'Open Hello' }))
+  expect(await screen.findByText(/a link/)).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'a link' })).toBeNull()
 })
 
 test('says when the instructions could not be used', async () => {

@@ -9,7 +9,7 @@ The Lambda functions behind the REST API (F-16, F-17, F-29). Infrastructure: [`i
 | `GET /models` | Cognito access token | The models on offer, which may use tools, and the tool servers a user may turn on (see [Model check](#model-check)) |
 | `POST /chat` | Cognito access token | The chosen model's reply, streamed (see [Chat](#chat)) |
 | `GET /conversations` | Access and ID token | The caller's saved conversations (see [Saved conversations](#saved-conversations)) |
-| `GET`, `PUT`, `DELETE /conversations/{id}` | Access and ID token | Read, save, or delete one |
+| `GET`, `PUT`, `DELETE /conversations/{id}` | Access and ID token | Read, save or [move](#projects), or delete one |
 | `GET`, `DELETE /memories` | Access and ID token | List the caller's memories, or delete them all (see [Memory](#memory)) |
 | `PUT`, `DELETE /memories/{id}` | Access and ID token | Add or edit one, or delete it |
 | `GET`, `PUT`, `DELETE /instructions` | Access and ID token | Read, save or delete the caller's [custom instructions](#custom-instructions) |
@@ -149,7 +149,7 @@ Also not stopped: someone holding the user's session can add a memory through th
 
 ## Projects
 
-A named group of chats with instructions (#284). [The design](../../docs/projects-design.md) has the data model, routes, limits and threats. `PUT /projects/{id}` takes `{"name","instructions"}` to create one (`{id}` is a new lowercase UUID), with `updatedAt` added to edit. By default at most 20 projects, names of 60 characters and instructions of 2,000 (`project_max_count`, `instruction_max_chars`). `PUT /conversations/{id}` accepts `projectId`, kept from the first save only.
+A named group of chats with instructions (#284). [The design](../../docs/projects-design.md) has the data model, routes, limits and threats. `PUT /projects/{id}` takes `{"name","instructions"}` to create one (`{id}` is a new lowercase UUID), with `updatedAt` added to edit. By default at most 20 projects, names of 60 characters and instructions of 2,000 (`project_max_count`, `instruction_max_chars`). A save (`PUT /conversations/{id}`) accepts `projectId`, kept from the first save only. To [move a saved chat](../../docs/projects-design.md#moving-a-chat-297), send `{"projectId": "<id>"}` or `{"projectId": null}` and nothing else to the same route.
 
 `POST /chat` accepts `"project": "<id>"` with the ID token. The instructions are read with the same read-only session as memory, checked against their signature, and put in the system prompt. The reply starts with `{"type":"project","applied":true}`, or `false` if they could not be used. While web search is on they are not read. The conversation and the instructions together stay within the request's size limit, so the oldest exchanges are left out to make room ([`instructions.ts`](src/chat/instructions.ts)).
 

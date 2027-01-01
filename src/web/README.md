@@ -115,7 +115,7 @@ One panel is open at a time. It closes on its icon, on **Escape**, or on going b
 
 ## Projects
 
-**Projects**, in the header, opens a panel ([`Projects.tsx`](src/components/Projects.tsx)) to create, rename and delete projects, edit their instructions, start a chat in one, and open its saved chats ([design](../../docs/projects-design.md)). A chat is in a project only if it was started there; a line above the message box says which. Zero Data Retention works as elsewhere, so an unsaved chat is not listed. The browser sends the project's ID and the ID token with each message, never the instructions, and nothing for them while web search is on. Deleting a project keeps its chats. An account with no saving key is told that projects aren't available.
+**Projects**, in the header, opens a panel ([`Projects.tsx`](src/components/Projects.tsx)) to create, rename and delete projects, edit their instructions, start a chat in one, and open its saved chats ([design](../../docs/projects-design.md)). A chat is in a project if it was started there or moved there; a line above the message box says which. **Move**, on a saved chat in the saved list or in a project ([`MoveChat.tsx`](src/components/MoveChat.tsx)), puts it in another project or in none (#297). Zero Data Retention works as elsewhere, so an unsaved chat is not listed. The browser sends the project's ID and the ID token with each message, never the instructions, and nothing for them while web search is on. Deleting a project keeps its chats. An account with no saving key is told that projects aren't available.
 
 ## Memory
 
