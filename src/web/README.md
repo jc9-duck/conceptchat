@@ -8,6 +8,8 @@ Node.js 22 LTS, 22.13 or later. [`.nvmrc`](.nvmrc) selects major version 22 for 
 
 ## Commands
 
+Setup and troubleshooting are in the [local development guide](../../docs/local-development.md).
+
 Run these from `src/web`:
 
 | Command | Purpose |
