@@ -22,7 +22,7 @@ Only accounts that whoever runs this copy has approved. There is no public sign-
 ## Your data
 
 - If you turn Zero Data Retention off, the conversation is saved, encrypted with the key for your account.
-- A memory, custom instructions, or a project’s name and instructions that you save are kept either way, until you delete them.
+- A memory, custom instructions (including what you write about yourself), or a project’s name and instructions that you save are kept either way, until you delete them.
 - Records that are still kept include your sign-in record (name, email address, and Google picture address), usage details without your messages, request logs, and a short sample of web requests with IP addresses.
 - Zero Data Retention does not cover tools or web search. What you approve is sent to the tool’s server or to AWS’s web search service, which have their own retention rules.
 - With web search on, website names in your message and in the results may be checked with Cloudflare and domain registries. Your memories and custom instructions are not used while it is on.

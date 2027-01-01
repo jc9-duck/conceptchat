@@ -226,7 +226,7 @@ Off unless the deployer sets `web_search_enabled` (#241, #242). The chat functio
 
 ## Custom instructions
 
-Text the user writes about how to be answered, sent to the model with each message (#285). Encrypted and signed as memories are ([details](../src/api/README.md#custom-instructions)), and **stored even with Zero Data Retention on**. The chat function receives the ID token when they are in use, as for memory, so the narrowing below (#210) applies to them too.
+Text the user writes about themselves (#298) and about how to be answered, and a ready-made reply style, sent to the model with each message (#285). Encrypted and signed as memories are ([details](../src/api/README.md#custom-instructions)), and **stored even with Zero Data Retention on**. The chat function receives the ID token when they are in use, as for memory, so the narrowing below (#210) applies to them too.
 
 | Threat | What stops it today | What does not | Tested |
 | --- | --- | --- | --- |

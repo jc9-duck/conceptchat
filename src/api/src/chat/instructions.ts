@@ -12,6 +12,36 @@ import { MAX_BODY_BYTES, MAX_TOOL_BODY_BYTES, type Turn } from './limits'
  */
 export const MAX_INSTRUCTION_CHARS = 2_500
 
+/**
+ * The ready-made reply styles (#298). Only the name is saved; the words the
+ * model is told are these. The web client names the same ones (conversations/api.ts).
+ */
+export const STYLES = {
+  concise: 'Keep replies short. Answer first, and leave out preamble and repetition.',
+  detailed: 'Explain thoroughly, with the reasoning, examples and caveats that help.',
+  plain: 'Use plain, everyday words and short sentences. Explain any technical term.',
+} as const
+
+export type Style = keyof typeof STYLES
+
+export const isStyle = (value: unknown): value is Style => typeof value === 'string' && Object.hasOwn(STYLES, value)
+
+/** What a user saves for every chat. '' means not set. */
+export interface Own {
+  /** "About you" (#298). It shares the size limit with `text`. */
+  about: string
+  style: Style | ''
+  /** "How to reply". */
+  text: string
+}
+
+/** The later ones win: what the user wrote about replies overrides a ready-made style. */
+export const ownBlocks = ({ about, style, text }: Own): Block[] => [
+  { label: 'What the user says about themselves, for every conversation:', text: about },
+  { label: 'The reply style they picked:', text: style && STYLES[style] },
+  { label: 'For every conversation:', text },
+]
+
 /** In the order they are told: where two differ, the later one is followed. */
 export interface Block {
   /** What these are, in a sentence. Fixed text, never the user's. */

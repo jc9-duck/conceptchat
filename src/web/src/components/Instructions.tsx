@@ -1,8 +1,10 @@
-// Custom instructions (#285): how the user wants every reply written. One per
-// user, saved only when they press Save. Text is always plain.
+// Custom instructions (#285): who the user is and how every reply should be
+// written, with a ready-made style (#298). One per user, saved only when they
+// press Save. Text is always plain.
 import { useEffect, useRef, useState, type Ref } from 'react'
 import { instructionsOn, searchOn, type ChatStore, type Snapshot } from '../chat/store'
 import { visible } from '../chat/tools'
+import { REPLY_STYLES, type InstructionFields, type ReplyStyle } from '../conversations/api'
 import { INSTRUCTION_REASONS } from '../conversations/messages'
 import { useKeepFocus } from './useKeepFocus'
 
@@ -38,7 +40,7 @@ export function InstructionsButton({
 export function InstructionsPanel({ store, state, onClose }: { store: ChatStore; state: Snapshot; onClose: () => void }) {
   const { value, maxChars, error } = state.instructions
   // Null until the user types, so that the saved text shows when it arrives.
-  const [draft, setDraft] = useState<string | null>(null)
+  const [draft, setDraft] = useState<InstructionFields | null>(null)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<{ failed: boolean; words: string } | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -58,23 +60,31 @@ export function InstructionsPanel({ store, state, onClose }: { store: ChatStore;
     return code === null
   }
 
-  const text = draft ?? value?.text ?? ''
-  const tooLong = maxChars !== null && text.trim().length > maxChars
+  const saved: InstructionFields = { text: value?.text ?? '', about: value?.about ?? '', style: value?.style ?? '' }
+  const fields = draft ?? saved
+  const trimmed = { ...fields, text: fields.text.trim(), about: fields.about.trim() }
+  const empty = !trimmed.text && !trimmed.about && !trimmed.style
+  const length = trimmed.text.length + trimmed.about.length
+  const tooLong = maxChars !== null && length > maxChars
+  const change = (part: Partial<InstructionFields>) => setDraft({ ...fields, ...part })
+  // A record that does not verify is shown with its hidden characters visible.
+  const shown = (field: 'text' | 'about') =>
+    draft === null && value && !value.verified ? visible(fields[field]) : fields[field]
 
   const save = async () => {
-    if (await run(() => store.saveInstructions(text.trim(), value?.enabled ?? true), 'Saved.', 'Not saved.')) {
+    if (await run(() => store.saveInstructions(trimmed, value?.enabled ?? true), 'Saved.', 'Not saved.')) {
       setDraft(null)
     }
   }
   // Takes effect at once, on the saved text: what is being typed stays unsaved.
   const toggle = () =>
     void run(
-      () => store.saveInstructions(value!.text!, !value!.enabled),
+      () => store.saveInstructions(saved, !value!.enabled),
       value!.enabled ? 'Switched off.' : 'Switched on.',
       'Not changed.',
     )
   const remove = async () => {
-    if (!window.confirm('Delete your custom instructions? This cannot be undone.')) return
+    if (!window.confirm('Delete your custom instructions, including About you and the reply style? This cannot be undone.')) return
     if (await run(store.removeInstructions, 'Deleted.', 'Delete not confirmed.')) setDraft(null)
   }
 
@@ -98,8 +108,8 @@ export function InstructionsPanel({ store, state, onClose }: { store: ChatStore;
         </button>
       </div>
       <p className="message-status">
-        How you want every reply written, such as its tone and style, and what to know about you. They are sent to the
-        model with each message, and their tokens are part of each reply’s cost. They are not sent while web search is on.
+        What to know about you, and how you want every reply written. They are sent to the model with each message, and
+        their tokens are part of each reply’s cost. They are not sent while web search is on.
       </p>
 
       {error && (
@@ -137,13 +147,34 @@ export function InstructionsPanel({ store, state, onClose }: { store: ChatStore;
               void save()
             }}
           >
-            <label htmlFor="instructions-text">Instructions</label>
+            <label htmlFor="instructions-about">About you</label>
+            <textarea
+              id="instructions-about"
+              aria-describedby="instructions-count"
+              placeholder="What to call you, what you do"
+              rows={3}
+              value={shown('about')}
+              onChange={(e) => change({ about: e.target.value })}
+            />
+            <label htmlFor="instructions-style">Reply style</label>
+            <select
+              id="instructions-style"
+              value={fields.style}
+              onChange={(e) => change({ style: e.target.value as ReplyStyle })}
+            >
+              {REPLY_STYLES.map(({ id, label }) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <label htmlFor="instructions-text">How to reply</label>
             <textarea
               id="instructions-text"
               aria-describedby="instructions-count"
-              rows={8}
-              value={draft === null && value && !value.verified ? visible(text) : text}
-              onChange={(e) => setDraft(e.target.value)}
+              rows={6}
+              value={shown('text')}
+              onChange={(e) => change({ text: e.target.value })}
             />
             {state.retention === 'on' && (
               <p className="message-status">
@@ -152,12 +183,12 @@ export function InstructionsPanel({ store, state, onClose }: { store: ChatStore;
             )}
             <div className="memory-row">
               <span id="instructions-count" className="message-status">
-                {text.trim().length} of {maxChars} characters{tooLong && ': too long'}
+                {length} of {maxChars} characters in both boxes{tooLong && ': too long'}
               </span>
               <button
                 type="submit"
                 className="button button-primary button-small"
-                disabled={busy || text.trim() === '' || tooLong}
+                disabled={busy || empty || tooLong}
               >
                 Save instructions
               </button>

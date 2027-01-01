@@ -127,7 +127,7 @@ With a tool on, the approval request warns that what you approve can include mem
 
 ## Custom instructions
 
-**Instructions**, in the chat details panel, opens a panel ([`Instructions.tsx`](src/components/Instructions.tsx)) with one box for how replies should be written. **Save instructions** saves it; **Use my instructions** switches it off or on at once; **Delete** removes it. Instructions apply to every conversation, work with Zero Data Retention on (the panel says they are still saved), and are not sent while web search is on. An account without a saving key sees a plain message instead of the button.
+**Instructions**, in the chat details panel, opens a panel ([`Instructions.tsx`](src/components/Instructions.tsx)) with an **About you** box, a **Reply style** list (none, concise, detailed, plain language) and a **How to reply** box (#298). The two boxes share one character limit. **Save instructions** saves all three; **Use my instructions** switches it off or on at once; **Delete** removes it. Instructions apply to every conversation, work with Zero Data Retention on (the panel says they are still saved), and are not sent while web search is on. An account without a saving key sees a plain message instead of the button.
 
 ## Spending budget
 
