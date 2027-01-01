@@ -189,6 +189,8 @@ export interface Summary {
   updatedAt: string
   /** The project it is in (#284), which may since be deleted. */
   projectId?: string
+  /** Put away by the user (#61). A save restores it. */
+  archived?: boolean
 }
 
 export type ConversationsApi = ReturnType<typeof createConversationsApi>
@@ -277,6 +279,9 @@ export function createConversationsApi(
     /** A generated title (#56), which never replaces one already set. */
     nameGenerated: (id: string, generatedTitle: string) =>
       call('PUT', '/conversations/{id}', (body) => (body?.id === id ? true : null), { id, body: { generatedTitle } }),
+    /** Archives a saved conversation, or restores it (#61). */
+    archive: (id: string, archived: boolean) =>
+      call('PUT', '/conversations/{id}', (body) => (body?.archived === archived ? true : null), { id, body: { archived } }),
     remove: (id: string) => call('DELETE', '/conversations/{id}', deleted, { id }),
     memories: () =>
       call('GET', '/memories', (body) => {

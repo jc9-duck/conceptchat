@@ -106,6 +106,7 @@ function ProjectChats({
   onOpened: () => void
 }) {
   const [items, setItems] = useState<Summary[] | null>(null)
+  const [archived, setArchived] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [moved, setMoved] = useState('')
   // Counts moves made here, to load the list again after each.
@@ -116,7 +117,11 @@ function ProjectChats({
     let current = true
     void api.list().then((result) => {
       if (!current) return
-      if (result.ok) setItems(result.value.filter((item) => item.projectId === project))
+      if (result.ok) {
+        const here = result.value.filter((item) => item.projectId === project)
+        setItems(here.filter((item) => !item.archived))
+        setArchived(here.filter((item) => item.archived).length)
+      }
       setError(result.ok ? null : `Couldn't load its chats. ${REASONS[result.code]}`)
     })
     return () => {
@@ -143,8 +148,13 @@ function ProjectChats({
         {moved}
       </p>
       {!error && items === null && <p className="message-status">Loading…</p>}
-      {items?.length === 0 && (
+      {items?.length === 0 && archived === 0 && (
         <p className="message-status">No saved chats. A chat is listed here once it is saved.</p>
+      )}
+      {archived > 0 && (
+        <p className="message-status">
+          {archived} archived {archived === 1 ? 'chat is' : 'chats are'} listed under Saved conversations.
+        </p>
       )}
       <ul className="saved-list" aria-label="Chats in this project">
         {items?.map((item) => {

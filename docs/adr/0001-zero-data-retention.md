@@ -28,6 +28,11 @@ ConceptChat exists to show the difference between a consumer chat that keeps his
 - *Rejected: generate it as part of the reply.* A slow or failed title would then delay or break the reply, and would happen with Zero Data Retention on.
 - *Rejected: let the browser choose the model.* The server picks it, as for every call.
 
+**Search runs in the browser, and the archive mark is sealed ([#61](https://github.com/jc9-duck/conceptchat/issues/61)).** Search reads titles from the list and, when the user asks, each conversation through the read route, and keeps the text only in the tab. Whether a conversation is archived is stored inside `sealed`, so nothing new is readable in the table.
+
+- *Rejected: a search index on the server.* Readable words or their hashes would say what a user wrote without their key, and a search service would be a standing cost.
+- *Rejected: an archived attribute on the entry.* It would show, without the user's key, what they put away.
+
 **Usage is recorded without content, whatever the switch says ([#254](https://github.com/jc9-duck/conceptchat/issues/254)).** The owner has to be able to answer who used what, when, and at what cost. Zero Data Retention means no content is kept; it has never meant nothing is recorded, and the app says so by the switch. The deployer may set `strict` mode, which writes no such record. Users cannot choose it. In both modes each user's spending budget (#228) is kept: what was granted and what is left, so a running total even in `strict`. [What is and is not kept](../data-kept.md) is the one list.
 
 - *Rejected: record nothing while the switch is On.* The owner could not see cost or set budgets (#228), and a user could avoid both with one switch.
