@@ -51,6 +51,16 @@ describe('collect', () => {
     expect(data.conversations[0].messages.map((message) => message.attempt?.number)).toEqual([undefined, 2])
   })
 
+  test('keeps an archived conversation’s earlier versions, in both formats (#60)', async () => {
+    const api = fakeApi([{ ...summary('a'), archived: true }])
+    const earlier = [[{ ...said('user', 'old wording'), attempt: { number: 1 } }, said('assistant', 'old reply')]]
+    const messages = [{ ...said('user', 'new wording'), attempt: { number: 2 }, earlier }]
+    api.read.mockResolvedValueOnce(ok({ version: 1, messages }))
+    const data = await value(api)
+    expect(data.conversations[0].messages).toEqual(messages)
+    expect(toMarkdown(data)).toMatch(/old wording[\s\S]*old reply/)
+  })
+
   test('names the project, if known', async () => {
     const result = await collect(fakeApi([{ ...summary('a'), projectId: 'p' }]), {
       signal: new AbortController().signal,
@@ -150,6 +160,17 @@ describe('Markdown', () => {
     const markdown = toMarkdown(data('a\u202eb', [said('user', 'one\r\ntwo\u200b')]))
     expect(markdown).toContain('a\\u{202e}b')
     expect(markdown).toContain('one\ntwo\\u{200b}')
+  })
+
+  test('marks an edited message’s other versions off from the chat (#60)', () => {
+    const earlier = [[{ ...said('user', 'old wording'), attempt: { number: 1 } }, said('assistant', 'old reply')]]
+    const markdown = toMarkdown(
+      data(null, [{ ...said('user', 'new wording'), attempt: { number: 2 }, earlier }, said('assistant', 'new reply')]),
+    )
+    const order = ['You (version 2)', 'new wording', 'Start of version 1', 'old wording', 'old reply', 'End of version 1', 'new reply']
+    const at = order.map((text) => markdown.indexOf(text))
+    expect(at).not.toContain(-1)
+    expect(at).toEqual([...at].sort((a, b) => a - b))
   })
 
   test('holds the attempt and an untitled conversation', () => {

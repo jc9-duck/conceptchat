@@ -5,7 +5,8 @@
  * (#242) adds web searches, which keep their source links and no snippet, and
  * is likewise written only for a conversation with a search. Schema 1,
  * `{ role, content }`, is still read, and upgraded in memory only: stored
- * versions are never rewritten.
+ * versions are never rewritten. Schema 5 (#60) adds `earlier` to a user message
+ * that was edited, and is written only for a conversation with one.
  *
  * Everything under `reply`, and every tool part, comes back from the browser. It
  * is for display only, and must never feed a cap, a bill or a permission.
@@ -26,6 +27,7 @@ import { SEARCH_TOOL_NAME, sourceUrl } from '../tools/web-search'
 export const SCHEMA = 2
 export const TOOL_SCHEMA = 3
 export const SEARCH_SCHEMA = 4
+export const EDIT_SCHEMA = 5
 /** A little over what chat lets one reply's results reach (tool-steps.ts). */
 export const MAX_SAVED_RESULTS_BYTES = 25 * 1024
 export const MAX_REFUSED_CHARS = 1_000
@@ -89,10 +91,15 @@ export interface Message {
   parts: Part[]
   /** The id of an earlier message in this conversation. */
   parentMessageId?: string
-  /** Which try at a reply this is. Assistant only. */
+  /** Which try at a reply, or which version of an edited message, this is. */
   attempt?: { number: number }
   /** Assistant only. Absent on a reply saved as schema 1. */
   reply?: ReplyRecord
+  /**
+   * On an edited user message (#60): its other versions, each with everything
+   * that followed it. The list this message is in is the version last shown.
+   */
+  earlier?: Message[][]
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -218,8 +225,8 @@ function readReply(value: unknown): ReplyRecord | null {
  * about it is unexpected. `content` is the schema 1 form, still accepted from a
  * tab loaded before this format. `earlier` holds the ids before this one.
  */
-export function readMessage(value: unknown, earlier: Set<string>): Message | null {
-  if (!isRecord(value) || !hasOnly(value, ['id', 'role', 'parts', 'content', 'parentMessageId', 'attempt', 'reply'])) return null
+function readMessage(value: Record<string, unknown>, earlier: Set<string>): Message | null {
+  if (!hasOnly(value, ['id', 'role', 'parts', 'content', 'parentMessageId', 'attempt', 'reply', 'earlier'])) return null
   const { id, role, content, parentMessageId, attempt, reply } = value
   if (role !== 'user' && role !== 'assistant') return null
   if (content !== undefined && value.parts !== undefined) return null
@@ -237,7 +244,7 @@ export function readMessage(value: unknown, earlier: Set<string>): Message | nul
     message.parentMessageId = parentMessageId
   }
   if (attempt !== undefined) {
-    if (role !== 'assistant' || !isRecord(attempt) || !hasOnly(attempt, ['number'])) return null
+    if (!isRecord(attempt) || !hasOnly(attempt, ['number'])) return null
     if (!isWhole(attempt.number, 1, MAX_ATTEMPT)) return null
     message.attempt = { number: attempt.number }
   }
@@ -249,15 +256,58 @@ export function readMessage(value: unknown, earlier: Set<string>): Message | nul
   return message
 }
 
+/**
+ * The messages of a save request, or null. At most `max` of them, counting every
+ * version. Each list starts with the user's message, and an id is used once.
+ */
+export function readMessages(values: unknown, max: number): Message[] | null {
+  const used = new Set<string>()
+  let count = 0
+  /** `before` holds the ids a parent may name. `version`: this list is in an `earlier`. */
+  const readList = (list: unknown, before: Set<string>, version: boolean): Message[] | null => {
+    if (!Array.isArray(list) || list.length < 1) return null
+    const messages: Message[] = []
+    for (const value of list) {
+      if (++count > max || !isRecord(value)) return null
+      const message = readMessage(value, before)
+      if (!message || (messages.length === 0 && message.role !== 'user')) return null
+      if (message.id && used.has(message.id)) return null
+      if (message.id) used.add(message.id)
+      const { earlier } = value
+      if (earlier !== undefined) {
+        // A version's first message has none: its siblings are all beside the one shown.
+        if (message.role !== 'user' || (version && messages.length === 0)) return null
+        if (!Array.isArray(earlier) || earlier.length < 1 || earlier.length >= MAX_ATTEMPT) return null
+        message.earlier = []
+        for (const other of earlier) {
+          const read = readList(other, new Set(before), true)
+          if (!read) return null
+          message.earlier.push(read)
+        }
+      }
+      if (message.id) before.add(message.id)
+      messages.push(message)
+    }
+    return messages
+  }
+  return readList(values, new Set(), false)
+}
+
+/** Every message, those of earlier versions included. */
+const everyMessage = (messages: Message[]): Message[] =>
+  messages.flatMap((message) => [message, ...(message.earlier ?? []).flatMap(everyMessage)])
+
 export const schemaFor = (messages: Message[]) => {
-  const tools = messages.flatMap((message) => message.parts).filter((part) => part.type === 'tool')
+  const every = everyMessage(messages)
+  if (every.some((message) => message.earlier)) return EDIT_SCHEMA
+  const tools = every.flatMap((message) => message.parts).filter((part) => part.type === 'tool')
   if (tools.some((part) => part.server === SEARCH_SERVER_ID)) return SEARCH_SCHEMA
   return tools.length ? TOOL_SCHEMA : SCHEMA
 }
 
 /** The messages of a stored document, or null for a format this code does not know. */
 export function messagesOf(document: { schema?: unknown; messages?: unknown }): Message[] | null {
-  if ([SCHEMA, TOOL_SCHEMA, SEARCH_SCHEMA].includes(document.schema as number)) return document.messages as Message[]
+  if ([SCHEMA, TOOL_SCHEMA, SEARCH_SCHEMA, EDIT_SCHEMA].includes(document.schema as number)) return document.messages as Message[]
   if (document.schema !== 1) return null
   return (document.messages as { role: Message['role']; content: string }[]).map(({ role, content }) => ({
     role,

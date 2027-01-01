@@ -90,7 +90,7 @@ export function App({
   // One panel over the message box at a time (#263).
   const [panel, setPanel] = useState<Panel | null>(null)
   const [seen, setSeen] = useState<Partial<Record<Panel, boolean>>>({})
-  const { runtime, store, state, api } = useChatRuntime(
+  const { runtime, store, state, api, edit } = useChatRuntime(
     apiUrl,
     account.getAccessToken,
     account.getIdToken,
@@ -307,6 +307,7 @@ export function App({
                 serverName: (id) => state.offer.toolServers?.find((server) => server.id === id)?.name ?? id,
                 onDecide: (replyId, callId, decision) => void store.decide(replyId, callId, decision),
               }}
+              edits={{ onEdit: edit, onShow: store.showVersion }}
               above={
                 <>
                   <ProjectLine state={state} onShow={(id) => show('projects', { id })} />

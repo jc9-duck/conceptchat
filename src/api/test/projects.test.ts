@@ -290,6 +290,23 @@ describe('moving a saved chat (#297)', () => {
   })
 })
 
+describe('moving an edited chat (#60)', () => {
+  test('keeps its versions and writes no content', async () => {
+    const conversation = '/conversations/{id}'
+    const said = (role: string, text: string) => ({ role, parts: [{ type: 'text', text }] })
+    const edited = [{ ...said('user', 'new'), earlier: [[said('user', 'old'), said('assistant', 'reply')]] }]
+    await add(A)
+    expect((await api('PUT', { id: CHAT, resource: conversation, body: { version: 0, messages: edited } })).status).toBe(200)
+    const objects = structuredClone([...aws.objects])
+
+    for (const projectId of [A, null]) {
+      expect((await api('PUT', { id: CHAT, resource: conversation, body: { projectId } })).status).toBe(200)
+    }
+    expect([...aws.objects]).toEqual(objects)
+    expect((await api('GET', { id: CHAT, resource: conversation })).body.messages).toEqual(edited)
+  })
+})
+
 describe('project instructions in chat', () => {
   test('are read by the server, with a session that can only read', async () => {
     await add(A)

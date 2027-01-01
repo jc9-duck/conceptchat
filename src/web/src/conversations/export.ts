@@ -144,16 +144,21 @@ function toolText({ server, tool, input, status, result, truncated, refused, sou
   ]
 }
 
-function messageText({ role, parts, attempt, reply }: SavedMessage): string[] {
+function messageText({ role, parts, attempt, reply, earlier }: SavedMessage): string[] {
   const about = reply && [
     `Model ${inline(reply.model)}`,
     reply.effort && `effort ${inline(reply.effort)}`,
     reply.status !== 'complete' && `reply ${reply.status}`,
   ]
   return [
-    `### ${role === 'user' ? 'You' : 'Assistant'}${attempt ? ` (attempt ${attempt.number})` : ''}`,
+    `### ${role === 'user' ? 'You' : 'Assistant'}${attempt ? ` (${role === 'user' ? 'version' : 'attempt'} ${attempt.number})` : ''}`,
     ...(about ? [`${about.filter(Boolean).join(', ')}.`] : []),
     ...parts.flatMap((part) => (part.type === 'text' ? [block(part.text)] : toolText(part))),
+    // An edited message's other versions (#60), each marked off from what follows.
+    ...(earlier ?? []).flatMap((version) => {
+      const name = `version ${version[0]?.attempt?.number ?? 1} of the message above`
+      return [`_Start of ${name}, which the chat did not continue from._`, ...version.flatMap(messageText), `_End of ${name}._`]
+    }),
   ]
 }
 

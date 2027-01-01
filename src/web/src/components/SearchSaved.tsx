@@ -34,7 +34,7 @@ export function SearchSaved({
       <p className="message-status">
         {searched === 0
           ? 'Searches titles only.'
-          : `Searches titles, and the message text of ${searched} of ${total}. Not tool calls, results or sources.`}
+          : `Searches titles, and the message text of ${searched} of ${total}. Not tool calls, results or sources. Earlier versions of edited messages are included.`}
       </p>
       {progress ? (
         <button type="button" className="button" onClick={search.cancel}>

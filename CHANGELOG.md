@@ -18,6 +18,7 @@ The first release. Everything before it was `0.y.z`. What is proven to work live
 - Projects that group chats, each with its own instructions; a saved chat can be moved into, between or out of them.
 - Tools from approved MCP servers and web search, both off by default, each call approved by the user; checks on the sites in search results.
 - Markdown replies, copy, regenerate, light and dark mode.
+- Editing an earlier message and resending it, keeping the earlier version and what followed.
 - A side menu for conversations, projects, memory, instructions and the account, closable on a computer and slid away on a phone.
 - A main page for signed-out visitors, with the architecture diagram and its text from [docs/about.md](docs/about.md).
 - A daily and monthly chat cap, a one-time spending budget for each account, and usage records without content.

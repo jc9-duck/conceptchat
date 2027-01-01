@@ -61,7 +61,15 @@ export interface ChatMessage {
   unlinked?: boolean
   /** While regenerating: the reply this one will replace if it completes. */
   replaces?: ChatMessage
+  /**
+   * On an edited user message (#60): its other versions, each with everything
+   * that followed it, in the order they were written. None is sent to a model.
+   */
+  earlier?: ChatMessage[][]
 }
+
+/** Which version of an edited message this is: `lineage.attempt`, or the first. */
+export const versionOf = (message: ChatMessage) => message.lineage?.attempt?.number ?? 1
 
 /**
  * From the first tool call on, a reply's links are only written out (#197):

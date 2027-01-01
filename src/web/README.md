@@ -146,11 +146,23 @@ With a tool on, the approval request warns that what you approve can include mem
 
 When `GET /models` includes a `budget` (#228), a line above **Usage and estimated cost** says what is left, rounded down to a cent, and it is read again after each reply. A message there is not enough left for is refused and says so. An exempt account shows no line.
 
+### Editing a message (#60)
+
+**Edit** on any of your messages opens its text. **Send edit** (or Enter) asks for a new reply to the new wording; **Cancel** or Escape changes nothing. Only what came before the message is sent with it. It is a new chat request, so it counts toward the [cap](../api/README.md#chat) and the spending budget.
+
+Screenshots, with made-up data: [the versions](../../docs/images/edit/desktop-versions.png), [editing](../../docs/images/edit/desktop-edit.png), and [at phone width](../../docs/images/edit/phone-edit.png).
+
+Nothing is replaced: the old message and everything after it are kept as an earlier **version**, and the message shows **‹ Version 2 of 2 ›**. The arrows switch between versions, each with its own later messages, and send nothing to a model. **The chat continues from the version shown**: that is what the next message follows and what **Regenerate** acts on. A failed or stopped reply to an edit leaves the earlier version one arrow away.
+
+Regenerate and Edit differ: Regenerate replaces the latest reply once the new one completes, and Edit keeps both. There is no way to remove one version; deleting the saved conversation removes all of them.
+
+Versions are kept like the rest of the conversation: in memory while Zero Data Retention is On, so a reload loses them, and in the saved copy while it is Off. Switching versions in a saved chat saves it, which counts as one of that conversation's saves (200 by default). Every version counts toward the conversation's most messages (200) and largest save (384 KiB), so a much-edited long chat reaches them sooner and then reads "Not saved. It may be too long to save."
+
 ## Saving and Zero Data Retention
 
 The **Zero Data Retention** toggle is On for every new conversation ([ADR 0001](../../docs/adr/0001-zero-data-retention.md)). While it is On the browser sends no save or delete request, and it asks for the saved list only when you open it.
 
-- **Off** saves the conversation so far, then again after each reply, including a stopped or failed one. Empty replies are left out. With each reply it saves whether it completed, stopped, or failed (not why), its model, effort, and token counts ([format](../api/README.md#saved-format-schema-2-3-and-4)). A reply's tool calls and results are saved with it, and reopen as they were (a web search [without its results' text](#web-search)), with links written out; a call still waiting for approval is not. A reopened reply does not repeat the length-limit notice.
+- **Off** saves the conversation so far, then again after each reply, including a stopped or failed one. Empty replies are left out. With each reply it saves whether it completed, stopped, or failed (not why), its model, effort, and token counts ([format](../api/README.md#saved-format-schema-2-to-5)). A reply's tool calls and results are saved with it, and reopen as they were (a web search [without its results' text](#web-search)), with links written out; a call still waiting for approval is not. A reopened reply does not repeat the length-limit notice.
 - **On again** asks for confirmation, then deletes the saved copy. The toggle turns On only when the API confirms. Until then nothing more is saved, and the delete can be tried again.
 - **Saved conversations** lists them, to open, continue, or delete (with confirmation), on any device signed in to the same account. They can also be [searched and archived](#search-and-archive).
 - **Export as Markdown** and **Export as JSON**, below that list, download every saved conversation, archived ones too, in one file (#62). See [export](#export).
@@ -168,18 +180,19 @@ A line under the toggle says what the server records even when it is On, followi
 **Search** (#61) runs in the browser, over what you can already read. No index is made, here or on the server, and the words you type are not sent anywhere.
 
 - **Titles** are searched as you type ([`search.ts`](src/conversations/search.ts)). This sends no request.
+- **Edited messages:** every [version](#editing-a-message-60) is searched. Opening a result shows the version last shown, so a match in another one is reached with its arrows.
 - **Message text** is searched only after **Search message text too**, which reads every saved conversation through the read route, one at a time, with the same retries and shared request limits as [export](#export). The text is held in the tab's memory until the list closes, which includes opening a result. A conversation saved again since is read again only when you ask.
 - A conversation matches if every word appears in its title or, once read, its messages, whatever the case. Words are matched as typed: no spelling correction, word stems or ranking.
 - **Not searched:** tool calls, their results, search sources, project names, memories, instructions, and chats that were never saved. A title that cannot be decrypted is not searched.
 - A search covers archived conversations too, and marks them.
 
-**Archive** takes a conversation out of the list, and out of its project's list, without deleting it. **Show archived** lists those, to open, restore or delete. Adding a message to an archived conversation restores it. Archived conversations still count toward the saved limit and are still exported. The mark is encrypted with your key, as the title is ([how](../api/README.md#archive-61)).
+**Archive** takes a conversation out of the list, and out of its project's list, without deleting it. **Show archived** lists those, to open, restore or delete. Adding a message to an archived conversation restores it, as does editing one or switching its version, since both save. Archived conversations still count toward the saved limit and are still exported. The mark is encrypted with your key, as the title is ([how](../api/README.md#archive-61)).
 
 ### Export
 
 The file is built in the browser ([`export.ts`](src/conversations/export.ts)) from the list and read routes the user already uses, so nothing new is stored and the server has no export route. It holds only what those routes return for the signed-in user.
 
-- **What is in it:** each saved conversation's title, date, project, and messages in order, with each reply's attempt number, model, status, and any tool calls and search source links. JSON also has the IDs and token counts. Anything that could not be read is listed in the file with the reason.
+- **What is in it:** each saved conversation's title, date, project, and messages in order, with each reply's attempt number, model, status, and any tool calls and search source links. An edited message's [other versions](#editing-a-message-60) are included, marked as ones the chat did not continue from. JSON also has the IDs and token counts. Anything that could not be read is listed in the file with the reason.
 - **Not in it:** chats that were never saved, replies that were regenerated or discarded, attachments (the app has none), memories, custom instructions, and project instructions.
 - **Bounds:** the deployment's limits on [saved conversations](../../infra/README.md#saved-conversations-139) (by default 100 of them, each saved in a request of at most 384 KiB). One conversation is read at a time. A throttled or failed request is tried up to four more times, after 1, 2, 4 and 8 seconds. If it still fails, or sign-in expires, nothing is downloaded. **Cancel export**, or closing the list, stops it. The API's request limits are shared by everyone, so a large export can be slow.
 - **Safe content:** in Markdown, titles, messages and tool text appear only as code, so a viewer shows no image, link or HTML from them, and hidden or reordering characters are written out. Formatting such as tables therefore shows as typed. JSON holds the text as it was saved; treat it as untrusted.

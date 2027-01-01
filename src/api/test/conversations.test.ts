@@ -434,7 +434,6 @@ describe('schema 2 (#59)', () => {
     ['a parent that is not there', withReply({ parentMessageId: OTHER })],
     ['a parent that is itself', withReply({ parentMessageId: REPLY })],
     ['a parent that comes later', [{ ...asked, parentMessageId: REPLY }, reply]],
-    ['an attempt on a user message', [{ ...asked, attempt: { number: 1 } }]],
     ['attempt 0', withReply({ attempt: { number: 0 } })],
     ['an unknown attempt field', withReply({ attempt: { number: 1, of: 2 } })],
     ['a reply record on a user message', [{ ...asked, reply: reply.reply }]],
@@ -499,7 +498,7 @@ describe('schema 2 (#59)', () => {
   })
 
   test('refuses to show a schema it does not know', async () => {
-    await savedAsSchema1(old, 5)
+    await savedAsSchema1(old, 6)
     expect(await call('GET')).toEqual({ status: 500, body: { code: 'failed' } })
   })
 
@@ -523,6 +522,93 @@ describe('schema 2 (#59)', () => {
     const added = Buffer.byteLength(JSON.stringify({ version: 200, messages: overhead }))
     // 262,144 was the schema 1 default: all of it can still be saved again.
     expect(262_144 + added).toBeLessThanOrEqual(bytes)
+  })
+})
+
+describe('schema 5, edited messages (#60)', () => {
+  const FIRST = '33333333-3333-4333-8333-333333333333'
+  const SECOND = '55555555-5555-4555-8555-555555555555'
+  const said = (role: string, value: string, more: object = {}) => ({ role, parts: text(value), ...more })
+  const original = [said('user', `old ${SECRET}`, { id: FIRST, attempt: { number: 1 } }), said('assistant', 'old reply')]
+  const edited = [said('user', 'new wording', { id: SECOND, attempt: { number: 2 }, earlier: [original] }), said('assistant', 'new reply')]
+  const save = (list: unknown[], options: Options = {}) => call('PUT', { body: { version: 0, messages: list }, ...options })
+  const stored = () => JSON.parse(aws.objects.get(`users/alice/${ID}.json`)!.at(-1)!.body) as { schema: number }
+  const search = { type: 'tool', server: 'web-search', tool: 'WebSearch', input: {}, status: 'ran', result: '', sources: [] }
+
+  test('keeps both versions, and titles the chat from the one shown', async () => {
+    expect(await save(edited)).toMatchObject({ status: 200, body: { title: 'new wording' } })
+    expect(stored().schema).toBe(5)
+    expect((await call('GET')).body.messages).toEqual(edited)
+  })
+
+  test('keeps versions of versions, and stays schema 5 with a search inside one', async () => {
+    const nested = [
+      said('user', 'one'),
+      said('assistant', 'two'),
+      said('user', 'three b', { earlier: [[said('user', 'three a'), { role: 'assistant', parts: [search] }]] }),
+    ]
+    const list = [said('user', 'first b', { earlier: [nested] })]
+    expect((await save(list)).status).toBe(200)
+    expect(stored().schema).toBe(5)
+    expect((await call('GET')).body.messages).toEqual(list)
+  })
+
+  const version = (list: unknown) => [said('user', 'x', { id: SECOND, earlier: list })]
+  test.each([
+    ['versions on a reply', [said('user', 'x'), said('assistant', 'y', { earlier: [original] })]],
+    ['no versions', version([])],
+    ['an empty version', version([[]])],
+    ['a version that is not a list', version([said('user', 'y')])],
+    ['a version that starts with a reply', version([[said('assistant', 'y')]])],
+    ['versions on a version’s first message', version([[said('user', 'y', { earlier: [original] })]])],
+    ['an id used in two versions', version([[said('user', 'y', { id: SECOND })]])],
+    ['a parent in another version', version([[said('user', 'y'), said('assistant', 'z', { parentMessageId: SECOND })]])],
+    ['a tool call from the user inside one', version([[{ role: 'user', parts: [...text('y'), search] }]])],
+    ['an unknown field inside one', version([[said('user', 'y', { keyId: 'bob' })]])],
+    ['more messages than the limit, counting every version', version([Array(10).fill(said('user', 'y'))])],
+  ])('refuses %s', async (_, list) => {
+    expect(await save(list)).toEqual({ status: 400, body: { code: 'invalid_request' } })
+    expect(aws.calls).toEqual([])
+  })
+
+  test('another user cannot read, overwrite or delete them', async () => {
+    await save(edited)
+    expect((await call('GET', { sub: 'bob' })).status).toBe(404)
+    expect((await call('PUT', { sub: 'bob', body: { version: 1, messages } })).status).toBe(404)
+    expect((await call('DELETE', { sub: 'bob' })).status).toBe(200)
+    expect((await call('GET')).body.messages).toEqual(edited)
+    expect(aws.objects.get(`users/alice/${ID}.json`)![0].keyId).toBe(KEYS.alice)
+  })
+
+  test('archive, restore and rename read and write no content', async () => {
+    await save(edited)
+    const objects = () => structuredClone(aws.objects.get(`users/alice/${ID}.json`))
+    const before = objects()
+    const opened = (await call('GET')).body
+
+    aws.calls.length = 0
+    for (const body of [{ archived: true }, { title: 'Renamed' }, { archived: false }]) {
+      expect((await call('PUT', { body })).status).toBe(200)
+    }
+    expect(aws.calls.join()).not.toMatch(/PutObject|GetObject|DeleteObject/)
+    expect(objects()).toEqual(before)
+    expect(stored().schema).toBe(5)
+    expect((await call('GET')).body).toEqual({ ...opened, title: 'Renamed' })
+  })
+
+  test('a save restores an archived one and keeps its versions', async () => {
+    await save(edited)
+    await call('PUT', { body: { archived: true } })
+    expect((await call('PUT', { body: { version: 1, messages: edited } })).status).toBe(200)
+    expect((await listOf())[0].archived).toBeUndefined()
+    expect(stored().schema).toBe(5)
+    expect((await call('GET')).body.messages).toEqual(edited)
+  })
+
+  test('deleting removes every version', async () => {
+    await save(edited)
+    expect((await call('DELETE')).status).toBe(200)
+    expect(aws.objects.size).toBe(0)
   })
 })
 

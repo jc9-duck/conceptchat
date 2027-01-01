@@ -73,6 +73,12 @@ describe('matching', () => {
     expect(matches(wordsOf('basil'), null)).toBe(false)
   })
 
+  test('reads every version of an edited message (#60)', () => {
+    const nested = { ...said('user', 'Second wording'), earlier: [[said('user', 'First wording'), said('assistant', 'Marigolds')]] }
+    const text = searchText([{ ...said('user', 'Third wording'), earlier: [[nested, said('assistant', 'Peonies')]] }])
+    for (const word of ['third', 'second', 'first', 'marigolds', 'peonies']) expect(text).toContain(word)
+  })
+
   test('leaves out tool calls, results and sources', () => {
     const tool = { type: 'tool' as const, server: 's', tool: 't', input: { q: 'hidden' }, status: 'ran' as const, result: 'hidden' }
     expect(searchText([{ role: 'assistant', parts: [tool, { type: 'text', text: 'shown' }] }])).toBe('shown')
@@ -100,6 +106,18 @@ describe('search', () => {
     expect(screen.getByText(/message text of 3 of 3\. Not tool calls, results or sources/)).toBeInTheDocument()
     expect(screen.getByText(/· Archived/)).toBeInTheDocument()
     expect(api.read).toHaveBeenCalledTimes(3)
+  })
+
+  test('finds an archived conversation by an earlier version of a message (#60)', async () => {
+    const { api, user } = setup()
+    api.read.mockImplementation(async (id: string) => {
+      const earlier = id === 'c' ? [[said('user', 'the night ferry')]] : undefined
+      return ok({ version: 1, messages: [{ ...said('user', 'by train'), ...(earlier && { earlier }) }] })
+    })
+    await user.type(await box(), 'ferry')
+    await user.click(button('Search message text too'))
+    await waitFor(() => expect(titles()).toEqual(['Old trip']))
+    expect(screen.getByText(/Earlier versions of edited messages are included/)).toBeInTheDocument()
   })
 
   test('says when the text could not be read, and still searches titles', async () => {

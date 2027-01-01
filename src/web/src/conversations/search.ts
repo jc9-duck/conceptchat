@@ -3,9 +3,14 @@
 // searched for are not sent anywhere.
 import { textOf, type SavedMessage } from './api'
 
-/** What the user and the model wrote. Tool calls, their results and sources are left out. */
-export const searchText = (messages: SavedMessage[]) =>
-  messages.map((message) => textOf(message)).join('\n').toLocaleLowerCase()
+/**
+ * What the user and the model wrote, in every version of an edited message
+ * (#60). Tool calls, their results and sources are left out.
+ */
+export const searchText = (messages: SavedMessage[]): string =>
+  messages
+    .flatMap((message) => [textOf(message).toLocaleLowerCase(), ...(message.earlier ?? []).map(searchText)])
+    .join('\n')
 
 export const wordsOf = (query: string) => query.toLocaleLowerCase().split(/\s+/).filter(Boolean)
 

@@ -22,6 +22,7 @@ Only accounts that whoever runs this copy has approved. There is no public sign-
 ## Your data
 
 - If you turn Zero Data Retention off, the conversation is saved, encrypted with the key for your account.
+- If you edit a message, the earlier version and its replies are kept with the chat, and are deleted with it.
 - A saved conversation gets a short title: a model reads its first question and answer once. The title is encrypted like the conversation, and you can rename it.
 - You can search and archive saved conversations. The search runs in your browser: no search index is made or kept.
 - You can export your saved conversations as a Markdown or JSON file. The file is not encrypted.
