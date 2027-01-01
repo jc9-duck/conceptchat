@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { ConversationsApi, Project } from '../conversations/api'
 import { collect, download, type Format } from '../conversations/export'
 import { REASONS } from '../conversations/messages'
@@ -17,15 +18,30 @@ export function ExportSaved({
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const current = useRef<AbortController | null>(null)
+  const cancel = useRef<HTMLButtonElement>(null)
+  const buttons = useRef<Partial<Record<Format, HTMLButtonElement | null>>>({})
+  const started = useRef<Format>('markdown')
 
   useEffect(() => () => current.current?.abort(), [])
+
+  // The buttons replace each other, so focus is handed across (#39). It is not
+  // taken from wherever else the user has gone.
+  const finish = () => {
+    const held = document.activeElement === cancel.current
+    flushSync(() => setRunning(false))
+    if (held) buttons.current[started.current]?.focus()
+  }
 
   const start = async (format: Format) => {
     const controller = new AbortController()
     current.current = controller
-    setRunning(true)
-    setError('')
-    setStatus('Preparing the export…')
+    started.current = format
+    flushSync(() => {
+      setRunning(true)
+      setError('')
+      setStatus('Preparing the export…')
+    })
+    cancel.current?.focus()
     const result = await collect(api, {
       signal: controller.signal,
       projects,
@@ -35,7 +51,7 @@ export function ExportSaved({
     })
     // Cancelled: the words were set by Cancel, or the list is gone.
     if (!result || controller.signal.aborted) return
-    setRunning(false)
+    finish()
     if (!result.ok) {
       setStatus('')
       setError(`Nothing was downloaded. ${REASONS[result.code]}`)
@@ -57,9 +73,10 @@ export function ExportSaved({
         <button
           type="button"
           className="button"
+          ref={cancel}
           onClick={() => {
             current.current?.abort()
-            setRunning(false)
+            finish()
             setStatus('Export cancelled.')
           }}
         >
@@ -67,10 +84,26 @@ export function ExportSaved({
         </button>
       ) : (
         <>
-          <button type="button" className="button" disabled={disabled} onClick={() => void start('markdown')}>
+          <button
+            type="button"
+            className="button"
+            ref={(button) => {
+              buttons.current.markdown = button
+            }}
+            disabled={disabled}
+            onClick={() => void start('markdown')}
+          >
             Export as Markdown
           </button>
-          <button type="button" className="button" disabled={disabled} onClick={() => void start('json')}>
+          <button
+            type="button"
+            className="button"
+            ref={(button) => {
+              buttons.current.json = button
+            }}
+            disabled={disabled}
+            onClick={() => void start('json')}
+          >
             Export as JSON
           </button>
         </>

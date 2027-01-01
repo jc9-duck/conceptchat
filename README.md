@@ -136,7 +136,7 @@ The first release is intentionally bounded: responsive text chat for a few appro
 | [Discovery of open-weight models](config/README.md#which-models-are-offered), with no hand-picked list (#162, #171), grouped by publisher | Deployed |
 | Markdown rendering, copy, last-reply regeneration, and [light and dark mode](src/web/README.md#light-and-dark-257) | Deployed |
 | [Main page](src/web/README.md#main-page-283) for signed-out visitors, with the architecture diagram (#283, #289), built from [docs/about.md](docs/about.md) (#291) | Deployed on 2026-12-31 |
-| Keyboard focus, phone layout and target size fixes (#39) | Deployed on 2026-12-31. Real phone, screen reader, Safari and Edge checks are [not done](https://github.com/jc9-duck/conceptchat/issues/39) |
+| Keyboard focus, phone layout and target size fixes (#39) | Deployed on 2026-12-31; fixes for Rename, Move, export and the privacy button's name are not deployed. Real phone, screen reader, Safari and Edge checks are [not done](https://github.com/jc9-duck/conceptchat/issues/39) |
 | [Side menu](src/web/README.md#layout) holding the settings, slid out from the left (#302) | Deployed on 2027-01-01 (version 0.54.10). Not tried signed in, on a real phone, or in Safari. Sections opening in place (#315) are not deployed |
 | [Preflight caching and limits](infra/README.md#base-api-f-16-f-17) on the APIs (#294) | Deployed on 2027-01-01. The cached preflight has not been checked in a browser |
 | TLS 1.2 minimum on the APIs (#218) | Deployed on 2026-12-31 and [checked live](https://github.com/jc9-duck/conceptchat/issues/218): TLS 1.2 works and TLS 1.1 is refused |

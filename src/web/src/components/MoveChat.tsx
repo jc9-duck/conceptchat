@@ -29,6 +29,7 @@ export function MoveChat({
   const [chosen, setChosen] = useState('')
   const [error, setError] = useState('')
   const opener = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLSelectElement>(null)
   const projects = state.projects.list ?? []
   // A deleted project's ID counts as none.
   const current = projects.some((project) => project.id === item.projectId) ? item.projectId! : ''
@@ -43,8 +44,12 @@ export function MoveChat({
     setBusy(true)
     setError('')
     const code = await store.move(item.id, chosen || null)
-    setBusy(false)
-    if (code) return setError(`Not moved. ${code === 'not_found' ? 'That chat no longer exists.' : PROJECT_REASONS[code]}`)
+    flushSync(() => setBusy(false))
+    if (code) {
+      setError(`Not moved. ${code === 'not_found' ? 'That chat no longer exists.' : PROJECT_REASONS[code]}`)
+      list.current?.focus()
+      return
+    }
     const target = projects.find((project) => project.id === chosen)
     close()
     onMoved(
@@ -76,6 +81,12 @@ export function MoveChat({
   return (
     <form
       className="memory-row"
+      // Cancels this form only, not the whole section of the menu (#39).
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return
+        event.stopPropagation()
+        if (!busy) close()
+      }}
       onSubmit={(event) => {
         event.preventDefault()
         void move()
@@ -83,7 +94,7 @@ export function MoveChat({
     >
       <label>
         Project{' '}
-        <select autoFocus value={chosen} onChange={(e) => setChosen(e.target.value)}>
+        <select ref={list} autoFocus value={chosen} onChange={(e) => setChosen(e.target.value)}>
           <option value="">No project</option>
           {projects.map((project) => (
             <option key={project.id} value={project.id}>
