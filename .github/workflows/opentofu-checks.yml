@@ -36,6 +36,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: node --test tests/infra/pre-sign-up.test.mjs
 
+      - name: Test the setup of invited users
+        if: ${{ !cancelled() }}
+        run: node --test tests/infra/pre-token.test.mjs tests/infra/invited-policies.test.mjs
+
       # Each step below runs even if an earlier check failed, so one run
       # reports every problem.
       - name: Validate infra/bootstrap

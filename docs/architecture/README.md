@@ -1,6 +1,6 @@
 # ConceptChat architecture diagram
 
-[`implemented.drawio`](implemented.drawio) is the source and [`implemented.svg`](implemented.svg) the export. It shows what the code and OpenTofu on `main` create, drawn at `7b1a43b` with the changes of #254, #245, #262, #228, #269, #284 and #285 (last on 2026-12-31). Compared with `0faac88` the same day: nothing it shows had changed. What is deployed and tested is in the [README](../../README.md#current-status).
+[`implemented.drawio`](implemented.drawio) is the source and [`implemented.svg`](implemented.svg) the export. It shows what the code and OpenTofu on `main` create, drawn at `7b1a43b` with the changes of #254, #245, #262, #228, #269, #284 and #285 (2026-12-31), and of #234 (2027-01-01). Compared with `0faac88` the same day: nothing it shows had changed. What is deployed and tested is in the [README](../../README.md#current-status).
 
 **The diagram is public on every copy's site.** The signed-out main page shows this SVG (#289), so put no account IDs, addresses, profile names, or other deployment values in it.
 
@@ -12,7 +12,7 @@ The F-60 target diagram (the plan as of 2026-12-22) was removed in #201: most of
 
 1. **Browser.** A React single-page app. It gets no AWS credentials and has no direct access to data, keys or models. It loads the signed-in user's profile picture straight from Google (`lh3.googleusercontent.com`).
 2. **Static site.** CloudFront with a WAF rate limit serves a private S3 bucket. A custom domain adds ACM and Route 53.
-3. **Sign-in.** Cognito managed login with Google, using PKCE. A pre-sign-up Lambda admits only listed emails, at most 10. Apple is defined but off.
+3. **Sign-in.** Cognito managed login with Google, using PKCE. A pre-sign-up Lambda admits only listed emails, at most 10. While someone is invited and not yet pinned, a pre-token Lambda adds their key slot to their ID token (#234). Apple is defined but off.
 4. **API.** Two API Gateway REST APIs (live and local development) with a Cognito authorizer. Lambdas: health, identity, model list, chat, conversations.
 5. **Chat.** The chat function takes the most the request could cost from the user's budget in DynamoDB (#228; the model list function reads it to show what is left), counts the chat there, records its usage without content there (#254, unless the deployer sets `strict`), reads the model check's result, and streams the reply from Amazon Bedrock.
 6. **A user's own data.** Saved chats (DynamoDB entries and versioned, locked S3 objects), memories, custom instructions and projects (DynamoDB) are encrypted with that user's KMS key. A role reaches them only when unlocked through STS with the user's ID token. The conversations function reads and writes with it; the chat function takes a session that can only query and decrypt, to read memories, custom instructions and projects. Its own code sets that limit ([ADR 0001](../adr/0001-zero-data-retention.md)).

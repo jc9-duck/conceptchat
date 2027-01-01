@@ -108,6 +108,7 @@ A rough ceiling from [cost.md](cost.md#worst-month-at-the-cap), for 2,000 chats 
 | Threat | What stops it today | What does not | Tested |
 | --- | --- | --- | --- |
 | One user reads or changes another's data | Data is reachable only through a role unlocked by the caller's own ID token; its policy and each key policy test the token's `sub` (`conversations.tf`, `conversations.test.ts`) | **Two real users have never been tried** (#145) | **Live** on 2026-12-27 with one user and a made-up second ID |
+| One invited user gets another's key (#234) | The trigger tags only a verified Google address that matches one slot, never a mapped `sub`; a slot keeps its first address (`pre-token.mjs`, `conversations.tf`, `pre-token.test.mjs`) | For an unpinned invited user the key policy tests a tag our function sets, not their `sub`. A faulty or altered function could give them another's key, though not their data | Tag check **Live** in a test pool only (2027-01-01); the rest **Code** |
 | A forged or swapped token | STS verifies the ID token, and its `sub` must match the access token's (`conversations/handle.ts`, `session.ts`) | | **Live** on 2026-12-27; the code has moved to `session.ts` since |
 | A bug in our function reaches data | Its own role cannot read or write saved data | While serving a request it holds the user's token and plaintext. The chat function now does too, for memory ([below](#memory)) | Role **No**; refusals **Live** |
 | An administrator reads saved data | Key policies give the account administration but not use; bucket and table refuse writes from anyone but a user session | The administrator can change those policies, the trust policy, or the code, and can delete or disable a key, which destroys access to the data. CloudTrail records changes; nothing alerts on them | Refusals **Live** |
@@ -124,7 +125,7 @@ A rough ceiling from [cost.md](cost.md#worst-month-at-the-cap), for 2,000 chats 
 There is one KMS key per user, for saved conversations and memories. This demonstrates separate keys, separate key policies and an audit trail of their use. It is **not** separation between two parties:
 
 - Both keys are in the same account, under the same administrator, used through the same role and the same function.
-- What keeps the users apart is the `sub` condition that AWS checks. An administrator can rewrite it.
+- What keeps the users apart is the `sub` condition that AWS checks on their data and, for mapped users, on their key. For an invited user who is not [pinned](../infra/README.md#invite-a-user-so-they-can-save-at-once-234), the key's condition is a tag our sign-in function sets (#234). An administrator can rewrite either.
 - A compromised backend can use the tokens of people while they use it, until those tokens expire. That includes the chat function (#210).
 - The server sees plaintext. This is not end-to-end encryption.
 - A user may name a key in their own account, which they can disable. A key from another account has not been tried.

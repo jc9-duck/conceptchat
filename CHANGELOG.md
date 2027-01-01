@@ -10,6 +10,7 @@ The first release. Everything before it was `0.y.z`. What is proven to work live
 
 - Streamed chat with open-weight models on Amazon Bedrock, found and tested by the app, with a model and effort picker and the newest working NVIDIA Nemotron by default.
 - Google sign-in through Cognito, limited to an allowlist. Sign in with Apple is defined and off.
+- Invited users can save conversations and use memory at their first sign-in.
 - Saving conversations by choice, behind a Zero Data Retention switch, under a KMS key for each user.
 - Memories you write yourself.
 - Custom instructions, with an About you box and reply styles.

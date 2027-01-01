@@ -1,6 +1,16 @@
 # Saving and memory for new users (#234): design
 
-**Status: the owner decided on 2026-12-29: one key per person, created with the right permissions by an automated onboarding process (the direction of option D), starting with the [one-account tag test](../infra/tag-test/README.md). The test is built and has not been run. Option D is not built.** Invitations and access requests, including whether a key is made at deploy time, are designed in [invitations-design.md](invitations-design.md) (#238, proposed). AWS facts were read from AWS's documentation and price page on 2026-12-29. Nothing was run against AWS. What could not be confirmed is listed under [Unverified](#unverified).
+**Status: option D is built, with pinning (#234). It is not deployed or tried on a real user pool.** The owner chose one key per person on 2026-12-29, and accepted option D's weaker key check for invited users on 2027-01-01, after the [tag test](../infra/tag-test/README.md) passed every check ([record](https://github.com/jc9-duck/conceptchat/issues/234)). [What was built](#what-was-built) says where it differs from the proposal below, which is kept as written. AWS facts were read from AWS's documentation and price page on 2026-12-29. What could not be confirmed is listed under [Unverified](#unverified).
+
+## What was built
+
+- **Invite:** add `"user-3" = "<address>"` to `invited_users` and deploy once ([runbook](../infra/README.md#add-a-tester)). The address may sign in, the slot gets a key, and saving works at the first sign-in.
+- **The tag:** [`pre-token.mjs`](../infra/dev/functions/pre-token.mjs) adds `openchat_slot` to the ID token of a Google sign-in with a verified address that matches exactly one slot. The trigger is attached to the pool only while a slot needs it. It never throws, and its role may only write its logs.
+- **Pinning (optional):** later, put their `sub` in the same slot in `conversation_users`. Their key then checks `sub`, as before #234, and the trigger stops tagging them. It is the same key, so nothing moves. Nothing requires this step.
+- **Mapped users:** their trust, key and bucket statements are unchanged. A mapped `sub` is never tagged.
+- **Slots:** `terraform_data.invited_slot` keeps a hash of each slot's first address, and the plan fails if the slot is given to another. A removed person keeps their line, with `null`.
+- **Cap:** `max_user_keys`, 10 by default, counts every slot with a key, removed people included. Sign-in stays limited to 10 addresses.
+- **Checked:** the tag test (a separate test pool, not the app), unit tests of the trigger and of key selection, and tests that read the policy text. The OpenTofu expressions have only been through `tofu validate`; the first plan evaluates them. The bucket rule that tests the tag has not been tried.
 
 ## In short
 

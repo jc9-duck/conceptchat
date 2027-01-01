@@ -8,7 +8,13 @@ import { createHash } from 'node:crypto'
 export const ROLE = 'data-role'
 export const KEYS: Record<string, string> = { alice: 'key-alice', bob: 'key-bob' }
 
-export const idToken = (sub: string) => `h.${Buffer.from(JSON.stringify({ sub })).toString('base64url')}.s`
+/** Invited slots (#234): their keys open only to a session tagged with the slot. */
+export const SLOTS: Record<string, string> = { 'user-3': 'key-user-3', 'user-4': 'key-user-4' }
+
+const token = (claims: object) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`
+export const idToken = (sub: string) => token({ sub })
+export const invitedToken = (sub: string, slot: unknown) =>
+  token({ sub, 'https://aws.amazon.com/tags/principal_tags/openchat_slot': slot })
 
 const named = (name: string) => Object.assign(new Error(`${name}: very-private-content`), { name })
 
@@ -19,6 +25,8 @@ export function fakeAws() {
   const items = new Map<string, Item>()
   const objects = new Map<string, { id: string; body: string; keyId: string }[]>()
   const calls: string[] = []
+  // The key each tagged session may use, by sub.
+  const tagged = new Map<string, string>()
   const state = { policies: [] as (string | undefined)[], fail: undefined as string | undefined, next: 0, beforeUpdate: undefined as (() => void) | undefined, retryUpdate: false, stsError: undefined as Error | undefined, before: undefined as ((op: string) => Promise<void>) | undefined }
 
   const hit = (name: string) => {
@@ -31,8 +39,12 @@ export function fakeAws() {
       hit('AssumeRoleWithWebIdentity')
       state.policies.push(command.input.Policy)
       if (state.stsError) throw state.stsError
-      const sub = JSON.parse(Buffer.from(command.input.WebIdentityToken.split('.')[1], 'base64url').toString()).sub
-      if (command.input.RoleArn !== ROLE || !Object.hasOwn(KEYS, sub)) throw named('AccessDenied')
+      const claims = JSON.parse(Buffer.from(command.input.WebIdentityToken.split('.')[1], 'base64url').toString())
+      const sub = claims.sub
+      const slot = claims['https://aws.amazon.com/tags/principal_tags/openchat_slot']
+      const invited = !Object.hasOwn(KEYS, sub) && typeof slot === 'string' && Object.hasOwn(SLOTS, slot)
+      if (command.input.RoleArn !== ROLE || (!Object.hasOwn(KEYS, sub) && !invited)) throw named('AccessDenied')
+      if (invited) tagged.set(sub, SLOTS[slot])
       return { Credentials: { AccessKeyId: sub, SecretAccessKey: 'x', SessionToken: 'x' } }
     },
   }
@@ -45,7 +57,7 @@ export function fakeAws() {
       if (!key.startsWith(`users/${sub}/`)) throw named('AccessDenied')
     }
     const ownKey = (keyId: string) => {
-      if (keyId !== KEYS[sub]) throw named('AccessDenied')
+      if (keyId !== (KEYS[sub] ?? tagged.get(sub))) throw named('AccessDenied')
     }
 
     const dynamo = {

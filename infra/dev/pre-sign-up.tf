@@ -4,6 +4,13 @@
 
 locals {
   pre_sign_up_name = "openchat-dev-pre-sign-up"
+
+  # allowed_sign_in_emails, plus any invited address (#234) not already in it.
+  listed_emails = var.allowed_sign_in_emails == null ? [] : tolist(var.allowed_sign_in_emails)
+  sign_in_emails = toset(concat(local.listed_emails, [
+    for email in values(var.invited_users) : email
+    if email != null && !contains([for listed in local.listed_emails : lower(listed)], lower(coalesce(email, "-")))
+  ]))
 }
 
 data "archive_file" "pre_sign_up" {
@@ -71,7 +78,15 @@ resource "aws_lambda_function" "pre_sign_up" {
 
   environment {
     variables = {
-      ALLOWED_EMAILS = jsonencode(var.allowed_sign_in_emails)
+      ALLOWED_EMAILS = jsonencode(local.sign_in_emails)
+    }
+  }
+
+  lifecycle {
+    # The function denies everyone if the list is longer.
+    precondition {
+      condition     = nonsensitive(length(local.sign_in_emails) <= 10)
+      error_message = "allowed_sign_in_emails and invited_users name more than 10 addresses."
     }
   }
 

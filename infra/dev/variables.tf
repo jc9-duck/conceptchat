@@ -362,6 +362,40 @@ variable "conversation_users" {
   }
 }
 
+variable "invited_users" {
+  description = "People who can save at their first sign-in (#234), as slot => Google address, such as { \"user-3\" = \"name@their-domain\" }. Each may sign in and gets a key. Set the address to null to remove someone; never delete the line or reuse the slot. Personal data: set only in the ignored terraform.tfvars."
+  type        = map(string)
+  default     = {}
+  nullable    = false
+  sensitive   = true
+
+  validation {
+    condition = alltrue([
+      for slot, email in var.invited_users :
+      can(regex("^user-[0-9]+$", slot)) &&
+      (email == null ? true : can(regex("^[!-~]+@[!-~]+$", email)) && !can(regex("@example\\.(com|net|org)$", lower(email))))
+    ])
+    error_message = "Slots are named user-1, user-2, ...; each value is a real email address without spaces, or null."
+  }
+
+  validation {
+    condition     = length(distinct([for e in values(var.invited_users) : lower(e) if e != null])) == length([for e in values(var.invited_users) : e if e != null])
+    error_message = "Each address may have one slot."
+  }
+}
+
+variable "max_user_keys" {
+  description = "Most KMS keys created for users, counting conversation_users and invited_users, removed people included. Each is about USD 1 a month, up to USD 3 after two yearly rotations (#234)."
+  type        = number
+  default     = 10
+  nullable    = false
+
+  validation {
+    condition     = var.max_user_keys >= 0 && var.max_user_keys <= 20 && floor(var.max_user_keys) == var.max_user_keys
+    error_message = "Give a whole number from 0 to 20."
+  }
+}
+
 variable "conversation_max_count" {
   description = "Most saved conversations per user."
   type        = number

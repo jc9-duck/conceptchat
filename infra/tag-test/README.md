@@ -1,6 +1,6 @@
 # Session tag test (#234)
 
-**Status: built, not run.** It answers two questions before any of [option D](../../docs/automatic-user-setup-design.md#recommended-option-d) is built:
+**Status: run on 2027-01-01 with the string claim form, and every check passed** ([record](https://github.com/jc9-duck/conceptchat/issues/234)); then removed. That run used a temporary wrapper, because AWS CLI 2.37 on macOS cannot read `file:///dev/stdin`. `run.sh` now passes that input through a private temporary file; the changed script has not been run. It answers two questions before any of [option D](../../docs/automatic-user-setup-design.md#recommended-option-d) is built:
 
 1. Does AWS STS accept a session tag claim that a pre-token-generation trigger adds to a Cognito ID token?
 2. Does that tag reach a KMS key policy check, on a direct call and on the KMS calls S3 makes for the caller?

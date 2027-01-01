@@ -6,7 +6,7 @@ What ConceptChat is expected to be charged for. **In the owner's deployment, the
 
 | Item | Charged for | Fixed or usage | Planned control |
 | --- | --- | --- | --- |
-| [KMS customer-managed keys](https://aws.amazon.com/kms/pricing/) | Each key per month (USD 1 as of December 2026; first and second rotations each add USD 1) | **Fixed** | Two keys, one per user (#139). Keys scheduled for deletion are not charged |
+| [KMS customer-managed keys](https://aws.amazon.com/kms/pricing/) | Each key per month (USD 1 as of December 2026; first and second rotations each add USD 1) | **Fixed** | One per user slot: two by default, one more for each newly [invited user](../infra/README.md#invite-a-user-so-they-can-save-at-once-234) (#234), at most `max_user_keys` (10). So up to about USD 10 a month at first and USD 30 after two rotations. Removed people's keys count until deleted. Keys scheduled for deletion are not charged |
 | [Tag test](../infra/tag-test/README.md) (#234), only while the owner has it applied | One more KMS key, USD 1 a month billed by the hour; a few requests, three test users | **Fixed** while it exists | Off unless applied by hand; `tofu destroy` the same day, a few cents. Never part of `deploy.sh` |
 | [KMS requests](https://aws.amazon.com/kms/pricing/) | Encrypt, decrypt, and data-key API calls | Usage | Two users; [memory](#saved-conversations-139) adds one request for each memory in each chat |
 | [Bedrock tokens](https://aws.amazon.com/bedrock/pricing/) | Input and output tokens, by model | Usage | On-demand only, only models the [check offers](../config/README.md#which-models-are-offered), bounded context and output length, [a cap on chats](#chat-f-29-f-30) |
@@ -177,7 +177,7 @@ A deploy adds a run only with `--check-models`, or when it creates the check. Th
 
 ## Saved conversations (#139)
 
-**This adds the only fixed charge: two KMS keys**, USD 2 a month from the day they are created, about USD 4 after the first yearly rotation and USD 6 after the second ([KMS pricing](https://aws.amazon.com/kms/pricing/)). A user who brings a key from their own account pays for it there.
+**This adds the only fixed charge: one KMS key per user slot**. With the two default slots it is USD 2 a month from the day they are created, about USD 4 after the first yearly rotation and USD 6 after the second; each [invited user](#inventory) adds USD 1 to 3 a month. The pre-token function (#234) is billed only by use: once for each sign-in and token refresh, and only while someone is invited and not pinned ([KMS pricing](https://aws.amazon.com/kms/pricing/)). A user who brings a key from their own account pays for it there.
 
 Everything else is billed by use: KMS requests (20,000 a month free), S3 storage and requests, on-demand DynamoDB, one function, its logs, and its routes. One new alarm makes ten alarm metrics, the whole free allowance.
 

@@ -54,6 +54,17 @@ resource "aws_cognito_user_pool" "main" {
 
   lambda_config {
     pre_sign_up = aws_lambda_function.pre_sign_up[0].arn
+
+    # #234: attached only while someone is invited and not yet pinned, so that
+    # otherwise sign-in does not depend on it.
+    dynamic "pre_token_generation_config" {
+      for_each = length(local.tag_slots) > 0 ? [1] : []
+
+      content {
+        lambda_arn     = aws_lambda_function.pre_token[0].arn
+        lambda_version = "V1_0"
+      }
+    }
   }
 
   lifecycle {
