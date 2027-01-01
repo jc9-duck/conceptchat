@@ -18,6 +18,7 @@ The first release. Everything before it was `0.y.z`. What is proven to work live
 - A daily and monthly chat cap, a one-time spending budget for each account, and usage records without content.
 - A daily check of which models work and are within the price limit.
 - OpenTofu for all the AWS infrastructure it creates, a deploy script, a deployment email, and a guide to operating and removing a copy.
+- A [local development guide](docs/local-development.md).
 
 ### Security
 

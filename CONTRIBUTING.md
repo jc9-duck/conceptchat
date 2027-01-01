@@ -16,6 +16,8 @@ ConceptChat is a proof of concept. The repository has a [web chat](src/web/READM
 
 Security vulnerabilities should be reported privately as described in [SECURITY.md](SECURITY.md), not filed as public issues.
 
+To run and test the code on your machine, see the [local development guide](docs/local-development.md).
+
 ## Branch and worktree workflow
 
 - Work from a scoped issue and create a dedicated branch in its own Git worktree based on the latest `main`. Use one worktree per feature and a session dedicated to it, in Claude Code or OpenCode; do not implement directly in the primary checkout.
