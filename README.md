@@ -73,11 +73,7 @@ The [threat model](docs/threat-model.md#highest-risks) lists the other gaps.
 
 ## Try it or deploy your own
 
-<!-- SCREENSHOT OF THE CHAT SCREEN. The owner supplies the image.
-     Save it as docs/images/chat.png, check that it shows no name, email address, or profile picture
-     you do not want public, and replace the line below with:
-     ![The ConceptChat chat screen](docs/images/chat.png) -->
-> **Screenshot of the chat screen: to be added.**
+**See it first:** [a walkthrough with screenshots](docs/demo.md), made with made-up data and replies.
 
 **Deploy your own:** use a domain you own, or none and the CloudFront address. Follow [Deploy your own copy](infra/README.md#deploy-your-own-copy). You need an AWS account on the **Paid account plan**: the Free plan cannot subscribe to the CloudFront plan the site uses.
 

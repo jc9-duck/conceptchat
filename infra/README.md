@@ -96,6 +96,8 @@ Skip what you already have. These steps follow AWS's documentation as read on 20
 - AWS CLI v2, with an [IAM Identity Center profile](#new-aws-account).
 - A globally unique bucket name that you choose (step 1 below generates one).
 - For sign-in: a Google account that can create an OAuth client.
+  Apple sign-in is optional, off by default, and needs a paid Apple Developer Program membership ([provider setup](#sign-in-f-13-f-14-cognito-with-google-approved-users)).
+- For chat: model licenses you accept. The models keep their own license terms, which the repository's MIT license does not replace. New models in an [approved family](../config/README.md#which-models-are-offered) are offered **without a license review**, so check the terms yourself. Some models also need a license or AWS Marketplace agreement, or a use-case form, in your account before first use ([model access](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html)).
 
 These steps are run manually by the person who owns the AWS account. Coding agents do not run them (see [AGENTS.md](../AGENTS.md)).
 
