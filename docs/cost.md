@@ -220,7 +220,20 @@ The configuration uses one rate-based rule: an IP address is blocked while it ex
 
 **What the plan does not cover here.** By default the custom domain's hosted zone is not attached to the plan, so it keeps its own monthly charge. [`attach_zone_to_plan`](../infra/README.md#cover-the-hosted-zone-with-the-plan-310) attaches it (#310); that has not been applied. S3 use beyond the credits and any service outside the plan is billed normally. The ACM certificate has no charge.
 
-**What the plan restricts.** Custom response headers policies and custom cache policies need a paid tier. The distribution therefore uses the managed `SecurityHeadersPolicy` and `CachingOptimized` policies, and a CloudFront Function sets the stricter security headers.
+**What the plan restricts.** Custom response headers policies and custom cache policies need a paid tier, and the [price class stays at all edge locations](#global-access-and-what-keeps-the-cost-down). The distribution therefore uses the managed `SecurityHeadersPolicy` and `CachingOptimized` policies, and a CloudFront Function sets the stricter security headers.
+
+### Global access, and what keeps the cost down
+
+**A global deployment should give global access: every CloudFront edge location, and no country blocked.** The current setup does both for the site. It was chosen to keep the cost of an MVP and proof of concept down, with no fixed monthly charge, and is not a design for serving a worldwide audience:
+
+- The [Free plan](#cloudfront-pricing-decision-free-flat-rate-plan-with-waf) has small allowances. A site that stays well over them [may be served from fewer or more distant edge locations](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html).
+- Only the static site is served from the edge. The API is a Regional endpoint, and it, the functions and the data run in one AWS Region, so a distant user's requests travel there.
+
+**Leave the price class at `PriceClass_All`.** A narrower one would not lower the bill, because the plan's price is already USD 0. It is also likely to fail the deploy: [public reports](https://github.com/jonwein/ParkSafeWebsite/pull/5) show the Free plan refusing a distribution with a narrower price class. AWS's [list of unsupported features](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html), read on 2027-01-01, does not mention it, and this project has not tried it.
+
+**There is no US-only price class.** The smallest, [`PriceClass_100`](https://aws.amazon.com/cloudfront/pricing/pay-as-you-go/), covers the United States, Mexico, Canada, Europe, Israel and Türkiye. [Geographic restriction](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/georestrictions.html) can block visitors outside the US, but it decides who may view the site, not which edge locations serve it. It would not cover the API or sign-in, which do not go through this distribution.
+
+**Pay-as-you-go would cost more here.** For a few users, CloudFront itself would be USD 0 either way: its [always-free tier](https://aws.amazon.com/cloudfront/pricing/pay-as-you-go/) is 1 TB and 10 million requests a month for the account. The difference is WAF, which pay-as-you-go [bills as a fixed monthly charge](#risk-a-web-acl-without-a-plan-is-billed). Removing WAF would avoid that charge and also remove the rate limit.
 
 ### Risk: a web ACL without a plan is billed
 
