@@ -35,21 +35,21 @@ Public credit can be given with the reporter's permission.
 
 ## Security posture
 
-In the code, and deployed in the owner's copy unless noted (version 0.54.10 on
+In the code, and deployed in the owner's copy unless noted (version 0.59.1 on
 2027-01-01):
 
 - A private S3 origin behind CloudFront with security headers, and an AWS WAF rate limit per IP address (not load tested).
 - Google sign-in through Cognito with a deny-by-default allowlist. No application passwords.
 - An API that takes identity only from a validated access token, throttling, and a cap on chats.
 - A one-time spending budget per account, taken before any model or search call ([runbook](infra/README.md#spending-budgets-228), #228). Deployed on 2026-12-31; a refusal has not been checked live.
-- Custom instructions and project instructions encrypted with the user's key and signed, as memories are ([threat model](docs/threat-model.md#custom-instructions)). Not tried signed in.
+- Custom instructions and project instructions encrypted with the user's key and signed, as memories are ([threat model](docs/threat-model.md#custom-instructions)). No live test recorded.
 - Saved conversations and memories locked to each user's own KMS key ([ADR 0001](docs/adr/0001-zero-data-retention.md)). Two real users have not been tested.
 - Memories signed by the server, so an altered one is not sent to a model ([what signing cannot stop](src/api/README.md#memory)).
 - Tools off unless the deployer turns them on, and each call approved by the user ([review](docs/mcp-tools-review.md)). Not independently reviewed.
 - Web search off unless the deployer turns it on, each query approved by the user. A source can be clicked only if automated checks found nothing against its site, which does not mean it is safe. A request that names a blocked site is refused; a site named without its domain is not caught. Outside Zero Data Retention, with most live checks still open ([#244](https://github.com/jc9-duck/conceptchat/issues/244), [review](docs/web-search-design.md#threat-review)).
 - Logs without prompts, replies, or tokens.
 - A usage record of metadata only, never content ([what is kept](docs/data-kept.md)).
-- Added in code since that version, and not recorded as deployed or tried live: export, conversation titles, search and archive, editing a message, keys for invited users, and `Strict-Transport-Security` and `nosniff` on the functions' answers ([review](docs/security-review.md#second-pass-features-added-since-2027-01-01)).
+- Deployed with that version, with no recorded live test of each: export, conversation titles, search and archive, editing a message, keys for invited users (nobody invited yet), and `Strict-Transport-Security` and `nosniff` on the functions' answers ([review](docs/security-review.md#second-pass-features-added-since-2027-01-01)).
 - No secrets, account identifiers, or OpenTofu state in source control.
 - The dependency installs and builds in a deploy run without the deployer's AWS session, and on macOS in a sandbox ([limits](infra/README.md#deploy-or-update), #177). Off macOS the AWS files can still be read.
 

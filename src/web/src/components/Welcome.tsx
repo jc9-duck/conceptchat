@@ -59,11 +59,11 @@ export function Welcome({ onClose }: { onClose: () => void }) {
           conversation: reloading, starting a new chat, or signing out discards it.
         </p>
         <p>
-          Memory is the exception, and only you add to it. What you save with <strong>Add to memory</strong> or under{' '}
-          <strong>Memory</strong> is kept, encrypted with a key for your account, until you delete it, even while Zero
-          Data Retention is on. Your memories are sent to the model with each message, so they add to its cost, and a
-          switch turns them off for a conversation. What you save under <strong>Instructions</strong>, about you and how
-          replies should be written, is kept and sent the same way, until you switch it off or delete it.
+          Some things you save are kept even while Zero Data Retention is on, encrypted with a key for your account,
+          until you delete them. These are the memories you add with <strong>Add to memory</strong> or under{' '}
+          <strong>Memory</strong>, what you save under <strong>Instructions</strong> about you and how replies should be
+          written, and your projects’ names and instructions. Memories and instructions are sent to the model with each
+          message, so they add to its cost; a switch turns each off.
         </p>
         <p>
           Some things are still kept: your sign-in record (including your name, email address, and the address of your
@@ -99,6 +99,10 @@ export function Welcome({ onClose }: { onClose: () => void }) {
           encrypted with a key for your account. This is
           not end-to-end encryption: the server reads your messages, and whoever runs this copy of ConceptChat could change
           who has access. Turning it back on deletes the saved copy, after asking you.
+        </p>
+        <p>
+          Unless whoever runs this copy has turned titles off, a model reads a newly saved chat’s first exchange once to
+          give it a title, which uses one more chat.
         </p>
 
         <h3>Shared limits</h3>

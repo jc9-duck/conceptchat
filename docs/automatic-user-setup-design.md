@@ -1,6 +1,6 @@
 # Saving and memory for new users (#234): design
 
-**Status: option D is built, with pinning (#234). It is not deployed or tried on a real user pool.** The owner chose one key per person on 2026-12-29, and accepted option D's weaker key check for invited users on 2027-01-01, after the [tag test](../infra/tag-test/README.md) passed every check ([record](https://github.com/jc9-duck/conceptchat/issues/234)). [What was built](#what-was-built) says where it differs from the proposal below, which is kept as written. AWS facts were read from AWS's documentation and price page on 2026-12-29. What could not be confirmed is listed under [Unverified](#unverified).
+**Status: option D is built, with pinning (#234). It is deployed to the owner's copy (version 0.59.1, 2027-01-01) with nobody invited, so it has not been tried with an invited user.** The owner chose one key per person on 2026-12-29, and accepted option D's weaker key check for invited users on 2027-01-01, after the [tag test](../infra/tag-test/README.md) passed every check ([record](https://github.com/jc9-duck/conceptchat/issues/234)). [What was built](#what-was-built) says where it differs from the proposal below, which is kept as written. AWS facts were read from AWS's documentation and price page on 2026-12-29. What could not be confirmed is listed under [Unverified](#unverified).
 
 ## What was built
 
