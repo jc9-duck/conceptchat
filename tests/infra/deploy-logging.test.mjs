@@ -1,5 +1,6 @@
 // #176: deploy.sh applies nothing while Bedrock model invocation logging is on,
-// or when it cannot tell. It runs a copy of the script against pretend tools, so
+// or when it cannot tell. #312: it waits for a new API, and a failed check does
+// not skip the model check. It runs a copy of the script against pretend tools, so
 // no AWS, OpenTofu or npm is used.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -23,21 +24,27 @@ case "$1 $2" in
   "bedrock get-model-invocation-logging-configuration")
     [ -z "$AWS_FAILS" ] || { echo "AccessDeniedException" >&2; exit 254; }
     echo "$LOGGING" ;;
+  "lambda invoke") echo None ;;
 esac`,
   tofu: `echo "tofu $*" >>"$CALLS"
 case "$2" in
-  output) if [ "$3" = "-raw" ]; then echo https://example.test; else echo '{}'; fi ;;
+  output) if [ "$3" = "-raw" ]; then echo https://example.test
+    # The model check does not exist until the apply has run.
+    elif grep -q ' apply ' "$CALLS"; then echo "$OUTPUTS"; else echo '{}'; fi ;;
   plan) : >infra/dev/deploy.tfplan; exit "$PLAN_CODE" ;;
   show) echo "$SHOWN" ;;
 esac`,
-  curl: `case "$*" in
+  curl: `echo "curl $*" >>"$CALLS"
+case "$*" in
   *version.json) printf '%s' '${stamp}' ;;
+  */health) if [ "$(grep -c '^curl .*/health$' "$CALLS")" -gt "$HEALTH_403S" ]; then printf 200; else printf 403; fi ;;
   *) printf 200 ;;
 esac`,
+  sleep: '',
 }
 
 // Runs `bash infra/deploy.sh --yes` in a pretend checkout.
-function deploy(t, { logging = 'null', awsFails = '', planCode = '2', region = 'eu-west-1' } = {}) {
+function deploy(t, { logging = 'null', awsFails = '', planCode = '2', region = 'eu-west-1', health403s = 0, wait, outputs = {} } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'deploy-test-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   for (const folder of ['bin', 'infra/dev', 'src/api/dist', 'src/web/dist']) {
@@ -66,6 +73,9 @@ function deploy(t, { logging = 'null', awsFails = '', planCode = '2', region = '
       PLAN_CODE: planCode,
       SHOWN: JSON.stringify({ variables: region ? { aws_region: { value: region } } : {} }),
       TF_VAR_use_custom_domain: 'false',
+      OUTPUTS: JSON.stringify(Object.fromEntries(Object.entries(outputs).map(([name, value]) => [name, { value }]))),
+      HEALTH_403S: String(health403s),
+      ...(wait === undefined ? {} : { DEPLOY_HEALTH_WAIT_SECONDS: wait }),
     },
   })
   return {
@@ -109,4 +119,34 @@ test('a failed plan is still reported as one', (t) => {
   const run = deploy(t, { planCode: '1' })
   assert.match(run.stderr, /deploy: plan failed/)
   assert.ok(!applied(run))
+})
+
+const newCopy = {
+  api_url: 'https://api.example.test',
+  model_check_function_arn: 'arn:aws:lambda:eu-west-1:000000000000:function:model-check',
+}
+const healthTries = (run) => run.calls.match(/^curl .*\/health$/gm)?.length ?? 0
+const modelChecks = (run) => run.calls.match(/^aws lambda invoke /gm)?.length ?? 0
+
+test('waits while a new API answers 403', (t) => {
+  const run = deploy(t, { outputs: newCopy, health403s: 12 })
+  assert.equal(run.status, 0, run.stderr)
+  assert.equal(healthTries(run), 13)
+  assert.match(run.stdout, /health returned 403; trying again/)
+  assert.match(run.stdout, /API health returned 200/)
+})
+
+test('stops after the wait, with the models already checked', (t) => {
+  const run = deploy(t, { outputs: newCopy, health403s: 99, wait: '0' })
+  assert.equal(run.status, 1, run.stdout)
+  assert.match(run.stderr, /health returned 403/)
+  assert.equal(healthTries(run), 1)
+  assert.equal(modelChecks(run), 1, run.calls)
+})
+
+test('refuses a wait that is not a number, before doing anything', (t) => {
+  const run = deploy(t, { wait: 'ten' })
+  assert.equal(run.status, 1, run.stdout)
+  assert.match(run.stderr, /DEPLOY_HEALTH_WAIT_SECONDS/)
+  assert.equal(run.calls, '')
 })

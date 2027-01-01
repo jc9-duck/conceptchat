@@ -133,7 +133,7 @@ On the same OAuth client, **add** the new login host's origin and redirect URI (
 
 ### Bootstrap and deploy
 
-Follow [Deploy your own copy](../infra/README.md#deploy-your-own-copy) from step 4 in `new-copy`, with `new-profile`. Deploy **twice**, as it says. Then:
+Follow [Deploy your own copy](../infra/README.md#deploy-your-own-copy) from step 4 in `new-copy`, with `new-profile`. Deploy **twice**, as it says: the first build has no sign-in settings yet. A new API can refuse requests for a few minutes, and the script [waits for it](../infra/README.md#checks-the-script-makes). Then:
 
 - [ ] [Subscribe to the alarms and deployment emails](../infra/README.md#alarms-and-notification) and confirm the email. The old subscription is to the old account's topic.
 - [ ] Sign in. You are a new user, with a new `sub`.
