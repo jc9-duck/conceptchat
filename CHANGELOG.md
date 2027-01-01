@@ -13,7 +13,8 @@ The first release. Everything before it was `0.y.z`. What is proven to work live
 - Saving conversations by choice, behind a Zero Data Retention switch, under a KMS key for each user.
 - Memories you write yourself, custom instructions, and projects that group chats.
 - Tools from approved MCP servers and web search, both off by default, each call approved by the user; checks on the sites in search results.
-- Markdown replies, copy, regenerate, light and dark mode, and a main page for signed-out visitors.
+- Markdown replies, copy, regenerate, light and dark mode.
+- A main page for signed-out visitors, with the architecture diagram and its text from [docs/about.md](docs/about.md).
 - A daily and monthly chat cap, a one-time spending budget for each account, and usage records without content.
 - A daily check of which models work and are within the price limit.
 - OpenTofu for all the AWS infrastructure it creates, a deploy script, a deployment email, and a guide to operating and removing a copy.
@@ -28,3 +29,4 @@ The first release. Everything before it was `0.y.z`. What is proven to work live
 
 - A deleted conversation stays deleted, including when a save races the delete.
 - Moderate dependency audit warnings.
+- Keyboard focus, phone layout, and target sizes found in an accessibility check.

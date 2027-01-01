@@ -67,7 +67,7 @@ export function Retention({ store, state, open }: { store: ChatStore; state: Sna
   const status = failed ? 'save-status save-status-failed' : 'save-status'
 
   return (
-    <div className={open ? 'retention panel' : 'retention'}>
+    <div className={open ? 'retention panel' : 'retention'} tabIndex={-1}>
       <div className="retention-row">
         <span hidden={!open}>
           <button

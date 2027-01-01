@@ -1,6 +1,6 @@
 # OpenTofu configuration
 
-**Status of the owner's deployment:** the live site's `/version.json` reported version 0.51.7 (commit `0faac88`) on 2026-12-31. The owner confirmed that day that the site works at its new address. Applied does not mean tested. Dated records below say what was checked. A new copy starts at [Deploy your own copy](#deploy-your-own-copy). Running, revoking, incidents, and teardown: [operations guide](../docs/operations.md).
+**Status of the owner's deployment:** version 0.54.4 was deployed on 2026-12-31. The owner confirmed that day that the site works at its new address. Applied does not mean tested. Dated records below say what was checked. A new copy starts at [Deploy your own copy](#deploy-your-own-copy). Running, revoking, incidents, and teardown: [operations guide](../docs/operations.md).
 
 | Directory | Purpose | State key |
 | --- | --- | --- |

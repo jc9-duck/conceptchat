@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type Ref } from 'react'
 import { instructionsOn, searchOn, type ChatStore, type Snapshot } from '../chat/store'
 import { visible } from '../chat/tools'
 import { INSTRUCTION_REASONS } from '../conversations/messages'
+import { useKeepFocus } from './useKeepFocus'
 
 /** Under the message box: opens the panel, and says whether they are in use. */
 export function InstructionsButton({
@@ -41,6 +42,7 @@ export function InstructionsPanel({ store, state, onClose }: { store: ChatStore;
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<{ failed: boolean; words: string } | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const panel = useKeepFocus<HTMLElement>(() => heading.current)
 
   useEffect(() => {
     heading.current?.focus()
@@ -77,7 +79,16 @@ export function InstructionsPanel({ store, state, onClose }: { store: ChatStore;
   }
 
   return (
-    <aside className="saved" aria-labelledby="instructions-heading" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <aside
+      ref={panel}
+      className="saved"
+      aria-labelledby="instructions-heading" onKeyDown={(e) => {
+        if (e.key !== 'Escape') return
+        // This panel only, not also the one over the message box.
+        e.stopPropagation()
+        onClose()
+      }}
+    >
       <div className="saved-header">
         <h2 id="instructions-heading" className="title" tabIndex={-1} ref={heading}>
           Custom instructions
@@ -129,6 +140,7 @@ export function InstructionsPanel({ store, state, onClose }: { store: ChatStore;
             <label htmlFor="instructions-text">Instructions</label>
             <textarea
               id="instructions-text"
+              aria-describedby="instructions-count"
               rows={8}
               value={draft === null && value && !value.verified ? visible(text) : text}
               onChange={(e) => setDraft(e.target.value)}
@@ -139,7 +151,7 @@ export function InstructionsPanel({ store, state, onClose }: { store: ChatStore;
               </p>
             )}
             <div className="memory-row">
-              <span className="message-status">
+              <span id="instructions-count" className="message-status">
                 {text.trim().length} of {maxChars} characters{tooLong && ': too long'}
               </span>
               <button
@@ -158,11 +170,13 @@ export function InstructionsPanel({ store, state, onClose }: { store: ChatStore;
           )}
         </>
       )}
-      {status && (
-        <p className={status.failed ? 'save-status save-status-failed' : 'save-status'} role="status">
-          {status.words}
-        </p>
-      )}
+      {/* Always present, so that a new message is announced. */}
+      <p
+        className={!status ? 'visually-hidden' : status.failed ? 'save-status save-status-failed' : 'save-status'}
+        role="status"
+      >
+        {status?.words}
+      </p>
     </aside>
   )
 }

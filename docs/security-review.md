@@ -6,7 +6,7 @@ The repository is public. Anything exploitable and not yet fixed is left out of 
 
 ## Changed by this review
 
-The two APIs set no security policy, so AWS's default accepted TLS 1.0 and later (#218). `infra/dev/api.tf` now requires TLS 1.2 or later with forward secrecy. It costs nothing extra. **Not deployed or checked live.**
+The two APIs set no security policy, so AWS's default accepted TLS 1.0 and later (#218). `infra/dev/api.tf` now requires TLS 1.2 or later with forward secrecy. It costs nothing extra. **Deployed on 2026-12-31.** Checked live that day, after this review was written: TLS 1.2 works and a TLS 1.1 connection is refused ([#218](https://github.com/jc9-duck/conceptchat/issues/218)).
 
 The plan should show each REST API **updated in place**, with the same ID and so the same `execute-api` address. AWS says a change to [`SecurityPolicy` or `EndpointAccessMode`](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-apigateway-restapi.html) needs no interruption, and [an API can still be invoked while its policy updates](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-security-policies.html), which takes about 15 minutes. The AWS provider version used here (6.75.0) [changes both with `UpdateRestApi`](https://github.com/hashicorp/terraform-provider-aws/blob/v6.75.0/internal/service/apigateway/rest_api.go) and does not force a replacement. A new API deployment is expected too, because `api.tf` changed.
 
@@ -86,7 +86,7 @@ No finding was changed. All are accepted:
 
 ## For the owner to check live
 
-- [ ] **TLS (#218).** Before deploying, run `curl --tlsv1.1 --tls-max 1.1 "$(tofu -chdir=infra/dev output -raw api_url)/health"` and note the result. The plan must show both REST APIs **updated in place**, not replaced; stop if it says replaced. About 15 minutes after the deploy, the same command must fail, plain `curl` must still answer, and a chat from the site must work. If the command failed before the deploy too, your `curl` cannot offer TLS 1.1: check with another client.
+- [ ] **TLS (#218).** Before deploying, run `curl --tlsv1.1 --tls-max 1.1 "$(tofu -chdir=infra/dev output -raw api_url)/health"` and note the result. The plan must show both REST APIs **updated in place**, not replaced; stop if it says replaced. About 15 minutes after the deploy, the same command must fail, plain `curl` must still answer, and a chat from the site must work. If the command failed before the deploy too, your `curl` cannot offer TLS 1.1: check with another client. **Recorded on #218:** TLS 1.2 works and TLS 1.1 is refused. The other steps here are not recorded.
 - [ ] **Drift.** A `tofu plan` after the deploy shows no changes, so the live roles and policies match this review.
 - [ ] **Headers.** `curl -sI` on the site shows the CSP, and the browser console shows no violation while signing in and chatting.
 - [ ] Two real users (#145), the checks in #178, and the Bedrock account settings (#176).

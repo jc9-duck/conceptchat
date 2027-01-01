@@ -1,5 +1,5 @@
 // The welcome for testers (#167). Every sentence describes what the app does;
-// change it when that changes, and keep the README's short version in step.
+// change it when that changes, and keep docs/about.md in step.
 import { useEffect, useRef, useState } from 'react'
 import { remember, welcomeHidden } from './welcomeChoice'
 

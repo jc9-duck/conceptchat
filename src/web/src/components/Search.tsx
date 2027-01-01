@@ -8,7 +8,7 @@ export function SearchPanel({ store, state, open }: { store: ChatStore; state: S
   if (!canSearch(state)) return null
   const on = searchOn(state)
   return (
-    <div className="panel" hidden={!open}>
+    <div className="panel" hidden={!open} tabIndex={-1}>
       <button type="button" role="switch" aria-checked={on} className="switch" onClick={() => store.toggleTool(SEARCH_ID)}>
         <span className="switch-track" aria-hidden="true" />
         Web search
