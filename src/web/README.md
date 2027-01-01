@@ -65,11 +65,21 @@ Where the deployer turned it on (#243, [design](../../docs/web-search-design.md#
 
 ### Layout
 
-The header holds only **Saved conversations**, **New chat**, the [profile picture](#profile-picture-202) and name, **Sign out**, the [theme button](#light-and-dark-257) in the top right corner, and a small **?** beside the title. The model and effort menus sit in the message box with the [icons](#the-icons-in-the-message-box-263). On a narrow screen the header is one row, **Saved conversations** shows as **Saved**, the name is hidden and the picture stays, and the keyboard hint is left to screen readers. The API access check is shown only if it fails.
+The header holds only the menu button and the title. Everything about the account and the app is in the side menu ([`SideMenu.tsx`](src/components/SideMenu.tsx), #302): **New chat**, **Saved conversations**, **Projects**, **Memory**, **Instructions**, **About ConceptChat**, the [theme button](#light-and-dark-257), the [profile picture](#profile-picture-202) and name, **Sign out** and the version. The controls for the chat in hand are not: the model and effort menus and the [icons](#the-icons-in-the-message-box-263) stay in the message box, whose keyboard hint is left to screen readers. The API access check is shown only if it fails.
+
+The menu button opens and closes the menu at every width.
+
+| Width | The menu | A panel opened from it (such as Projects) |
+| --- | --- | --- |
+| 64rem and up | Open at first, beside the chat. Closing it gives the chat the room, and that is remembered in `localStorage` (`openchat.menu`) | Between the menu and the chat |
+| 45rem to 64rem | The same | In place of the chat while the menu is open, beside it once closed |
+| Up to 45rem (phones) | Closed at first. It slides over the chat, which cannot be reached until it closes: on a tap outside it, **Escape**, the menu button, or picking an item. Not remembered | In place of the chat |
+
+Closing a panel returns to the menu item that opened it, or to the menu button if the menu is closed. With Reduce Motion the menu does not slide.
 
 ### Light and dark (#257)
 
-By default the app follows the browser or system setting, including a change made while the page is open. The icon in the top right corner, on the main page and in the header, cycles **System**, **Light**, **Dark**; its name (`Theme: Dark`) says the current choice. The welcome dialog covers it, and uses the same theme.
+By default the app follows the browser or system setting, including a change made while the page is open. The theme button, in the top right corner of the main page and in the app's [menu](#layout), cycles **System**, **Light**, **Dark**; its name (`Theme: Dark`) says the current choice. The welcome dialog covers it, and uses the same theme.
 
 Light or Dark is remembered in `localStorage` (one value, `openchat.theme`, for every account on that browser), never on the server; System removes it. If the browser blocks storage, the choice lasts until the page is closed.
 
@@ -78,7 +88,7 @@ Light or Dark is remembered in `localStorage` (one value, `openchat.theme`, for 
 
 ### Welcome
 
-After sign-in a short welcome ([`Welcome.tsx`](src/components/Welcome.tsx), #167) says what ConceptChat is, why the model list looks as it does, what happens to data, the shared limits, and that models can be wrong. It is not shown before sign-in, where the [main page](#main-page-283) covers much of the same. The **?** beside the title (named **About ConceptChat**) reopens it. Ticking **Don't show again on this browser** is remembered in `localStorage` (one value, `openchat.welcome.hidden`, for every account on that browser), never on the server; if the browser blocks storage it still closes, and shows again next time.
+After sign-in a short welcome ([`Welcome.tsx`](src/components/Welcome.tsx), #167) says what ConceptChat is, why the model list looks as it does, what happens to data, the shared limits, and that models can be wrong. It is not shown before sign-in, where the [main page](#main-page-283) covers much of the same. **About ConceptChat**, in the menu, reopens it. Ticking **Don't show again on this browser** is remembered in `localStorage` (one value, `openchat.welcome.hidden`, for every account on that browser), never on the server; if the browser blocks storage it still closes, and shows again next time.
 
 Its text makes claims about the model rules, data handling, and default limits. **Check it, and the main page, when any of those change**; tests check only the two limits.
 
@@ -107,7 +117,7 @@ Nothing is written under the message box unless something is wrong. Text that us
 | --- | --- |
 | Globe (only where search is offered) | The web search switch and notice |
 | Shield, filled while Zero Data Retention is on | The switch, save status, what is recorded and kept |
-| **i** | Custom instructions, memory, spending budget, usage and estimated cost, when the models were checked |
+| **i** | Spending budget, usage and estimated cost, when the models were checked |
 
 The first press of the globe in a tab turns search on. The first press of the shield in a tab turns Zero Data Retention off, but only in an empty chat (#272); while off it is amber and says "Saved". It never turns it on, and where this account cannot save, or saving is busy, it only opens the panel.
 
@@ -115,11 +125,11 @@ One panel is open at a time. It closes on its icon, on **Escape**, or on going b
 
 ## Projects
 
-**Projects**, in the header, opens a panel ([`Projects.tsx`](src/components/Projects.tsx)) to create, rename and delete projects, edit their instructions, start a chat in one, and open its saved chats ([design](../../docs/projects-design.md)). A chat is in a project if it was started there or moved there; a line above the message box says which. **Move**, on a saved chat in the saved list or in a project ([`MoveChat.tsx`](src/components/MoveChat.tsx)), puts it in another project or in none (#297). Zero Data Retention works as elsewhere, so an unsaved chat is not listed. The browser sends the project's ID and the ID token with each message, never the instructions, and nothing for them while web search is on. Deleting a project keeps its chats. An account with no saving key is told that projects aren't available.
+**Projects**, in the menu, opens a panel ([`Projects.tsx`](src/components/Projects.tsx)) to create, rename and delete projects, edit their instructions, start a chat in one, and open its saved chats ([design](../../docs/projects-design.md)). A chat is in a project if it was started there or moved there; a line above the message box says which. **Move**, on a saved chat in the saved list or in a project ([`MoveChat.tsx`](src/components/MoveChat.tsx)), puts it in another project or in none (#297). Zero Data Retention works as elsewhere, so an unsaved chat is not listed. The browser sends the project's ID and the ID token with each message, never the instructions, and nothing for them while web search is on. Deleting a project keeps its chats. An account with no saving key is told that projects aren't available.
 
 ## Memory
 
-**Memory**, in the chat details panel, opens a panel ([`Memory.tsx`](src/components/Memory.tsx)) listing every saved record with its date, to edit, delete, or delete all. **Add to memory** on one of your own messages puts its text in the panel; nothing is saved until you press **Save memory**. Adding works with Zero Data Retention on, and the panel says it is still saved.
+**Memory**, in the menu, opens a panel ([`Memory.tsx`](src/components/Memory.tsx)) listing every saved record with its date, to edit, delete, or delete all. **Add to memory** on one of your own messages puts its text in the panel; nothing is saved until you press **Save memory**. Adding works with Zero Data Retention on, and the panel says it is still saved.
 
 A message that starts with "remember" (or "please remember") also opens the panel with your own words in the box ([`remember.ts`](src/chat/remember.ts)). It is plain matching in the browser: other phrasings are missed, questions are ignored, and nothing is saved until you press **Save memory**. The message is still sent as usual.
 
@@ -129,7 +139,7 @@ With a tool on, the approval request warns that what you approve can include mem
 
 ## Custom instructions
 
-**Instructions**, in the chat details panel, opens a panel ([`Instructions.tsx`](src/components/Instructions.tsx)) with an **About you** box, a **Reply style** list (none, concise, detailed, plain language) and a **How to reply** box (#298). The two boxes share one character limit. **Save instructions** saves all three; **Use my instructions** switches it off or on at once; **Delete** removes it. Instructions apply to every conversation, work with Zero Data Retention on (the panel says they are still saved), and are not sent while web search is on. An account without a saving key sees a plain message instead of the button.
+**Instructions**, in the menu, opens a panel ([`Instructions.tsx`](src/components/Instructions.tsx)) with an **About you** box, a **Reply style** list (none, concise, detailed, plain language) and a **How to reply** box (#298). The two boxes share one character limit. **Save instructions** saves all three; **Use my instructions** switches it off or on at once; **Delete** removes it. Instructions apply to every conversation, work with Zero Data Retention on (the panel says they are still saved), and are not sent while web search is on. An account without a saving key sees a plain message instead of the button.
 
 ## Spending budget
 
@@ -182,7 +192,7 @@ Authorization code flow with PKCE (S256), `state` and `nonce`, for a public clie
 
 | Value | Where | Lifetime |
 | --- | --- | --- |
-| Access and ID tokens | Memory only. The ID token gives the email shown in the header, and is sent to the API only with saved-conversation and memory requests, including a chat that uses memory or custom instructions | 15 minutes |
+| Access and ID tokens | Memory only. The ID token gives the email shown in the menu, and is sent to the API only with saved-conversation and memory requests, including a chat that uses memory or custom instructions | 15 minutes |
 | Refresh token | `sessionStorage` (this tab) | Up to 7 days from sign-in |
 | `state`, `nonce`, PKCE verifier | `sessionStorage`, removed when the callback is read | One sign-in |
 
@@ -250,7 +260,7 @@ Each ran [axe-core](https://github.com/dequelabs/axe-core) and checks for sidewa
 
 Known and left as they are:
 
-- On a 360px screen the header takes two rows, and the tab order of the controls under the message box differs from the order on screen.
+- On a 360px screen the tab order of the controls under the message box differs from the order on screen.
 - While a side panel fills a narrow screen, the page has no `main` landmark.
 - A reply's `##` heading becomes a level 4 heading, so levels can skip.
 - WebKit draws the Effort menu 21 to 23px tall.

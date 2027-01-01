@@ -18,14 +18,15 @@ function apply(theme: Theme) {
   }
 }
 
-export function ThemeButton() {
+/** `labelled` also shows the choice in words, as in the side menu (#302). */
+export function ThemeButton({ labelled = false }: { labelled?: boolean }) {
   const [theme, setTheme] = useState(() => (document.documentElement.dataset.theme ?? 'system') as Theme)
   const label = `Theme: ${NAMES[theme]}`
 
   return (
     <button
       type="button"
-      className="theme-button"
+      className={labelled ? 'button theme-button theme-button-labelled' : 'theme-button'}
       aria-label={label}
       title={label}
       onClick={() => {
@@ -48,6 +49,7 @@ export function ThemeButton() {
         )}
         {theme === 'dark' && <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" />}
       </svg>
+      {labelled && <span>{label}</span>}
     </button>
   )
 }

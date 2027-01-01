@@ -92,7 +92,7 @@ The [threat model](docs/threat-model.md#highest-risks) lists the other gaps.
 
 A first deploy of everything into an empty AWS account, in one pass, has not been tried.
 
-Before sign-in, the site shows a [main page](src/web/README.md#main-page-283) with the text at the top of this page. The app says more in a welcome screen after sign-in (the **?** beside the title reopens it).
+Before sign-in, the site shows a [main page](src/web/README.md#main-page-283) with the text at the top of this page. The app says more in a welcome screen after sign-in (**About ConceptChat** in the side menu reopens it).
 
 To run the web app with Node.js 22 LTS (22.13 or later), as below; the [local development guide](docs/local-development.md) has the rest, with troubleshooting:
 

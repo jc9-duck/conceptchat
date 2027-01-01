@@ -10,7 +10,7 @@ import { useKeepFocus } from './useKeepFocus'
 const count = (n: number) => (n === 1 ? '1 memory' : `${n} memories`)
 const day = (at: string) => (at ? new Date(at).toLocaleDateString() : 'an unknown date')
 
-/** Under the message box: opens the panel, and says how many are in use. */
+/** In the side menu: opens the panel, and says how many are in use. */
 export function MemoryButton({
   state,
   expanded,

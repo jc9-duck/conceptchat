@@ -95,14 +95,14 @@ export function PrivacyButton({
   )
 }
 
-/** Memory, cost and when the models were checked. */
+/** Budget, cost and when the models were checked. */
 export function DetailsButton({ open, onPress }: { open: boolean; onPress: () => void }) {
   return (
     <button
       type="button"
       className="icon-button"
       aria-expanded={open}
-      aria-label="Chat details: memory, cost and models"
+      aria-label="Chat details: cost and models"
       title="Chat details"
       onClick={onPress}
     >
