@@ -2,7 +2,23 @@
 
 For the person who owns the AWS account. Coding agents do not run any of this ([AGENTS.md](../AGENTS.md)). Setup and each feature's settings are in the [OpenTofu runbook](../infra/README.md); this page covers running, stopping and removing a deployment.
 
-**Not rehearsed.** No clean-environment rehearsal has been run, so [#40](https://github.com/jc9-duck/conceptchat/issues/40) stays open on that point. The commands were checked against the code, and the AWS behaviour against AWS's documentation. The commands added on this page have not been run.
+**Not rehearsed.** No full [clean-environment rehearsal](#clean-environment-rehearsal) has been run, so [#40](https://github.com/jc9-duck/conceptchat/issues/40) stays open on that point. The commands were checked against the code, and the AWS behaviour against AWS's documentation.
+
+## What has been tried
+
+From this repository's records on 2027-01-01. "Not tried" means treat the steps as unproven and read each result before going on.
+
+| Procedure | Tried? |
+| --- | --- |
+| [Updating a deployment](#deployment) with `deploy.sh` | Yes, routinely ([records](../infra/README.md)) |
+| First deploy into an empty account | Once, on 2027-01-01, needing extra runs. The [fixes](https://github.com/jc9-duck/conceptchat/issues/312) have not been tried on an empty account |
+| [Account move](account-move.md) | Only its first deploy (the row above) |
+| [Restoring state](#state-access) | Not tried |
+| [Replacing secrets and signing keys](#rotating-secrets) | Not tried |
+| [Disabling and restoring a KMS key](#kms-keys) | Not tried |
+| [Revoking a user](#revoking-a-user) | Not tried |
+| [Containment](#1-contain) and undoing it | Not tried |
+| [Teardown](#teardown) | Not tried |
 
 ## Before any command
 
@@ -22,7 +38,7 @@ A new checkout first needs the [ignored files](../infra/README.md#using-a-new-ch
 ## Deployment
 
 - **First time:** [Deploy your own copy](../infra/README.md#deploy-your-own-copy).
-- **To a new account in your organization:** [account move](account-move.md) (not tried).
+- **To a new account in your organization:** [account move](account-move.md).
 - **Every time after:** `bash infra/deploy.sh`. [What it checks](../infra/README.md#deploy-or-update); read the plan before typing `yes`.
 - **Answer no** if the plan destroys or replaces the user pool, app client, REST APIs, CloudFront distribution, KMS keys, conversations bucket or a table.
 - **Roll back:** revert on `main` through a pull request, then deploy. This rolls back code, not data.
@@ -58,6 +74,7 @@ To replace a signing key without publishing the site (use `tools_signing_key` fo
 
 ```bash
 (cd src/api && npm ci && npm run build)
+(cd src/web && npm ci && npm run build)   # the plan stops without it; nothing is published
 tofu -chdir=infra/dev plan -replace='random_password.memory_signing_key[0]' \
   -exclude=aws_s3_object.assets -exclude=aws_s3_object.pages -out=rotate.tfplan
 tofu -chdir=infra/dev apply rotate.tfplan   # only after reading the plan
@@ -70,7 +87,7 @@ One key per user slot, named `alias/openchat-dev-<slot>` (`user-1` and `user-2` 
 
 **Rotation** is automatic and yearly (`enable_key_rotation`). Saved data needs no change: KMS keeps the old key material and uses it to decrypt. Rotation does not re-encrypt anything, so it does not help after data has been read. The key policy does not allow on-demand rotation. There is no supported way to move a user's saved data to a new key.
 
-**Disabling** stops that user's saved conversations, memories and projects from being read or saved. Deleting them still works. Nothing is lost, and enabling restores access.
+**Disabling** stops that user's saved conversations, memories, projects and custom instructions from being read or saved. Deleting them still works. Nothing is lost, and enabling restores access.
 
 ```bash
 key="$(aws kms describe-key --key-id alias/openchat-dev-user-1 --query KeyMetadata.KeyId --output text)"
@@ -116,6 +133,8 @@ Do the steps in this order.
 
 Disable rather than delete: a deleted user who signs in again gets a new `sub`, and so a new budget.
 
+**To restore them:** `aws cognito-idp admin-enable-user --user-pool-id "$pool" --username '<username>'`, give a budget again with `npm run budget -- "$table" set <sub> <USD>` (run in `src/api`), and put back their address and `sub` if you removed them, then deploy.
+
 ## Incidents
 
 ### 1. Contain
@@ -131,6 +150,13 @@ Pick the smallest that stops the harm. The first three need no deploy, and **the
 | Web search or tools | `web_search_enabled = false` or `tools_enabled = false`, then deploy |
 | All sign-ins | [Suspected leak](../infra/README.md#rotation-and-incidents). This edits committed code, so `deploy.sh` needs it merged first |
 | The API routes | [Throttle limits to 0](../infra/README.md#security-and-reliability-decisions). Also a code edit |
+
+To undo the first two, if you are not deploying (with `chat_reserved_concurrency` set, deploy instead, which puts your number back):
+
+```bash
+aws lambda delete-function-concurrency --function-name openchat-dev-api-chat
+aws lambda delete-function-concurrency --function-name openchat-dev-api-conversations
+```
 
 A leaked AWS session or key is the most serious case: it can change everything above. End the session or disable the key in IAM or IAM Identity Center first, following [AWS's guidance](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys_compromised.html), then check CloudTrail.
 
@@ -164,11 +190,29 @@ Figures, assumptions and caps are in the [cost inventory](cost.md). They are est
 | Bedrock tokens | Usage, and the largest variable cost ([worst month](cost.md#worst-month-at-the-cap)) | Chat caps, per-account budgets, the model price limit |
 | Daily model check | Usage, **even with no users** | Once a day; `chat_enabled = false` stops it |
 | Web search | Usage beyond the free allowance | Search caps |
+| AgentCore Gateway (tools or search on) | Usage, per tool list and call | Off by default; chat caps |
 | KMS requests, Lambda, API Gateway, DynamoDB, S3, logs | Usage | Throttles and size limits |
 | Route 53 hosted zone (custom domain only) | Fixed; the zone is created outside this project's OpenTofu | Free inside the CloudFront plan if [attached](../infra/README.md#cover-the-hosted-zone-with-the-plan-310) |
 | WAF web ACL | Free inside the CloudFront plan, **billed if the plan is lost** | [Recovery](../infra/README.md#if-the-subscription-fails) |
 
 Turning chat off does not stop the KMS key charge. An AWS budget only warns; it stops nothing.
+
+## Clean-environment rehearsal
+
+**Not run.** This is the script for it. It proves that someone can build, run and remove a copy using only the repository.
+
+Use a new account (or one that has never held this project), a fresh clone, and made-up test content. The CloudFront address (`use_custom_domain = false`) avoids a hosted zone charge. The two KMS keys are billed until teardown schedules their deletion, and model calls are billed.
+
+1. Follow [Deploy your own copy](../infra/README.md#deploy-your-own-copy) from the first step. Count the `deploy.sh` runs it takes, and check that `tofu -chdir=infra/dev plan` then shows no changes.
+2. Sign in as two users and [map both to keys](../infra/README.md#map-the-users-to-keys). Save a conversation with each, and check neither sees the other's.
+3. [State](#state-access): list the versions. Restore the previous one, then plan.
+4. [Replace a signing key](#rotating-secrets) and check what shows as not verified.
+5. [Disable a key](#kms-keys), check that saving fails and deleting works, then enable it. While it is disabled, also run a plan, to see whether it would enable it.
+6. [Revoke the second user](#revoking-a-user), check what they can still do and for how long, then restore them.
+7. [Contain](#1-contain) chats, check they are refused, and undo it.
+8. [Tear down](#teardown), then run the checks after it. Look at the bill a few days later.
+
+Record the date, version, Region, and pass or fail for each step here, with fixes made to these pages. No account IDs, addresses, user IDs or profile names.
 
 ## Teardown
 

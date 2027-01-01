@@ -57,7 +57,7 @@ Cognito's callback and sign-out URLs and the live API's allowed origin follow fr
 
 With a custom domain, check before the first apply that the zone has no record for that hostname, and that any CAA record allows Amazon to issue certificates.
 
-**Not tested:** a CloudFront-address deployment has been validated but never planned or applied, including its subscription to the Free plan. Switching a deployed site from one mode to the other is also untested; the site's address changes, and the plan destroys or creates the certificate and records.
+**Partly tested:** a first deploy on a CloudFront address ran on 2027-01-01 ([account move](../docs/account-move.md), stage 3) and [found problems](https://github.com/jc9-duck/conceptchat/issues/312), since fixed in code; sign-in and chat on it are not recorded as tested. Switching a deployed site from one mode to the other is also untested; the site's address changes, and the plan destroys or creates the certificate and records.
 
 ## State design
 
