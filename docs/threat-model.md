@@ -232,7 +232,7 @@ Text the user writes about themselves (#298) and about how to be answered, and a
 | --- | --- | --- | --- |
 | A model, tool result or pasted text changes them | Only `/instructions` writes, on the user's action; chat only reads | | **Code** |
 | A record written or altered with the user's own credentials reaches a model | The signature covers owner, date and encrypted text | A deleted or older copy put back is accepted | **Code** |
-| A stolen session saves instructions that steer every later chat | They show in the panel and the chat details button | Nothing prevents it | **Code** |
+| A stolen session saves instructions that steer every later chat | They show in the panel and the side menu's **Instructions** button | Nothing prevents it | **Code** |
 | One user reads or changes another's | The same `sub` conditions as saved conversations | Not tried live, or with two users (#145) | **Code** |
 | They override the app's own rules | The app's notes about memory and search follow them; web search does not read them; approvals and limits are enforced by the server, not the model | A model may follow them over a note in the system prompt | **Code** |
 | They leave through a tool call or a link | The model is told not to; links are not clickable in replies given them with a tool on | A reply with no tool on has ordinary links | **Code** |

@@ -45,7 +45,7 @@ Functions are invoked only by their own API routes, user pool or schedule. No IA
 | --- | --- |
 | CORS | One exact origin for each API, set by OpenTofu; the request's `Origin` is never read; no credentials mode. The `localhost` API and sign-in callbacks are public and live, for development |
 | CSP and headers | Scripts, styles and connections limited to the site, the sign-in domain and the API; images also from `data:` and Google's avatar host; no framing, plugins or inline script. CloudFront error responses (400 and above) carry the managed headers, which have no CSP. API responses add no `nosniff` or HSTS header of their own |
-| Browser storage | Refresh token and one sign-in's `state`, `nonce` and verifier in `sessionStorage`; theme and "don't show the welcome" in `localStorage`; access and ID tokens in memory; the app sets no cookie |
+| Browser storage | Refresh token and one sign-in's `state`, `nonce` and verifier in `sessionStorage`; theme, "don't show the welcome" and a closed side menu in `localStorage`; access and ID tokens in memory; the app sets no cookie |
 | Logging | API access logs hold no address, header, query or body; execution logging and data tracing are off; functions log fixed codes; 14 days. The firewall keeps a short sample of site requests |
 | Public exposure | The site (private S3 bucket behind CloudFront), the sign-in domain, and the two APIs, where only `/health` and preflight need no token. All three S3 buckets block public access. No Lambda function URLs. The Gateway requires IAM |
 

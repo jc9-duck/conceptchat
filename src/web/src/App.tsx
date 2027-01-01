@@ -1,5 +1,5 @@
 import { AssistantRuntimeProvider } from '@assistant-ui/react'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { ApiStatus } from './api/ApiStatus'
 import type { Account } from './auth/AuthGate'
@@ -9,6 +9,7 @@ import { useChatRuntime } from './chat/useChatRuntime'
 import { Avatar } from './components/Avatar'
 import { DetailsButton, PrivacyButton, SearchButton } from './components/DockButtons'
 import { InstructionsButton, InstructionsPanel } from './components/Instructions'
+import { TIGHT, useMediaQuery, useSideMenu } from './components/menu'
 import { useClosePanel, type Panel } from './components/panels'
 import { MemoryButton, MemoryPanel } from './components/Memory'
 import { ModelPicker } from './components/ModelPicker'
@@ -17,6 +18,7 @@ import { ProjectLine, ProjectsPanel } from './components/Projects'
 import { Retention } from './components/Retention'
 import { SavedList } from './components/SavedList'
 import { SearchPanel } from './components/Search'
+import { MenuButton, SideMenu } from './components/SideMenu'
 import { ThemeButton } from './components/ThemeButton'
 import { Thread } from './components/Thread'
 import { ToolMenu } from './components/Tools'
@@ -36,6 +38,17 @@ export function App({
   /** A model list already in hand, for tests. */
   models?: Availability
 }) {
+  // The side menu (#302) holds the buttons that open the panels.
+  const menu = useSideMenu()
+  const tight = useMediaQuery(TIGHT)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  /** Back to what opened something, or to the menu button if the menu is closed. */
+  const returnTo = (opener: RefObject<HTMLButtonElement | null>) =>
+    (menu.open ? opener : menuButton).current?.focus()
+  /** On a phone, picking from the menu puts it away. */
+  const putAway = () => {
+    if (menu.phone) menu.setOpen(false)
+  }
   const [listOpen, setListOpen] = useState(false)
   const listButton = useRef<HTMLButtonElement>(null)
   // The memory panel, in the same place as the list, so one is open at a time.
@@ -45,6 +58,11 @@ export function App({
   // Projects (#284), in that place too. `id` is the one being shown, if any.
   const [projects, setProjects] = useState<{ id: string | null; opened: number } | null>(null)
   const projectsButton = useRef<HTMLButtonElement>(null)
+  // Custom instructions (#285), in that place too.
+  const [instructionsOpen, setInstructionsOpen] = useState(false)
+  const instructionsButton = useRef<HTMLButtonElement>(null)
+  // The list stays open during a delete from it, so its outcome is always seen.
+  const [deleting, setDeleting] = useState<string | null>(null)
   const openProjects = (id: string | null = null) => {
     if (deleting) return
     setListOpen(false)
@@ -54,13 +72,8 @@ export function App({
   }
   const closeProjects = () => {
     setProjects(null)
-    projectsButton.current?.focus()
+    returnTo(projectsButton)
   }
-  // Custom instructions (#285), in that place too.
-  const [instructionsOpen, setInstructionsOpen] = useState(false)
-  const instructionsButton = useRef<HTMLButtonElement>(null)
-  // The list stays open during a delete from it, so its outcome is always seen.
-  const [deleting, setDeleting] = useState<string | null>(null)
   const openMemory = (draft = '') => {
     if (deleting) return
     setListOpen(false)
@@ -86,7 +99,7 @@ export function App({
   const aboutButton = useRef<HTMLButtonElement>(null)
   const closeWelcome = () => {
     setWelcome(false)
-    aboutButton.current?.focus()
+    returnTo(aboutButton)
   }
   const press = (which: Panel) => {
     setPanel((was) => (was === which ? null : which))
@@ -99,16 +112,11 @@ export function App({
   const closeList = () => {
     if (deleting) return
     setListOpen(false)
-    listButton.current?.focus()
+    returnTo(listButton)
   }
-  // Its opener is in the panel over the message box, and on a narrow screen the
-  // chat is hidden until this renders, so render before moving focus back.
   const closeMemory = () => {
-    flushSync(() => {
-      setMemory(null)
-      setPanel('details')
-    })
-    memoryButton.current?.focus()
+    setMemory(null)
+    returnTo(memoryButton)
   }
   const openInstructions = () => {
     if (deleting) return
@@ -118,82 +126,152 @@ export function App({
     setInstructionsOpen(true)
   }
   const closeInstructions = () => {
-    flushSync(() => {
-      setInstructionsOpen(false)
-      setPanel('details')
-    })
-    instructionsButton.current?.focus()
+    setInstructionsOpen(false)
+    returnTo(instructionsButton)
   }
   const backToChat = () => {
     flushSync(() => setProjects(null))
     // The messages, not the message box, which would raise a phone's keyboard.
     document.querySelector<HTMLElement>('[role="log"]')?.focus()
   }
+  /**
+   * A panel's button in the menu. It opens and closes the panel, except on a
+   * phone, where the panel is out of sight while the menu is open: there it only
+   * shows it.
+   */
+  const pick = (shown: boolean, heading: string, open: () => void, close: () => void) => {
+    if (!menu.phone) return shown ? close() : open()
+    if (deleting && !shown) return
+    flushSync(() => {
+      menu.setOpen(false)
+      if (!shown) open()
+    })
+    if (shown) document.getElementById(heading)?.focus()
+  }
+  const newChat = () => {
+    store.newChat()
+    // Where a panel would hide the new chat, close it.
+    if (menu.phone || (menu.open && tight)) {
+      setMemory(null)
+      setProjects(null)
+      setInstructionsOpen(false)
+      if (!deleting) setListOpen(false)
+    }
+    if (menu.phone) {
+      menu.setOpen(false)
+      menuButton.current?.focus()
+    }
+  }
+  const covered = menu.phone && menu.open
+  const withPanel = listOpen || memory || projects || instructionsOpen
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <a className="skip-link" href="#composer-input">
-        Skip to message input
-      </a>
+      {!covered && (
+        <a className="skip-link" href="#composer-input">
+          Skip to message input
+        </a>
+      )}
       <div className="app">
-        <header className="header">
-          <div>
-            <div className="brand-row">
-              <h1 className="brand">ConceptChat</h1>
-              {/* Beside the title, so that a phone's header stays one row. */}
-              <button
-                type="button"
-                className="about"
-                ref={aboutButton}
-                aria-haspopup="dialog"
-                aria-label="About ConceptChat"
-                title="About ConceptChat"
-                onClick={() => setWelcome(true)}
-              >
-                ?
-              </button>
-            </div>
-            <Version />
-          </div>
-          <button
-            type="button"
-            className="button"
-            ref={listButton}
-            aria-expanded={listOpen}
-            aria-label="Saved conversations"
-            disabled={deleting !== null}
-            onClick={() => {
-              setMemory(null)
-              setProjects(null)
-              setInstructionsOpen(false)
-              setListOpen((open) => !open)
+        <header
+          className="header"
+          // A tap beside the menu closes it, here too.
+          onClick={(event) => {
+            if (covered && !menuButton.current?.contains(event.target as Node)) menu.setOpen(false)
+          }}
+        >
+          <MenuButton ref={menuButton} open={menu.open} onClick={() => menu.setOpen(!menu.open)} />
+          <h1 className="brand">ConceptChat</h1>
+        </header>
+        <div
+          className={['body', menu.open && 'body-with-menu', withPanel && 'body-with-list'].filter(Boolean).join(' ')}
+        >
+          <SideMenu
+            open={menu.open}
+            phone={menu.phone}
+            onDismiss={() => {
+              menu.setOpen(false)
+              menuButton.current?.focus()
             }}
           >
-            Saved<span className="wide-only"> conversations</span>
-          </button>
-          <button
-            type="button"
-            className="button"
-            ref={projectsButton}
-            aria-expanded={projects !== null}
-            disabled={deleting !== null}
-            onClick={() => (projects ? closeProjects() : openProjects())}
-          >
-            Projects
-          </button>
-          <button type="button" className="button" disabled={state.busy !== null} onClick={() => store.newChat()}>
-            New chat
-          </button>
-          <div className="account">
-            <Avatar name={account.label} src={account.picture} />
-            <span className="account-label">{account.label}</span>
-            <button type="button" className="button" onClick={account.onSignOut}>
-              Sign out
+            <button type="button" className="button" disabled={state.busy !== null} onClick={newChat}>
+              New chat
             </button>
-            <ThemeButton />
-          </div>
-        </header>
-        <div className={listOpen || memory || projects || instructionsOpen ? 'body body-with-list' : 'body'}>
+            <button
+              type="button"
+              className="button"
+              ref={listButton}
+              aria-expanded={listOpen}
+              disabled={deleting !== null}
+              onClick={() =>
+                pick(
+                  listOpen,
+                  'saved-heading',
+                  () => {
+                    setMemory(null)
+                    setProjects(null)
+                    setInstructionsOpen(false)
+                    setListOpen(true)
+                  },
+                  () => setListOpen(false),
+                )
+              }
+            >
+              Saved conversations
+            </button>
+            <button
+              type="button"
+              className="button"
+              ref={projectsButton}
+              aria-expanded={projects !== null}
+              disabled={deleting !== null}
+              onClick={() => pick(projects !== null, 'projects-heading', openProjects, closeProjects)}
+            >
+              Projects
+            </button>
+            {apiUrl && (
+              <MemoryButton
+                ref={memoryButton}
+                state={state}
+                expanded={memory !== null}
+                onClick={() => pick(memory !== null, 'memory-heading', openMemory, closeMemory)}
+              />
+            )}
+            {apiUrl && (
+              <InstructionsButton
+                ref={instructionsButton}
+                state={state}
+                expanded={instructionsOpen}
+                onClick={() => pick(instructionsOpen, 'instructions-heading', openInstructions, closeInstructions)}
+              />
+            )}
+            <div className="menu-foot">
+              <button
+                type="button"
+                className="button"
+                ref={aboutButton}
+                aria-haspopup="dialog"
+                onClick={() => {
+                  putAway()
+                  setWelcome(true)
+                }}
+              >
+                About ConceptChat
+              </button>
+              <ThemeButton labelled />
+              <div className="account">
+                <Avatar name={account.label} src={account.picture} />
+                <span className="account-label" title={account.label}>
+                  {account.label}
+                </span>
+              </div>
+              <button type="button" className="button" onClick={account.onSignOut}>
+                Sign out
+              </button>
+              <Version />
+            </div>
+          </SideMenu>
+          <div className="content" inert={covered}>
           {projects && (
             <ProjectsPanel
               key={projects.opened}
@@ -254,22 +332,6 @@ export function App({
                   <SearchPanel store={store} state={state} open={panel === 'search'} />
                   <Retention store={store} state={state} open={panel === 'privacy'} />
                   <div className={panel === 'details' ? 'panel' : undefined} hidden={panel !== 'details'}>
-                    {apiUrl && (
-                      <MemoryButton
-                        ref={memoryButton}
-                        state={state}
-                        expanded={memory !== null}
-                        onClick={() => (memory ? closeMemory() : openMemory())}
-                      />
-                    )}
-                    {apiUrl && (
-                      <InstructionsButton
-                        ref={instructionsButton}
-                        state={state}
-                        expanded={instructionsOpen}
-                        onClick={() => (instructionsOpen ? closeInstructions() : openInstructions())}
-                      />
-                    )}
                     <BudgetLeft budget={state.offer.budget} />
                     <ConversationUsage state={state} />
                     <ModelChecked offer={state.offer} />
@@ -285,6 +347,7 @@ export function App({
               }
             />
           </main>
+          </div>
         </div>
       </div>
       {welcome && <Welcome onClose={closeWelcome} />}

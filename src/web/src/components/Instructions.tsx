@@ -8,7 +8,7 @@ import { REPLY_STYLES, type InstructionFields, type ReplyStyle } from '../conver
 import { INSTRUCTION_REASONS } from '../conversations/messages'
 import { useKeepFocus } from './useKeepFocus'
 
-/** Under the message box: opens the panel, and says whether they are in use. */
+/** In the side menu: opens the panel, and says whether they are in use. */
 export function InstructionsButton({
   state,
   expanded,

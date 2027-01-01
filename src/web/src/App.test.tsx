@@ -254,18 +254,19 @@ test('reaches every control in order with Tab', async () => {
 
   const expected = [
     screen.getByRole('link', { name: 'Skip to message input' }),
-    screen.getByRole('button', { name: 'About ConceptChat' }),
+    screen.getByRole('button', { name: 'Menu' }),
+    screen.getByRole('button', { name: 'New chat' }),
     screen.getByRole('button', { name: 'Saved conversations' }),
     screen.getByRole('button', { name: 'Projects' }),
-    screen.getByRole('button', { name: 'New chat' }),
-    screen.getByRole('button', { name: 'Sign out' }),
+    screen.getByRole('button', { name: 'About ConceptChat' }),
     screen.getByRole('button', { name: 'Theme: System' }),
+    screen.getByRole('button', { name: 'Sign out' }),
     messages(),
     input(),
     modelButton(),
     picker('Effort'),
     screen.getByRole('button', { name: 'Privacy: Zero Data Retention is on. Details' }),
-    screen.getByRole('button', { name: 'Chat details: memory, cost and models' }),
+    screen.getByRole('button', { name: 'Chat details: cost and models' }),
   ]
   for (const element of expected) {
     await user.tab()
