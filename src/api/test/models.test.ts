@@ -10,7 +10,7 @@ const NOW = new Date('2026-12-28T12:00:00Z')
 const choices = CHOICES
 const [first] = choices
 const found = passed.found!
-const efforts = (status: Status | null) => addedModels(status).find(({ id }) => id === first.modelId)?.efforts
+const efforts = (status: Status | null) => addedModels(status, 4096).find(({ id }) => id === first.modelId)?.efforts
 const all = ['none', 'low', 'medium', 'high']
 const withoutFirst = all.slice(1)
 
@@ -49,19 +49,19 @@ describe('what is offered', () => {
   })
 
   test('nothing, before any check has passed', () => {
-    expect(addedModels(null)).toEqual([])
-    expect(addedModels(after(allFail('throttled')))).toEqual([])
+    expect(addedModels(null, 4096)).toEqual([])
+    expect(addedModels(after(allFail('throttled')), 4096)).toEqual([])
   })
 
   test('the last list, when a check in which everything failed follows it', () => {
     const before = after(run())!
     const next = after(run(), allFail('model_unavailable'), allFail('throttled'))!
     expect(next).toMatchObject({ choices: before.choices, found: before.found })
-    expect(addedModels(next).map(({ id }) => id)).toEqual(IDS)
+    expect(addedModels(next, 4096).map(({ id }) => id)).toEqual(IDS)
   })
 
   test('the last list, however old it is', () => {
-    expect(addedModels({ ...passed, checkedAt: '2020-01-01T00:00:00.000Z' })).toHaveLength(IDS.length)
+    expect(addedModels({ ...passed, checkedAt: '2020-01-01T00:00:00.000Z' }, 4096)).toHaveLength(IDS.length)
   })
 })
 

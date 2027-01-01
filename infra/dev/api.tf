@@ -65,6 +65,8 @@ locals {
       environment = merge({
         CLIENT_ID    = aws_cognito_user_pool_client.web[0].id
         STATUS_TABLE = aws_dynamodb_table.model_status[0].name
+        # To leave out a model over the price limit, as chat does (#179).
+        MAX_OUTPUT_TOKENS = tostring(var.chat_max_output_tokens)
         # Lists the servers a user may turn on (#150).
         TOOLS_ENABLED = tostring(var.tools_enabled)
         # What the app says about usage records (#254).

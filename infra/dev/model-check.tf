@@ -94,6 +94,11 @@ resource "aws_iam_role_policy" "model_check" {
         Resource = local.model_arns
       },
       {
+        Effect   = "Deny"
+        Action   = "bedrock:InvokeModelWithResponseStream"
+        Resource = local.excluded_model_arns
+      },
+      {
         # Listing has no resource to narrow it to.
         Effect   = "Allow"
         Action   = "bedrock:ListFoundationModels"
