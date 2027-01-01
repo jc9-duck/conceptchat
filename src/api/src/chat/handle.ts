@@ -22,7 +22,7 @@ import type { GatewayRequest } from '../tools/gateway'
 import { searchNote } from '../tools/web-search'
 import { replyIdOf, sign, verify } from './approval'
 import { findChoice, type Choice, type Refusal } from './catalog'
-import { fitTurns, instructionText, type Block } from './instructions'
+import { fitTurns, instructionText, ownBlocks, type Block } from './instructions'
 import { readRequest } from './limits'
 import { startReply, toFailure, type Failure, type ModelEvent } from './model'
 import { allowedTools, runCalls, stepMessages } from './tool-loop'
@@ -262,7 +262,7 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
         memory = { texts: [], unreadable: true }
       }
     }
-    let own: { text?: string; unreadable: boolean } | undefined
+    let own: Awaited<ReturnType<typeof recallInstructions>> | undefined
     if (useInstructions) {
       try {
         if (!reader) throw new Error('unreadable')
@@ -292,11 +292,11 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
       ...(memory
         ? [{ type: 'memory', count: memory.texts.length, ...(memory.unreadable && { unavailable: true }) }]
         : []),
-      ...(own ? [{ type: 'instructions', applied: Boolean(own.text), ...(own.unreadable && { unavailable: true }) }] : []),
+      ...(own ? [{ type: 'instructions', applied: Boolean(own.own), ...(own.unreadable && { unavailable: true }) }] : []),
     ]
     // Saved instructions, in the order the model is told them: the project's after the user's own.
     const blocks: Block[] = [
-      ...(own?.text ? [{ label: 'For every conversation:', text: own.text }] : []),
+      ...(own?.own ? ownBlocks(own.own) : []),
       ...(projectText ? [{ label: 'For the project this chat is in:', text: projectText }] : []),
     ]
     const instructions = instructionText(blocks, tools !== undefined)
