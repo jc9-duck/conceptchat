@@ -2,7 +2,7 @@
 
 For the owner of a running copy who wants it in a **new member account of the same AWS organization**, starting fresh. Coding agents do not run any of this ([AGENTS.md](../AGENTS.md)).
 
-**Nothing here has been tried.** It was written from this repository's code and AWS's documentation as read on 2026-12-31. No command in it has been run. Follow AWS's current pages if they differ.
+**Mostly untried.** It was written from this repository's code and AWS's documentation as read on 2026-12-31. The first deploy of [stage 3](#3-deploy-the-new-copy-on-a-cloudfront-address) was run on 2027-01-01 and [found problems](https://github.com/jc9-duck/conceptchat/issues/312), since fixed in code; no other step is recorded as tried. Follow AWS's current pages if they differ.
 
 **Nothing saved comes across.** Users, saved conversations, memories, projects, custom instructions, usage records, spending budgets and the daily chat counts all stay in the old account, and are deleted when you remove it. Each user can first [export](../src/web/README.md#export) their saved conversations to a file; nothing imports it.
 
