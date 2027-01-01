@@ -68,6 +68,20 @@ export function readMove(body: string | null, isBase64Encoded: boolean): { proje
   return projectId === null || isUuid(projectId) ? { projectId } : null
 }
 
+/** A request to archive a saved conversation, or restore it (#61): that field and nothing else. */
+export function readArchive(body: string | null, isBase64Encoded: boolean): { archived: boolean } | null {
+  if (!body || body.length > 200) return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(isBase64Encoded ? Buffer.from(body, 'base64').toString('utf8') : body)
+  } catch {
+    return null
+  }
+  if (!isRecord(parsed) || !hasOnly(parsed, ['archived'])) return null
+  const { archived } = parsed
+  return typeof archived === 'boolean' ? { archived } : null
+}
+
 /** One line, with no control or hidden characters. */
 export const cleanTitle = (text: string) =>
   text

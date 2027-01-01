@@ -19,6 +19,8 @@ The one list of what stays behind after a chat (#254). The app links here from t
 
 With ZDR off, all of the above applies and the conversation is also saved, encrypted with the user's key ([ADR 0001](adr/0001-zero-data-retention.md)). Its title is encrypted with it. If a message was [edited](../src/web/README.md#editing-a-message-60), the earlier wording and the replies that followed it are saved with it too, until the conversation is deleted. Unless the deployer turns titles off, a model reads the first question and answer once to write that title ([#56](https://github.com/jc9-duck/conceptchat/issues/56)): one more model call, with its own usage record and budget charge, and no content in either. The entry also records, unencrypted, whether the title was generated or set by the user.
 
+Whether a saved conversation is archived (#61) is encrypted with its title. [Search](../src/web/README.md#search-and-archive) runs in the browser: no index is made, and the words searched for are not sent. Request logs show that conversations were read, as for opening or exporting them.
+
 A user can [export](../src/web/README.md#export) their saved conversations (#62). The file is made in the browser, so the server keeps nothing more. The downloaded copy is not encrypted, and deleting a conversation does not remove it.
 
 The light or dark choice (`openchat.theme`, #257), "Don't show again" on the welcome (`openchat.welcome.hidden`), and a closed side menu on a wide screen (`openchat.menu`, #302) are kept in this browser only and are never sent to the server. Choosing System removes the first.

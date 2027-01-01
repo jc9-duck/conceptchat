@@ -185,6 +185,8 @@ Everything else is billed by use: KMS requests (20,000 a month free), S3 storage
 
 The IAM roles, OIDC provider, and STS calls have no charge. There is no point-in-time recovery, S3 access logging, or CloudTrail data events.
 
+**Search and archive (#61)** add no resource, route or fixed charge. Archiving or restoring is one request with at most two KMS requests. Searching titles costs nothing more than the list. Searching message text reads every saved conversation, as an export does: at most 100 reads of one KMS and one S3 request each by default, well under USD 0.01.
+
 **Memory (#165)** adds no resource and no fixed charge: items in the same table, the same function, and a signing key held in the state. It adds requests and model input:
 
 - Each chat with memory reads the records once and makes one KMS request per memory, at most 20 by default. Loading the app or opening the panel does the same. At the 100-a-day chat limit that is about 2,000 KMS requests a day; the monthly cap of 2,000 chats holds it to about 40,000 a month against 20,000 free, about USD 0.06 a month, plus the requests from loading the app.

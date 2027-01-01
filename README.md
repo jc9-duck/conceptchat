@@ -27,6 +27,7 @@ Only accounts that whoever runs this copy has approved. There is no public sign-
 - If you turn Zero Data Retention off, the conversation is saved, encrypted with the key for your account.
 - If you edit a message, the earlier version and its replies are kept with the chat, and are deleted with it.
 - A saved conversation gets a short title: a model reads its first question and answer once. The title is encrypted like the conversation, and you can rename it.
+- You can search and archive saved conversations. The search runs in your browser: no search index is made or kept.
 - You can export your saved conversations as a Markdown or JSON file. The file is not encrypted.
 - A memory, custom instructions (including what you write about yourself), or a project’s name and instructions that you save are kept either way, until you delete them.
 - Records that are still kept include your sign-in record (name, email address, and Google picture address), usage details without your messages, request logs, and a short sample of web requests with IP addresses.
@@ -150,6 +151,7 @@ The first release is intentionally bounded: responsive text chat for a few appro
 | [One-time spending budget per account](infra/README.md#spending-budgets-228) (#228), and up to 10 sign-in accounts | Deployed on 2026-12-31 (version 0.51.0); a refusal and the amount taken have not been checked live |
 | [Usage records without content](docs/data-kept.md), with cost per conversation (#254) | Deployed on 2026-12-30 (version 0.50.1). Its [checks](infra/README.md#usage-records-254) are not recorded |
 | [Generated conversation titles](https://github.com/jc9-duck/conceptchat/issues/56) and renaming | Built, not deployed or tried live |
+| [Search and archive](src/web/README.md#search-and-archive) of saved conversations (#61) | Built, not deployed or tried live |
 | [Saving at first sign-in for invited users](infra/README.md#invite-a-user-so-they-can-save-at-once-234) (#234) | Built, not deployed or tried live |
 | Deployment from GitHub Actions | Planned |
 

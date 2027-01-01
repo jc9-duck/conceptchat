@@ -940,6 +940,14 @@ export function createChatStore(options: {
       return null
     },
 
+    /** Archives a saved chat, or restores it (#61). Returns the failure, if any. */
+    async archive(id: string, archived: boolean): Promise<Code | null> {
+      // After any save on its way, which would restore it.
+      await queue
+      const result = await api.archive(id, archived)
+      return result.ok ? null : result.code
+    },
+
     /**
      * Moves a saved chat into a project, or with null out of one (#297). The
      * open chat asks its next message in the new one. Returns the failure, if any.

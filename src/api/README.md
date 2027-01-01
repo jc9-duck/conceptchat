@@ -9,7 +9,7 @@ The Lambda functions behind the REST API (F-16, F-17, F-29). Infrastructure: [`i
 | `GET /models` | Cognito access token | The models on offer, which may use tools, and the tool servers a user may turn on (see [Model check](#model-check)) |
 | `POST /chat` | Cognito access token | The chosen model's reply, streamed (see [Chat](#chat)) |
 | `GET /conversations` | Access and ID token | The caller's saved conversations (see [Saved conversations](#saved-conversations)) |
-| `GET`, `PUT`, `DELETE /conversations/{id}` | Access and ID token | Read, save or [move](#projects), or delete one |
+| `GET`, `PUT`, `DELETE /conversations/{id}` | Access and ID token | Read, save, [move](#projects), [rename](#titles-56) or [archive](#archive-61), or delete one |
 | `GET`, `DELETE /memories` | Access and ID token | List the caller's memories, or delete them all (see [Memory](#memory)) |
 | `PUT`, `DELETE /memories/{id}` | Access and ID token | Add or edit one, or delete it |
 | `GET`, `PUT`, `DELETE /instructions` | Access and ID token | Read, save or delete the caller's [custom instructions](#custom-instructions) |
@@ -181,6 +181,12 @@ A conversation's title is the start of its first message until one is set. `PUT 
 
 **Rolling back** to the version before titles: the next save of a conversation puts back the start of its first message.
 
+### Archive (#61)
+
+`PUT /conversations/{id}` also takes, alone, `{"archived": true}` or `{"archived": false}`, and answers `{"id","archived"}`. The flag is kept only inside the entry's encrypted `sealed` field, so the table does not show which conversations are archived. It needs one KMS decrypt and, if it changes, one encrypt; no content is read, and the version and date stay. A save writes `sealed` without it, so a saved conversation that is added to is restored. The list marks an archived one with `"archived": true`; one whose `sealed` field cannot be decrypted is listed unmarked. Reading, deleting and the saved limit treat it as any other. There is no search route: the [web app searches](../web/README.md#search-and-archive) what these routes return.
+
+**Rolling back** to the version before archive: archived conversations are listed with the rest. The flag stays, until that conversation is next saved.
+
 ### Saved format (schema 2 to 5)
 
 | Field | Rule |
@@ -233,7 +239,7 @@ The heaviest reply (five calls at these limits and 8,000 characters of text) is 
 
 | Success (200) | Body |
 | --- | --- |
-| List | `{"conversations":[{"id","title","version","state","createdAt","updatedAt"}]}`, newest first. `title` is null if it cannot be decrypted |
+| List | `{"conversations":[{"id","title","version","state","createdAt","updatedAt"}]}`, newest first. `title` is null if it cannot be decrypted. `archived: true` marks an [archived](#archive-61) one |
 | Read | The same fields plus `messages` as above, in the order saved |
 | Save | The same fields without `messages` |
 | Delete | `{"id","deleted":true}`, also when there was nothing to delete. The ID can never be saved again |
