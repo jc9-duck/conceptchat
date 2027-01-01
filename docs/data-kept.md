@@ -19,6 +19,8 @@ The one list of what stays behind after a chat (#254). The app links here from t
 
 With ZDR off, all of the above applies and the conversation is also saved, encrypted with the user's key ([ADR 0001](adr/0001-zero-data-retention.md)).
 
+A user can [export](../src/web/README.md#export) their saved conversations (#62). The file is made in the browser, so the server keeps nothing more. The downloaded copy is not encrypted, and deleting a conversation does not remove it.
+
 The light or dark choice (`openchat.theme`, #257), "Don't show again" on the welcome (`openchat.welcome.hidden`), and a closed side menu on a wide screen (`openchat.menu`, #302) are kept in this browser only and are never sent to the server. Choosing System removes the first.
 
 ## Audit mode

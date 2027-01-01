@@ -152,6 +152,7 @@ The **Zero Data Retention** toggle is On for every new conversation ([ADR 0001](
 - **Off** saves the conversation so far, then again after each reply, including a stopped or failed one. Empty replies are left out. With each reply it saves whether it completed, stopped, or failed (not why), its model, effort, and token counts ([format](../api/README.md#saved-format-schema-2-3-and-4)). A reply's tool calls and results are saved with it, and reopen as they were (a web search [without its results' text](#web-search)), with links written out; a call still waiting for approval is not. A reopened reply does not repeat the length-limit notice.
 - **On again** asks for confirmation, then deletes the saved copy. The toggle turns On only when the API confirms. Until then nothing more is saved, and the delete can be tried again.
 - **Saved conversations** lists them, to open, continue, or delete (with confirmation), on any device signed in to the same account.
+- **Export as Markdown** and **Export as JSON**, above that list, download every saved conversation in one file (#62). See [export](#export).
 
 An account with no saving key finds that out when the app reads its memories. The toggle then stays On and is disabled, and the status says saving isn't available for the account (#232). Any other failure leaves it usable; if the first save is refused for this reason, it turns On again and says nothing was saved.
 
@@ -160,6 +161,16 @@ The status beside the toggle says **Saved** or **deleted** only after the API co
 A line under the toggle says what the server records even when it is On, following the deployment's `usage_audit_mode` as `GET /models` reports it, and links to [what is and is not kept](../../docs/data-kept.md).
 
 **Memories you add are saved, even when this is On.** stays in view under the toggle, On or Off, unless memory isn't available for the account (#220). The section below it says what is kept even when it is On. Its Bedrock statement follows AWS's [abuse detection](https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html) and [data retention](https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html) pages as read on 2026-12-31. **Check them again when the model changes.** The owner's account retention mode was set to `none` in `us-east-1` on 2026-12-31 ([what was checked](../../infra/README.md#before-the-first-apply)); a copy's account may differ.
+
+### Export
+
+The file is built in the browser ([`export.ts`](src/conversations/export.ts)) from the list and read routes the user already uses, so nothing new is stored and the server has no export route. It holds only what those routes return for the signed-in user.
+
+- **What is in it:** each saved conversation's title, date, project, and messages in order, with each reply's attempt number, model, status, and any tool calls and search source links. JSON also has the IDs and token counts. Anything that could not be read is listed in the file with the reason.
+- **Not in it:** chats that were never saved, replies that were regenerated or discarded, attachments (the app has none), memories, custom instructions, and project instructions.
+- **Bounds:** the deployment's limits on [saved conversations](../../infra/README.md#saved-conversations-139) (by default 100 of them, each saved in a request of at most 384 KiB). One conversation is read at a time. A throttled or failed request is tried up to four more times, after 1, 2, 4 and 8 seconds. If it still fails, or sign-in expires, nothing is downloaded. **Cancel export**, or closing the list, stops it. The API's request limits are shared by everyone, so a large export can be slow.
+- **Safe content:** in Markdown, titles, messages and tool text appear only as code, so a viewer shows no image, link or HTML from them, and hidden or reordering characters are written out. Formatting such as tables therefore shows as typed. JSON holds the text as it was saved; treat it as untrusted.
+- **The file is not encrypted.** Once downloaded it is outside this app, and deleting a conversation does not remove it. A web search's results keep their own terms.
 
 ## Error report (#233)
 

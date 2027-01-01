@@ -174,7 +174,7 @@ Turning chat off does not stop the KMS key charge. An AWS budget only warns; it 
 
 **This permanently deletes all conversations, memories, usage records and users. It has not been tried.** The steps are in [Remove everything](../infra/README.md#remove-everything). Keep this order, because it is what protects the state:
 
-1. Decide. There is no export of saved conversations, and no backup.
+1. Decide. There is no backup. Users can first [export](../src/web/README.md#export) their saved conversations to a file, which nothing imports.
 2. Note the key IDs, somewhere private: `tofu -chdir=infra/dev output conversation_key_arns`.
 3. Destroy the `dev` root, and check `tofu -chdir=infra/dev state list` prints nothing.
 4. Only then move the bootstrap state to a local file, check it, and remove the state bucket.
