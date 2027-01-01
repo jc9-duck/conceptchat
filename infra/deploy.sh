@@ -9,7 +9,12 @@
 #
 # --check-models asks every model again after the apply (billed, a few minutes).
 # Without it the daily check does that, except on the deploy that creates the
-# check, which runs it so that the app has models to offer.
+# check, which runs it so that the app has models to offer. It runs before the
+# site and API checks, so that a check that fails cannot skip it (#312).
+#
+# A new API or distribution can refuse requests for a few minutes, so the site
+# and API checks wait for a 200, up to DEPLOY_HEALTH_WAIT_SECONDS each (default
+# 600).
 #
 # It stops before applying anything if Bedrock model invocation logging is on in
 # the Region being deployed to, or if it cannot tell (#176): the log would hold
@@ -47,6 +52,23 @@ for arg in "$@"; do
     *) die "usage: bash infra/deploy.sh [--yes] [--check-models]" ;;
   esac
 done
+
+health_wait="${DEPLOY_HEALTH_WAIT_SECONDS:-600}"
+[[ "$health_wait" =~ ^(0|[1-9][0-9]{0,4})$ ]] ||
+  die "DEPLOY_HEALTH_WAIT_SECONDS must be a whole number of seconds, up to 99999"
+
+# curl's own --retry does not retry a 403, so this asks until it gets a 200.
+wait_for_200() {
+  local deadline=$((SECONDS + health_wait)) status problem
+  while :; do
+    status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$1")" || status=""
+    [ "$status" = "200" ] && return
+    if [ -n "$status" ]; then problem="$1 returned $status"; else problem="could not reach $1"; fi
+    [ "$SECONDS" -lt "$deadline" ] || die "$problem"
+    echo "$problem; trying again in 10 seconds"
+    sleep 10
+  done
+}
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -197,36 +219,6 @@ case "$code" in
     ;;
 esac
 
-step "Checking the live site"
-url="$(tofu -chdir=infra/dev output -raw site_url)"
-status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 --retry 5 --retry-delay 10 --retry-all-errors "$url/")" ||
-  die "could not reach $url"
-[ "$status" = "200" ] || die "$url returned $status"
-echo "$url returned 200"
-
-# The apply, or a plan with nothing to change, must leave this commit live.
-# Retried because CloudFront can briefly serve the previous file.
-live=""
-for attempt in 1 2 3 4 5 6; do
-  live="$(curl -fsS --max-time 20 "$url/version.json")" || live=""
-  [ "$live" = "$stamp" ] && break
-  [ "$attempt" = 6 ] || sleep 10
-done
-[ "$live" = "$stamp" ] ||
-  die "$url/version.json does not match this deployment. Expected $stamp, got ${live:-nothing}"
-echo "$url/version.json reports commit ${commit:0:7}"
-
-api_url="$(tofu -chdir=infra/dev output -json | node -e '
-  const all = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
-  process.stdout.write(all.api_url?.value ?? "")
-')"
-if [ -n "$api_url" ]; then
-  status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 --retry 5 --retry-delay 10 --retry-all-errors "$api_url/health")" ||
-    die "could not reach the API health route"
-  [ "$status" = "200" ] || die "the API health route returned $status"
-  echo "API health returned 200"
-fi
-
 # #154, #185: ask every model now, if asked to, or if this apply created the
 # check. A failure here does not undo the deployment: the daily run tries again.
 check_arn="$(tofu -chdir=infra/dev output -json | node -e '
@@ -256,6 +248,32 @@ else
     echo "WARNING: the model check did not finish. The app keeps its last result, or the whole list."
   fi
   rm -f "$result"
+fi
+
+step "Checking the live site"
+url="$(tofu -chdir=infra/dev output -raw site_url)"
+wait_for_200 "$url/"
+echo "$url returned 200"
+
+# The apply, or a plan with nothing to change, must leave this commit live.
+# Retried because CloudFront can briefly serve the previous file.
+live=""
+for attempt in 1 2 3 4 5 6; do
+  live="$(curl -fsS --max-time 20 "$url/version.json")" || live=""
+  [ "$live" = "$stamp" ] && break
+  [ "$attempt" = 6 ] || sleep 10
+done
+[ "$live" = "$stamp" ] ||
+  die "$url/version.json does not match this deployment. Expected $stamp, got ${live:-nothing}"
+echo "$url/version.json reports commit ${commit:0:7}"
+
+api_url="$(tofu -chdir=infra/dev output -json | node -e '
+  const all = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+  process.stdout.write(all.api_url?.value ?? "")
+')"
+if [ -n "$api_url" ]; then
+  wait_for_200 "$api_url/health"
+  echo "API health returned 200"
 fi
 
 # #269: last, so that a deploy which stops anywhere above sends nothing. The
