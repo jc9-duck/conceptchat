@@ -577,6 +577,15 @@ summary {
   border-top: 0;
 }
 
+.menu-panel .button {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.menu-panel .saved-list .button {
+  margin-right: 0.25rem;
+}
+
 /* Rows to pick from, as in the model list. */
 .menu-panel .picker-list li {
   padding: 0;

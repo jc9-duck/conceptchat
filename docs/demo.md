@@ -2,7 +2,7 @@
 
 A short look at ConceptChat, and a script for showing it with two users.
 
-**The screenshots use made-up data and made-up replies.** They show the real web app from `main` at `217b55d`, run on one computer with sign-in and every API call faked. No model, AWS service or Google account was involved, and `alice@example.com` is not a real account. The model names, token counts, costs, dates and search query are examples. The images show how the screens look, not that anything works live. The two saved-conversations screenshots are newer, from the branch that added export (#62). A deployed copy may be older or set up differently: see [current status](../README.md#current-status).
+**The screenshots use made-up data and made-up replies.** They show the real web app from `main` at `217b55d` (the saved conversations pair was retaken with the change for #315), run on one computer with sign-in and every API call faked. No model, AWS service or Google account was involved, and `alice@example.com` is not a real account. The model names, token counts, costs, dates and search query are examples. The images show how the screens look, not that anything works live. The two saved-conversations screenshots are newer, from the branch that added export (#62). A deployed copy may be older or set up differently: see [current status](../README.md#current-status).
 
 ConceptChat is a proof of concept. [What it is and its limits](about.md) and the [threat model](threat-model.md) say what has and has not been shown.
 
@@ -46,7 +46,7 @@ Conversations you chose to save, each encrypted with the key for your account. T
 
 | Desktop | Phone |
 | --- | --- |
-| <img src="images/demo/desktop-saved.png" width="560" alt="A list of three made-up saved conversations beside the chat"> | <img src="images/demo/phone-saved.png" width="240" alt="The saved conversations list at phone width"> |
+| <img src="images/demo/desktop-saved.png" width="560" alt="A list of three made-up saved conversations open in the side menu"> | <img src="images/demo/phone-saved.png" width="240" alt="The saved conversations list in the side menu at phone width"> |
 
 ### 5. Approving a web search
 

@@ -71,13 +71,12 @@ The header holds only the menu button and the title. Everything about the accoun
 
 The menu button opens and closes the menu at every width.
 
-| Width | The menu | A panel opened from it (such as Projects) |
-| --- | --- | --- |
-| 64rem and up | Open at first, beside the chat. Closing it gives the chat the room, and that is remembered in `localStorage` (`openchat.menu`) | Between the menu and the chat |
-| 45rem to 64rem | The same | In place of the chat while the menu is open, beside it once closed |
-| Up to 45rem (phones) | Closed at first. It slides over the chat, which cannot be reached until it closes: on a tap outside it, **Escape**, the menu button, or picking an item. Not remembered | In place of the chat |
+| Width | The menu |
+| --- | --- |
+| Wider than 45rem | Open at first, beside the chat. Closing it gives the chat the room, and that is remembered in `localStorage` (`openchat.menu`) |
+| Up to 45rem (phones) | Closed at first. It slides over the chat, which cannot be reached until it closes: on a tap outside it, **Escape**, the menu button, **New chat**, **About ConceptChat**, or starting or opening a chat from a section. Not remembered |
 
-Closing a panel returns to the menu item that opened it, or to the menu button if the menu is closed. With Reduce Motion the menu does not slide.
+**Saved conversations**, **Projects**, **Memory** and **Instructions** each open in place, under their own button, in a box styled like the model list ([`MenuSection.tsx`](src/components/MenuSection.tsx), #315). One is open at a time, and the menu is a little wider while it is. The box scrolls on its own. It closes on its button or on **Escape**, which leaves focus on the button; on a phone a second **Escape** closes the menu. Unlike the model list, it stays open when focus or a tap goes elsewhere: it covers nothing, and closing it would lose what is being typed. Closing the menu keeps the section, and what is typed in it, until the menu is opened again. Opening a section from outside the menu (a project's name over the message box, **Add to memory**, or a "remember" message) opens the menu too, without changing what is remembered. With Reduce Motion the menu does not slide.
 
 ### Light and dark (#257)
 
@@ -127,21 +126,21 @@ One panel is open at a time. It closes on its icon, on **Escape**, or on going b
 
 ## Projects
 
-**Projects**, in the menu, opens a panel ([`Projects.tsx`](src/components/Projects.tsx)) to create, rename and delete projects, edit their instructions, start a chat in one, and open its saved chats ([design](../../docs/projects-design.md)). A chat is in a project if it was started there or moved there; a line above the message box says which. **Move**, on a saved chat in the saved list or in a project ([`MoveChat.tsx`](src/components/MoveChat.tsx)), puts it in another project or in none (#297). Zero Data Retention works as elsewhere, so an unsaved chat is not listed. The browser sends the project's ID and the ID token with each message, never the instructions, and nothing for them while web search is on. Deleting a project keeps its chats. An account with no saving key is told that projects aren't available.
+**Projects**, in the menu, opens a [section](#layout) ([`Projects.tsx`](src/components/Projects.tsx)) to create, rename and delete projects, edit their instructions, start a chat in one, and open its saved chats ([design](../../docs/projects-design.md)). A chat is in a project if it was started there or moved there; a line above the message box says which. **Move**, on a saved chat in the saved list or in a project ([`MoveChat.tsx`](src/components/MoveChat.tsx)), puts it in another project or in none (#297). Zero Data Retention works as elsewhere, so an unsaved chat is not listed. The browser sends the project's ID and the ID token with each message, never the instructions, and nothing for them while web search is on. Deleting a project keeps its chats. An account with no saving key is told that projects aren't available.
 
 ## Memory
 
-**Memory**, in the menu, opens a panel ([`Memory.tsx`](src/components/Memory.tsx)) listing every saved record with its date, to edit, delete, or delete all. **Add to memory** on one of your own messages puts its text in the panel; nothing is saved until you press **Save memory**. Adding works with Zero Data Retention on, and the panel says it is still saved.
+**Memory**, in the menu, opens a [section](#layout) ([`Memory.tsx`](src/components/Memory.tsx)) listing every saved record with its date, to edit, delete, or delete all. **Add to memory** on one of your own messages puts its text there; nothing is saved until you press **Save memory**. Adding works with Zero Data Retention on, and the section says it is still saved.
 
-A message that starts with "remember" (or "please remember") also opens the panel with your own words in the box ([`remember.ts`](src/chat/remember.ts)). It is plain matching in the browser: other phrasings are missed, questions are ignored, and nothing is saved until you press **Save memory**. The message is still sent as usual.
+A message that starts with "remember" (or "please remember") also opens that section with your own words in the box ([`remember.ts`](src/chat/remember.ts)). It is plain matching in the browser: other phrasings are missed, questions are ignored, and nothing is saved until you press **Save memory**. The message is still sent as usual.
 
-The button says how many are in use, and each reply says how many it was given. Their tokens are part of the input tokens Bedrock reports, and so of the estimated cost; there is no separate count. A switch turns memory off for the conversation (not saved; on again for a new or reopened one). The browser sends only that flag and the ID token, never memory text. The list is read when the app loads and when the panel opens, so one added on another device is used after either.
+The button says how many are in use, and each reply says how many it was given. Their tokens are part of the input tokens Bedrock reports, and so of the estimated cost; there is no separate count. A switch turns memory off for the conversation (not saved; on again for a new or reopened one). The browser sends only that flag and the ID token, never memory text. The list is read when the app loads and when the section opens, so one added on another device is used after either.
 
 With a tool on, the approval request warns that what you approve can include memories, and links in a reply that was given memories are written out, not clickable. A saved conversation records only the number, so reopened, such a reply has its links written out whether or not a tool was on.
 
 ## Custom instructions
 
-**Instructions**, in the menu, opens a panel ([`Instructions.tsx`](src/components/Instructions.tsx)) with an **About you** box, a **Reply style** list (none, concise, detailed, plain language) and a **How to reply** box (#298). The two boxes share one character limit. **Save instructions** saves all three; **Use my instructions** switches it off or on at once; **Delete** removes it. Instructions apply to every conversation, work with Zero Data Retention on (the panel says they are still saved), and are not sent while web search is on. An account without a saving key sees a plain message instead of the button.
+**Instructions**, in the menu, opens a [section](#layout) ([`Instructions.tsx`](src/components/Instructions.tsx)) with an **About you** box, a **Reply style** list (none, concise, detailed, plain language) and a **How to reply** box (#298). The two boxes share one character limit. **Save instructions** saves all three; **Use my instructions** switches it off or on at once; **Delete** removes it. Instructions apply to every conversation, work with Zero Data Retention on (the section says they are still saved), and are not sent while web search is on. An account without a saving key sees a plain message instead of the button.
 
 ## Spending budget
 
@@ -274,6 +273,5 @@ Each ran [axe-core](https://github.com/dequelabs/axe-core) and checks for sidewa
 Known and left as they are:
 
 - On a 360px screen the tab order of the controls under the message box differs from the order on screen.
-- While a side panel fills a narrow screen, the page has no `main` landmark.
 - A reply's `##` heading becomes a level 4 heading, so levels can skip.
 - WebKit draws the Effort menu 21 to 23px tall.
