@@ -26,6 +26,11 @@
 # The dependency installs and builds run through isolate.sh, without the AWS
 # session (#177). That needs the sandbox macOS has; elsewhere they only lose
 # the shell's variables, and can still read the AWS files on disk.
+#
+# --ci-plan and --ci-apply are the two halves of this script for the deploy
+# pipeline (#4, infra/pipeline/ci.sh), which keeps everything printed here out
+# of the public log. Neither builds: a job without AWS access has done that.
+# --ci-plan leaves the saved plan behind, and --ci-apply applies it unasked.
 set -euo pipefail
 
 # macOS lets one program read another's environment, but not a system program's.
@@ -45,10 +50,15 @@ step() {
 
 assume_yes=false
 check_models=false
+ci=""
 for arg in "$@"; do
   case "$arg" in
     --yes) assume_yes=true ;;
     --check-models) check_models=true ;;
+    --ci-plan | --ci-apply)
+      [ "${GITHUB_ACTIONS:-}" = "true" ] || die "$arg is for the deploy pipeline only"
+      ci="${arg#--ci-}"
+      ;;
     *) die "usage: bash infra/deploy.sh [--yes] [--check-models]" ;;
   esac
 done
@@ -92,7 +102,8 @@ git fetch --quiet origin main
 [ "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ] || die "main does not match origin/main; run: git pull --ff-only"
 
 [ -f infra/backend.hcl ] || die "infra/backend.hcl is missing (see infra/README.md)"
-[ -f infra/dev/terraform.tfvars ] || [ -n "${TF_VAR_hosted_zone_id:-}" ] || [ "${TF_VAR_use_custom_domain:-}" = "false" ] ||
+# The saved plan holds the settings, so applying it needs no settings file.
+[ "$ci" = apply ] || [ -f infra/dev/terraform.tfvars ] || [ -n "${TF_VAR_hosted_zone_id:-}" ] || [ "${TF_VAR_use_custom_domain:-}" = "false" ] ||
   die "supply site_domain_name and hosted_zone_id, or use_custom_domain=false (see infra/README.md)"
 
 aws sts get-caller-identity >/dev/null ||
@@ -129,9 +140,11 @@ if [ -n "$login_url" ] && [ -z "$api_url" ]; then
   echo "If this apply creates the API, run this script again afterwards."
 fi
 
-step "Building the API functions"
-/bin/bash infra/isolate.sh src/api npm ci
-/bin/bash infra/isolate.sh src/api npm run build
+if [ -z "$ci" ]; then
+  step "Building the API functions"
+  /bin/bash infra/isolate.sh src/api npm ci
+  /bin/bash infra/isolate.sh src/api npm run build
+fi
 
 step "Building the web app"
 # #151: this checkout is a clean, current main, so its number is the deployed one.
@@ -149,17 +162,26 @@ commit_date="$(stamp_value date)"
 [ -n "$version" ] ||
   echo "WARNING: no version number; this clone may be shallow. The site will show \"Unknown version\"."
 echo "Version ${version:-unknown}, commit ${commit:0:7}, committed $commit_date"
-/bin/bash infra/isolate.sh src/web npm ci
-/bin/bash infra/isolate.sh src/web \
-  VITE_COGNITO_LOGIN_URL="$login_url" \
-  VITE_COGNITO_CLIENT_ID="$client_id" \
-  VITE_COGNITO_ISSUER="$issuer" \
-  VITE_API_URL="$api_url" \
-  VITE_APP_VERSION="$version" \
-  VITE_APP_COMMIT="$commit" \
-  VITE_APP_COMMIT_DATE="$commit_date" \
-  CONCEPTCHAT_DEPLOY_BUILD=1 \
-  npm run build
+if [ "$ci" = plan ]; then
+  # The build job used placeholders, so that what it hands over names nothing
+  # about this account.
+  [ -n "$login_url" ] && [ -n "$api_url" ] ||
+    die "there are no outputs to build with; run the first deploy yourself"
+  node infra/pipeline/fill-config.mjs src/web/dist \
+    "$login_url" "$client_id" "$issuer" "$api_url" || die "could not fill in the web settings"
+elif [ -z "$ci" ]; then
+  /bin/bash infra/isolate.sh src/web npm ci
+  /bin/bash infra/isolate.sh src/web \
+    VITE_COGNITO_LOGIN_URL="$login_url" \
+    VITE_COGNITO_CLIENT_ID="$client_id" \
+    VITE_COGNITO_ISSUER="$issuer" \
+    VITE_API_URL="$api_url" \
+    VITE_APP_VERSION="$version" \
+    VITE_APP_COMMIT="$commit" \
+    VITE_APP_COMMIT_DATE="$commit_date" \
+    CONCEPTCHAT_DEPLOY_BUILD=1 \
+    npm run build
+fi
 # OpenTofu follows links, with your rights, so a link here could publish any file.
 links="$(find src/api/dist src/web/dist -type l)" || die "could not check the build output"
 [ -z "$links" ] || die "the build left a symbolic link, so nothing was planned: $links"
@@ -170,12 +192,22 @@ step "Planning"
 plan=deploy.tfplan
 # A saved plan can contain secrets and account details, so keep it readable only
 # by you and never leave it behind. An earlier file would keep its permissions.
-rm -f "infra/dev/$plan"
-trap 'rm -f "infra/dev/$plan"' EXIT
+if [ "$ci" = apply ]; then
+  [ -f "infra/dev/$plan" ] || die "there is no saved plan to apply"
+else
+  rm -f "infra/dev/$plan"
+fi
+[ "$ci" = plan ] || trap 'rm -f "infra/dev/$plan"' EXIT
 
 # Exit code 0 means no changes, 2 means changes, anything else is an error.
 code=0
-(umask 077 && tofu -chdir=infra/dev plan -input=false -detailed-exitcode -out="$plan") || code=$?
+case "$ci" in
+  apply) code=2 ;;
+  # Read only: the plan role cannot write a lock, and a plan that has gone
+  # stale is refused at apply.
+  plan) (umask 077 && tofu -chdir=infra/dev plan -input=false -lock=false -detailed-exitcode -out="$plan") || code=$? ;;
+  *) (umask 077 && tofu -chdir=infra/dev plan -input=false -detailed-exitcode -out="$plan") || code=$? ;;
+esac
 
 case "$code" in
   0 | 2) ;;
@@ -207,12 +239,16 @@ again. Logs already written stay until you delete them. See infra/README.md."
   *) die "could not tell whether Bedrock model invocation logging is on in $region (unexpected answer), so nothing was applied" ;;
 esac
 
+[ "$ci" != plan ] || exit 0
+
 case "$code" in
   0)
     step "Nothing to change"
     ;;
   2)
-    if "$assume_yes"; then
+    if [ "$ci" = apply ]; then
+      printf '\nApplying the plan that was approved.\n'
+    elif "$assume_yes"; then
       printf '\n--yes: applying the plan above without asking.\n'
     else
       printf '\nRead the plan above, especially anything to be changed or destroyed.\n'

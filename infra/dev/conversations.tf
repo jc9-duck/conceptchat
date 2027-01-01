@@ -113,6 +113,8 @@ resource "aws_iam_openid_connect_provider" "cognito" {
 resource "aws_iam_role" "conversation_data" {
   count = local.cognito_count
 
+  permissions_boundary = local.role_boundary_arn
+
   name                 = "openchat-dev-conversations-user"
   max_session_duration = 3600
 
@@ -573,6 +575,8 @@ resource "aws_cloudwatch_log_group" "conversations" {
 
 resource "aws_iam_role" "conversations_function" {
   count = local.cognito_count
+
+  permissions_boundary = local.role_boundary_arn
 
   name = "openchat-dev-api-conversations"
 

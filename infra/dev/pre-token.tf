@@ -25,6 +25,8 @@ resource "aws_cloudwatch_log_group" "pre_token" {
 resource "aws_iam_role" "pre_token" {
   count = local.cognito_count
 
+  permissions_boundary = local.role_boundary_arn
+
   name = local.pre_token_name
 
   assume_role_policy = jsonencode({

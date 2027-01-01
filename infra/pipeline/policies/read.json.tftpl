@@ -1,0 +1,262 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "BucketSettings",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucket",
+        "s3:GetBucket*",
+        "s3:GetAccelerateConfiguration",
+        "s3:GetEncryptionConfiguration",
+        "s3:GetLifecycleConfiguration",
+        "s3:GetReplicationConfiguration",
+        "s3:ListTagsForResource"
+      ],
+      "Resource": [
+        "arn:${partition}:s3:::${name}-site-*",
+        "arn:${partition}:s3:::${name}-conversations-*"
+      ]
+    },
+    {
+      "Sid": "SiteObjects",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:GetObjectTagging"
+      ],
+      "Resource": "arn:${partition}:s3:::${name}-site-*/*"
+    },
+    {
+      "Sid": "StateList",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:${partition}:s3:::${state_bucket}",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": [
+            "dev/*",
+            "env:/*",
+            "deploy-config/*",
+            "deploy-runs/*"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "StateRead",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:${partition}:s3:::${state_bucket}/dev/terraform.tfstate"
+    },
+    {
+      "Sid": "Tables",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:DescribeTable",
+        "dynamodb:DescribeContinuousBackups",
+        "dynamodb:DescribeContributorInsights",
+        "dynamodb:DescribeKinesisStreamingDestination",
+        "dynamodb:DescribeTimeToLive",
+        "dynamodb:GetResourcePolicy",
+        "dynamodb:ListTagsOfResource"
+      ],
+      "Resource": "arn:${partition}:dynamodb:${region}:${account}:table/${name}-*"
+    },
+    {
+      "Sid": "Functions",
+      "Effect": "Allow",
+      "Action": [
+        "lambda:GetFunction*",
+        "lambda:GetPolicy",
+        "lambda:GetRuntimeManagementConfig",
+        "lambda:ListVersionsByFunction",
+        "lambda:ListTags"
+      ],
+      "Resource": "arn:${partition}:lambda:${region}:${account}:function:${name}-*"
+    },
+    {
+      "Sid": "Roles",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetRole",
+        "iam:GetRolePolicy",
+        "iam:ListRolePolicies",
+        "iam:ListAttachedRolePolicies"
+      ],
+      "Resource": [
+        "arn:${partition}:iam::${account}:role/${name}-*",
+        "arn:${partition}:iam::${account}:role/apigateway-cloudwatch-logs-*"
+      ]
+    },
+    {
+      "Sid": "CognitoProvider",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetOpenIDConnectProvider",
+        "iam:ListOpenIDConnectProviderTags"
+      ],
+      "Resource": "arn:${partition}:iam::${account}:oidc-provider/cognito-idp.*"
+    },
+    {
+      "Sid": "Pool",
+      "Effect": "Allow",
+      "Action": [
+        "cognito-idp:DescribeUserPool",
+        "cognito-idp:DescribeUserPoolClient",
+        "cognito-idp:DescribeIdentityProvider",
+        "cognito-idp:DescribeManagedLoginBranding*",
+        "cognito-idp:GetUserPoolMfaConfig",
+        "cognito-idp:ListTagsForResource"
+      ],
+      "Resource": "arn:${partition}:cognito-idp:${region}:${account}:userpool/*"
+    },
+    {
+      "Sid": "Keys",
+      "Effect": "Allow",
+      "Action": [
+        "kms:DescribeKey",
+        "kms:GetKeyPolicy",
+        "kms:GetKeyRotationStatus",
+        "kms:ListKeyRotations",
+        "kms:ListResourceTags"
+      ],
+      "Resource": "arn:${partition}:kms:${region}:${account}:key/*"
+    },
+    {
+      "Sid": "Distribution",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:GetDistribution",
+        "cloudfront:GetDistributionConfig",
+        "cloudfront:GetOriginAccessControl",
+        "cloudfront:ListTagsForResource"
+      ],
+      "Resource": [
+        "arn:${partition}:cloudfront::${account}:distribution/*",
+        "arn:${partition}:cloudfront::${account}:origin-access-control/*"
+      ]
+    },
+    {
+      "Sid": "EdgeFunctions",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:DescribeFunction",
+        "cloudfront:GetFunction"
+      ],
+      "Resource": "arn:${partition}:cloudfront::${account}:function/${name}-*"
+    },
+    {
+      "Sid": "WebAcl",
+      "Effect": "Allow",
+      "Action": [
+        "wafv2:GetWebACL",
+        "wafv2:ListTagsForResource"
+      ],
+      "Resource": "arn:${partition}:wafv2:us-east-1:${account}:global/webacl/${name}-*/*"
+    },
+    {
+      "Sid": "Certificate",
+      "Effect": "Allow",
+      "Action": [
+        "acm:DescribeCertificate",
+        "acm:GetCertificate",
+        "acm:ListTagsForCertificate"
+      ],
+      "Resource": "arn:${partition}:acm:us-east-1:${account}:certificate/*"
+    },
+    {
+      "Sid": "Zone",
+      "Effect": "Allow",
+      "Action": [
+        "route53:GetHostedZone",
+        "route53:ListResourceRecordSets",
+        "route53:ListTagsForResource"
+      ],
+      "Resource": "arn:${partition}:route53:::hostedzone/*"
+    },
+    {
+      "Sid": "Apis",
+      "Effect": "Allow",
+      "Action": "apigateway:GET",
+      "Resource": [
+        "arn:${partition}:apigateway:${region}::/restapis",
+        "arn:${partition}:apigateway:${region}::/restapis/*",
+        "arn:${partition}:apigateway:${region}::/account",
+        "arn:${partition}:apigateway:${region}::/tags/*"
+      ]
+    },
+    {
+      "Sid": "LogGroups",
+      "Effect": "Allow",
+      "Action": [
+        "logs:DescribeMetricFilters",
+        "logs:ListTagsForResource"
+      ],
+      "Resource": [
+        "arn:${partition}:logs:${region}:${account}:log-group:/aws/lambda/${name}-*",
+        "arn:${partition}:logs:${region}:${account}:log-group:/aws/apigateway/${name}-*",
+        "arn:${partition}:logs:${region}:${account}:log-group:/aws/lambda/${name}-*:*",
+        "arn:${partition}:logs:${region}:${account}:log-group:/aws/apigateway/${name}-*:*"
+      ]
+    },
+    {
+      "Sid": "Alarms",
+      "Effect": "Allow",
+      "Action": "cloudwatch:ListTagsForResource",
+      "Resource": "arn:${partition}:cloudwatch:${region}:${account}:alarm:${name}-*"
+    },
+    {
+      "Sid": "AlarmTopic",
+      "Effect": "Allow",
+      "Action": [
+        "sns:GetTopicAttributes",
+        "sns:GetDataProtectionPolicy",
+        "sns:ListTagsForResource"
+      ],
+      "Resource": "arn:${partition}:sns:${region}:${account}:${name}-alarms"
+    },
+    {
+      "Sid": "Schedule",
+      "Effect": "Allow",
+      "Action": [
+        "scheduler:GetSchedule",
+        "scheduler:ListTagsForResource"
+      ],
+      "Resource": "arn:${partition}:scheduler:${region}:${account}:schedule/default/${name}-*"
+    },
+    {
+      "Sid": "Gateway",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock-agentcore:GetGateway",
+        "bedrock-agentcore:GetGatewayTarget",
+        "bedrock-agentcore:ListGatewayTargets",
+        "bedrock-agentcore:ListTagsForResource"
+      ],
+      "Resource": [
+        "arn:${partition}:bedrock-agentcore:${region}:${account}:gateway/${name}-tools-*",
+        "arn:${partition}:bedrock-agentcore:${region}:${account}:gateway/${name}-tools-*/*"
+      ]
+    },
+    {
+      "Sid": "NoResourceLevel",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock:GetModelInvocationLoggingConfiguration",
+        "cloudfront:GetCachePolicy",
+        "cloudfront:GetResponseHeadersPolicy",
+        "cloudfront:ListCachePolicies",
+        "cloudfront:ListResponseHeadersPolicies",
+        "cloudwatch:DescribeAlarms",
+        "cognito-idp:DescribeUserPoolDomain",
+        "kms:ListAliases",
+        "logs:DescribeLogGroups",
+        "pricingplanmanager:GetSubscription",
+        "pricingplanmanager:ListSubscriptions",
+        "route53:GetChange"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

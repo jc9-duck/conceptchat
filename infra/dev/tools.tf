@@ -35,6 +35,8 @@ locals {
 resource "aws_iam_role" "tools_gateway" {
   count = local.tools_count
 
+  permissions_boundary = local.role_boundary_arn
+
   name = local.tools_gateway_name
 
   assume_role_policy = jsonencode({

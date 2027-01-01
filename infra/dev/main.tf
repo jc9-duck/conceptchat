@@ -10,6 +10,11 @@ locals {
   # The Vite dev and preview servers.
   local_dev_url = "http://localhost:5173"
 
+  # #4: the deploy pipeline may change only roles that have this boundary.
+  role_boundary_arn = (var.role_boundary_name == null ? null
+    : "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${var.role_boundary_name}"
+  )
+
   default_tags = {
     Project     = "openchat"
     Environment = "dev"

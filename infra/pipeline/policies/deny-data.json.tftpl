@@ -1,0 +1,202 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "OtherRegions",
+      "Effect": "Deny",
+      "Action": "*",
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:RequestedRegion": [
+            "${region}",
+            "us-east-1"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "SavedConversations",
+      "Effect": "Deny",
+      "Action": [
+        "s3:*Object*",
+        "s3:ListBucketVersions",
+        "s3:ListMultipartUploadParts",
+        "s3:BypassGovernanceRetention"
+      ],
+      "Resource": [
+        "arn:${partition}:s3:::${name}-conversations-*",
+        "arn:${partition}:s3:::${name}-conversations-*/*"
+      ]
+    },
+    {
+      "Sid": "BucketSettings",
+      "Effect": "Deny",
+      "Action": [
+        "s3:CreateBucket",
+        "s3:DeleteBucket*",
+        "s3:PutBucket*",
+        "s3:PutAccelerateConfiguration",
+        "s3:PutEncryptionConfiguration",
+        "s3:PutLifecycleConfiguration",
+        "s3:PutReplicationConfiguration",
+        "s3:PutAccountPublicAccessBlock"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "OtherState",
+      "Effect": "Deny",
+      "Action": "s3:*",
+      "Resource": [
+        "arn:${partition}:s3:::${state_bucket}/bootstrap/*",
+        "arn:${partition}:s3:::${state_bucket}/pipeline/*"
+      ]
+    },
+    {
+      "Sid": "ConfigReadOnly",
+      "Effect": "Deny",
+      "Action": [
+        "s3:PutObject*",
+        "s3:DeleteObject*"
+      ],
+      "Resource": "arn:${partition}:s3:::${state_bucket}/deploy-config/*"
+    },
+    {
+      "Sid": "TableData",
+      "Effect": "Deny",
+      "Action": [
+        "dynamodb:BatchGetItem",
+        "dynamodb:BatchWriteItem",
+        "dynamodb:ConditionCheckItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:GetItem",
+        "dynamodb:GetRecords",
+        "dynamodb:PartiQL*",
+        "dynamodb:PutItem",
+        "dynamodb:Query",
+        "dynamodb:Scan",
+        "dynamodb:UpdateItem",
+        "dynamodb:ExportTableToPointInTime"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "Tables",
+      "Effect": "Deny",
+      "Action": [
+        "dynamodb:CreateBackup",
+        "dynamodb:CreateTable*",
+        "dynamodb:DeleteTable*",
+        "dynamodb:DeleteResourcePolicy",
+        "dynamodb:PutResourcePolicy",
+        "dynamodb:RestoreTable*",
+        "dynamodb:UpdateContinuousBackups",
+        "dynamodb:UpdateTable*",
+        "dynamodb:UpdateTimeToLive"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "KeyAdministration",
+      "Effect": "Deny",
+      "Action": [
+        "kms:CancelKeyDeletion",
+        "kms:Create*",
+        "kms:Delete*",
+        "kms:Disable*",
+        "kms:Enable*",
+        "kms:PutKeyPolicy",
+        "kms:RevokeGrant",
+        "kms:ScheduleKeyDeletion",
+        "kms:TagResource",
+        "kms:UntagResource",
+        "kms:Update*"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "DirectKeyUse",
+      "Effect": "Deny",
+      "Action": [
+        "kms:Decrypt",
+        "kms:Encrypt",
+        "kms:GenerateDataKey*",
+        "kms:ReEncrypt*"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotLike": {
+          "kms:ViaService": "lambda.*.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "ProjectKeyUse",
+      "Effect": "Deny",
+      "Action": [
+        "kms:Decrypt",
+        "kms:Encrypt",
+        "kms:GenerateDataKey*",
+        "kms:ReEncrypt*"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/Project": "${project_tag}"
+        }
+      }
+    },
+    {
+      "Sid": "SignIn",
+      "Effect": "Deny",
+      "Action": [
+        "cognito-idp:Add*",
+        "cognito-idp:Admin*",
+        "cognito-idp:Create*",
+        "cognito-idp:Delete*",
+        "cognito-idp:Set*",
+        "cognito-idp:Update*",
+        "cognito-idp:List*Users*",
+        "cognito-idp:ListUsers*",
+        "cognito-idp:Start*",
+        "cognito-idp:Tag*",
+        "cognito-idp:Untag*"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "SignInGates",
+      "Effect": "Deny",
+      "Action": [
+        "lambda:AddPermission",
+        "lambda:RemovePermission",
+        "lambda:PutFunction*",
+        "lambda:DeleteFunction*",
+        "lambda:Update*",
+        "lambda:InvokeFunction"
+      ],
+      "Resource": [
+        "arn:${partition}:lambda:${region}:${account}:function:${name}-pre-sign-up",
+        "arn:${partition}:lambda:${region}:${account}:function:${name}-pre-sign-up:*",
+        "arn:${partition}:lambda:${region}:${account}:function:${name}-pre-token",
+        "arn:${partition}:lambda:${region}:${account}:function:${name}-pre-token:*"
+      ]
+    },
+    {
+      "Sid": "AccountAndSecrets",
+      "Effect": "Deny",
+      "Action": [
+        "account:*",
+        "aws-portal:*",
+        "billing:*",
+        "organizations:*",
+        "secretsmanager:*",
+        "ssm:GetParameter*",
+        "sts:AssumeRole",
+        "sts:GetFederationToken"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

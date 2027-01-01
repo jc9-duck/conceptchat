@@ -163,6 +163,8 @@ resource "aws_cloudwatch_log_group" "api_function" {
 resource "aws_iam_role" "api_function" {
   for_each = local.api_routes
 
+  permissions_boundary = local.role_boundary_arn
+
   name = "openchat-dev-api-${each.key}"
 
   assume_role_policy = jsonencode({
@@ -583,6 +585,8 @@ resource "aws_api_gateway_method_settings" "preflight" {
 
 resource "aws_iam_role" "api_gateway_logs" {
   count = local.cognito_count
+
+  permissions_boundary = local.role_boundary_arn
 
   name = "apigateway-cloudwatch-logs-${var.aws_region}"
 

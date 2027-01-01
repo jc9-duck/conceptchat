@@ -1,0 +1,165 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "NoNewCompute",
+      "Effect": "Deny",
+      "Action": [
+        "lambda:CreateFunction*",
+        "lambda:DeleteFunction",
+        "lambda:UpdateFunctionUrlConfig",
+        "lambda:CreateEventSourceMapping",
+        "lambda:UpdateEventSourceMapping",
+        "lambda:AddLayerVersionPermission",
+        "lambda:PublishLayerVersion"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "NoLayers",
+      "Effect": "Deny",
+      "Action": [
+        "lambda:UpdateFunctionConfiguration"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "Null": {
+          "lambda:Layer": "false"
+        }
+      }
+    },
+    {
+      "Sid": "Identities",
+      "Effect": "Deny",
+      "Action": [
+        "iam:*User*",
+        "iam:*Group*",
+        "iam:*AccessKey*",
+        "iam:*LoginProfile*",
+        "iam:*SAML*",
+        "iam:*MFA*",
+        "iam:AddClientIDToOpenIDConnectProvider",
+        "iam:CreateOpenIDConnectProvider",
+        "iam:DeleteOpenIDConnectProvider",
+        "iam:UpdateOpenIDConnectProviderThumbprint",
+        "iam:RemoveClientIDFromOpenIDConnectProvider",
+        "iam:TagOpenIDConnectProvider",
+        "iam:UntagOpenIDConnectProvider",
+        "iam:UpdateAccount*",
+        "iam:DeleteAccount*"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "RolesAndPolicies",
+      "Effect": "Deny",
+      "Action": [
+        "iam:AttachRolePolicy",
+        "iam:DetachRolePolicy",
+        "iam:CreatePolicy*",
+        "iam:DeletePolicy*",
+        "iam:SetDefaultPolicyVersion",
+        "iam:CreateRole",
+        "iam:DeleteRole",
+        "iam:CreateServiceLinkedRole",
+        "iam:UpdateRole*",
+        "iam:UpdateAssumeRolePolicy",
+        "iam:PutRolePermissionsBoundary",
+        "iam:DeleteRolePermissionsBoundary",
+        "iam:TagRole",
+        "iam:UntagRole"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "Itself",
+      "Effect": "Deny",
+      "Action": [
+        "iam:PutRolePolicy",
+        "iam:DeleteRolePolicy",
+        "iam:PassRole"
+      ],
+      "Resource": [
+        "arn:${partition}:iam::${account}:role/${pipeline}-*",
+        "arn:${partition}:iam::${account}:policy/${pipeline}-*",
+        "arn:${partition}:iam::${account}:role/${name}-conversations-user",
+        "arn:${partition}:iam::${account}:role/${name}-pre-sign-up",
+        "arn:${partition}:iam::${account}:role/${name}-pre-token",
+        "arn:${partition}:iam::${account}:role/apigateway-cloudwatch-logs-*"
+      ]
+    },
+    {
+      "Sid": "Audit",
+      "Effect": "Deny",
+      "Action": [
+        "cloudtrail:*",
+        "events:*",
+        "logs:DeleteLogGroup",
+        "logs:DeleteLogStream",
+        "logs:FilterLogEvents",
+        "logs:GetLogEvents",
+        "logs:GetLogRecord",
+        "logs:StartLiveTail",
+        "logs:StartQuery",
+        "logs:PutSubscriptionFilter",
+        "logs:PutResourcePolicy",
+        "logs:CreateExportTask"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "Topics",
+      "Effect": "Deny",
+      "Action": [
+        "sns:AddPermission",
+        "sns:CreateTopic",
+        "sns:DeleteTopic",
+        "sns:RemovePermission",
+        "sns:SetTopicAttributes",
+        "sns:Subscribe",
+        "sns:Unsubscribe"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "Edge",
+      "Effect": "Deny",
+      "Action": [
+        "acm:DeleteCertificate",
+        "acm:RequestCertificate",
+        "cloudfront:CreateDistribution*",
+        "cloudfront:DeleteDistribution",
+        "cloudfront:UpdateDistribution",
+        "pricingplanmanager:Approve*",
+        "pricingplanmanager:Associate*",
+        "pricingplanmanager:Cancel*",
+        "pricingplanmanager:Create*",
+        "pricingplanmanager:Disassociate*",
+        "pricingplanmanager:Update*",
+        "route53:Change*",
+        "route53:Create*",
+        "route53:Delete*",
+        "wafv2:CreateWebACL",
+        "wafv2:DeleteWebACL",
+        "wafv2:UpdateWebACL",
+        "wafv2:DisassociateWebACL"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "AuthorizersAndAccount",
+      "Effect": "Deny",
+      "Action": [
+        "apigateway:POST",
+        "apigateway:PUT",
+        "apigateway:PATCH",
+        "apigateway:DELETE"
+      ],
+      "Resource": [
+        "arn:${partition}:apigateway:${region}::/restapis/*/authorizers",
+        "arn:${partition}:apigateway:${region}::/restapis/*/authorizers/*",
+        "arn:${partition}:apigateway:${region}::/account"
+      ]
+    }
+  ]
+}
