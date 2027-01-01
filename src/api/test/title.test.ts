@@ -174,7 +174,7 @@ test('the model’s words are made one plain, short line', () => {
 })
 
 test('the cheapest offered model is used unless an offered one is named', () => {
-  const offered = addedModels(passed as never)
+  const offered = addedModels(passed as never, 4096)
   const cost = (id: string) => {
     const { price } = offered.find((model) => model.id === id)!
     return price.inputUsdPerMillion + price.outputUsdPerMillion

@@ -23,7 +23,7 @@ The review rule below is for servers committed to `tools.json`. Adding a server 
 
 ## Which models are offered
 
-Each check lists the Bedrock models in the Region and asks those that meet every rule below. A model is offered **only after it answers**, under its publisher.
+Each check lists the Bedrock models in the Region and asks those that meet every rule below (a new one must also pass the [price rule for new models](#a-new-model-must-not-cost-much-more-than-the-default)). A model is offered **only after it answers**, under its publisher.
 
 | Rule | Set by |
 | --- | --- |
@@ -55,6 +55,18 @@ The largest request is counted as 121,582 input tokens, at most one for each byt
 
 The [worst month](../docs/cost.md#worst-month-at-the-cap) shows what it means at the chat cap.
 
+### A new model must not cost much more than the default
+
+A model in an approved family is added with **no approval**, if it costs about the same as the default (#179). A new model is held back if its [largest chat](#the-price-limit) costs more than `discovery.newModelMaxPercentAboveDefault` (10) percent above the default's, as the default was before that check. The price limit of USD 0.03 still applies to every model.
+
+- **Models already offered stay.** The rule judges a model once. One it has let in is not judged again, even after a price rise or a time away.
+- **A held-back model stays held**, and is never called. It is compared with the default it was first compared with, so a dearer default later does not let it in. It gets in if its price falls far enough, if you raise the percent, or if you name it below.
+- **To let one in**, add its exact ID to `discovery.allowDearer` in `models.json` and run `bash infra/deploy.sh --check-models`. The check's log shows each one: `model_check: <id> held_back 18% over the default, limit 10%`. Nothing alerts you.
+- **With no default yet** (a new account's first check), every model within the price limit is let in. The rule also steps aside if it would leave no model at all.
+- **The bar can rise in steps.** Each new default may be up to 10% dearer than the one before, and the next new model is compared with it. The USD 0.03 limit is where that stops.
+- **The default can be a cheaper stand-in.** If the usual default is hidden during a check, new models are compared with the model that stands in for it, so one may be held back that would otherwise get in.
+- The newest Nemotron still takes over as default by itself, unless it is too dear under this rule.
+
 ## The default model
 
 The default starts selected, and answers a request that names no model (#173). `defaultOrder` says what to prefer:
@@ -67,7 +79,7 @@ The default starts selected, and answers a request that names no model (#173). `
 
 The first line with a model on offer wins, and within it the newest by Bedrock's release date. So **a newer Nemotron Super takes over by itself** once it passes the check, and the default returns to a preferred model when that model passes again. There is no default only when no model is offered. A line matches model IDs by prefix and a word in them, so check it if NVIDIA changes how it names models.
 
-**Licenses are not reviewed model by model.** Approving a family approves what Bedrock lists under it. Using a model accepts [AWS's terms for its provider](https://aws.amazon.com/legal/bedrock/third-party-models/); no model is bought through AWS Marketplace, and the policy has no permission to subscribe. Reviewed earlier (#148): the [NVIDIA Nemotron Open Model License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-nemotron-open-model-license/) (includes an indemnity), gpt-oss's [Apache 2.0](https://huggingface.co/openai/gpt-oss-120b/blob/main/LICENSE) and [usage policy](https://huggingface.co/openai/gpt-oss-120b/blob/main/USAGE_POLICY), and Qwen3 Next's [Apache 2.0](https://huggingface.co/Qwen/Qwen3-Next-80B-A3B-Instruct/blob/main/LICENSE).
+**Licenses and data terms are not reviewed model by model.** By the owner's choice (2027-01-01, #179), approving a family accepts the license and data retention terms of the new models Bedrock later lists under it, without reading them first. The models offered today other than those named below are likewise **accepted without review**. Using a model accepts [AWS's terms for its provider](https://aws.amazon.com/legal/bedrock/third-party-models/); no model is bought through AWS Marketplace, and the policy has no permission to subscribe. Reviewed earlier (#148): the [NVIDIA Nemotron Open Model License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-nemotron-open-model-license/) (includes an indemnity), gpt-oss's [Apache 2.0](https://huggingface.co/openai/gpt-oss-120b/blob/main/LICENSE) and [usage policy](https://huggingface.co/openai/gpt-oss-120b/blob/main/USAGE_POLICY), and Qwen3 Next's [Apache 2.0](https://huggingface.co/Qwen/Qwen3-Next-80B-A3B-Instruct/blob/main/LICENSE).
 
 The Zero Data Retention note and the welcome (#167) rely on AWS's [abuse detection](https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html) page, which names the models whose traffic it keeps: on 2026-12-31 it named none in any approved family. It exempts the gpt-oss models by name and keeps traffic flagged on every other OpenAI model, so a new `openai.gpt-oss` model it does not name may not be exempt. **Check it before approving a family** ([how](#changing-the-rules)).
 
@@ -119,6 +131,8 @@ A function runs the probe once a day (EventBridge Scheduler) and when you run `b
 
 With `tools_enabled` or `web_search_enabled`, the check also tests tool use (#150, #242): the model asks for a made-up tool, answers from its result, and leaves it alone on a plain question, sent as chat will send it (reasoning left out, the result as text). Nothing is executed. A level is tested once, after it passes the check above; a model gets tools only if **every offered level** passes. A first failure is tried again on the next check before it is saved as "no". A throttle or timeout saves nothing. The tests run in the time the ordinary check leaves, so a slow run finishes them another day. To test everything again, raise `TOOL_TEST_VERSION` in [`status.ts`](../src/api/src/models/status.ts). `GET /models` reports `"tools": true`, and chat refuses tools for any other model.
 
+IAM allows each approved family and denies the excluded name parts. It cannot express a price, so a role could still call a model the price rules left out; only the code prevents that.
+
 Only the failing level is hidden; a model goes when none of its levels is left. A model no longer listed goes at once. If Bedrock or the price list cannot be read, or they leave no candidate at all, the models already found are asked again and none is added. A check in which nothing passed counts against no level.
 
 ### A price missing from the list
@@ -128,9 +142,13 @@ A gap or a renamed row in AWS's price list does not remove a working model at on
 - The limit is applied to the last known price. **The real price may have changed**, so during those checks a model that became dearer can still be offered, and the app's cost estimate uses the old price.
 - It never adds a model that was not already found. A model no longer listed, marked Legacy, excluded, or with a price over the limit still goes at once.
 - A check that cannot read Bedrock or the price list does not count.
-- **The 3 checks do not apply if no model at all qualifies** (every price gone, for example). The last list is then kept, as described below, until a check finds one that does (#179).
+- **The 3 checks do not apply if no model at all qualifies** (every price gone, for example). The last list is then kept, as described below, until a check finds one that does.
 
-**The last list is kept however old it is**, so that a stopped check does not end chat. **Before any check has passed, there is no model**, and the app says chat is not ready. If the app or the chat function cannot read the result, nothing can be sent.
+**A price that was read and is over the limit drops its model**, even if that leaves none and chat stops (#179). Raising the limit, or a lower price, brings it back at the next check. Chat and the app also apply the current limit to each model's stored price on every request, so a lowered limit works at once, with no price lookup.
+
+**If the price list or a price cannot be read**, the last list and its last known prices are used, as above. The real price may then be higher than the limit until a check reads it. A model that never had a known price is not offered.
+
+**The last list is otherwise kept however old it is**, so that a stopped check does not end chat. **Before any check has passed, there is no model**, and the app says chat is not ready. If the app or the chat function cannot read the result, nothing can be sent.
 
 Limits:
 
@@ -141,7 +159,7 @@ Limits:
 
 ## Changing the rules
 
-Adding a family or raising the price limit needs the owner's approval. To add a family:
+Adding a family or raising the price limit needs the owner's approval. New models inside a family do not. To add a family:
 
 1. Review its license and terms.
 2. **Read AWS's [abuse detection](https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html) page** (#176). If it names a model the prefix would match as one whose inputs or outputs are kept, do not add the family: the app tells users what is kept, and that wording would no longer be true. Record the date you read it above.

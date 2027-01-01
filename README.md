@@ -39,7 +39,7 @@ Only accounts that whoever runs this copy has approved. There is no public sign-
 ## Models, cost, and limits
 
 - Only open-weight models, meaning the model itself can be downloaded. That is not always open source: some licenses restrict use.
-- Models are found and tested automatically on Amazon Bedrock. Expensive ones are left out, and their licenses have not been reviewed one by one.
+- Models are found and tested automatically on Amazon Bedrock. Expensive ones are left out, and their licenses and data terms have not been reviewed one by one.
 - Everyone shares a limit of 100 chats a day and 2,000 a month (UTC), and each account has a one-time spending budget. Whoever runs this copy can change both. Approving a tool call or search uses one more chat, and so does naming a newly saved conversation. Searches have their own limits.
 - Running your own copy can cost you money, and these limits are not a cap on your AWS bill.
 - Models and other third-party parts have their own license terms.
@@ -112,7 +112,7 @@ Chat is capped at 100 a day and 2,000 a month, which you can [change](infra/READ
 ConceptChat is an educational artifact, not a commercial competitor. It is intended to demonstrate:
 
 - A polished, desktop-first chat experience that remains usable in mobile browsers.
-- Open-weight models served through Amazon Bedrock. The owner approves model families, not single models: a new model in an [approved family](config/README.md#which-models-are-offered) is offered once it passes the rules and answers a test, **with no license or suitability review** ([#179](https://github.com/jc9-duck/conceptchat/issues/179)). Check a model's license before you rely on it.
+- Open-weight models served through Amazon Bedrock. The owner approves model families, not single models: a new model in an [approved family](config/README.md#which-models-are-offered) is offered once it passes the rules, costs no more than 10% above the default, and answers a test, **with no review of its license, data terms or suitability** ([#179](https://github.com/jc9-duck/conceptchat/issues/179)). Check a model's terms before you rely on it.
 - A serverless AWS architecture that can scale to zero where practical.
 - Multi-user isolation with Amazon Cognito and no application-managed passwords.
 - A concrete two-user encryption demonstration using separate AWS KMS customer-managed keys.

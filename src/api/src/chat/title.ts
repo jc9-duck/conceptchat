@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto'
 import { auditMode, costMicroUsd, DEFAULT_RETENTION_DAYS, startRecord, type Outcome } from '../audit/record'
 import { budgetsFrom, giveBack, takeFromBudget } from '../budget/budget'
 import { TITLE_CHARS, cleanTitle } from '../conversations/limits'
-import { addedModels, readStatus, type Offered } from '../models/status'
+import { addedModels, outputTokens, readStatus, type Offered } from '../models/status'
 import { choiceOf, type Choice } from './catalog'
 import type { Deps } from './handle'
 import { startReply, toFailure } from './model'
@@ -117,7 +117,7 @@ export async function makeTitle(
   try {
     if (!env.STATUS_TABLE || !env.USAGE_TABLE) throw new Error('not configured')
     const status = await readStatus(deps.dynamo, env.STATUS_TABLE)
-    const found = titleModel(addedModels(status), env.TITLE_MODEL)
+    const found = titleModel(addedModels(status, outputTokens(env.MAX_OUTPUT_TOKENS)), env.TITLE_MODEL)
     if (!found) return refused(503, 'unavailable')
     const { choice, model } = found
     const turns = [

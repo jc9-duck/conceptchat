@@ -10,7 +10,7 @@ const found = passed.found!
 const ok: ProbeResult[] = CHOICES.map((choice) => ({ choice, ok: true, text: 'Hello', reasoned: false }))
 const tested = (usable: boolean, choices = CHOICES, verdict: ToolResult['verdict'] = usable ? 'pass' : 'fail') =>
   choices.map((choice) => ({ choice, usable, verdict }) as ToolResult)
-const withTools = (status: Status) => addedModels(status).filter((model) => model.tools).map((model) => model.id)
+const withTools = (status: Status) => addedModels(status, 4096).filter((model) => model.tools).map((model) => model.id)
 
 const [first] = CHOICES
 const levels = CHOICES.filter((choice) => choice.modelId === first.modelId)

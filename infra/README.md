@@ -97,7 +97,7 @@ Skip what you already have. These steps follow AWS's documentation as read on 20
 - A globally unique bucket name that you choose (step 1 below generates one).
 - For sign-in: a Google account that can create an OAuth client.
   Apple sign-in is optional, off by default, and needs a paid Apple Developer Program membership ([provider setup](#sign-in-f-13-f-14-cognito-with-google-approved-users)).
-- For chat: model licenses you accept. The models keep their own license terms, which the repository's MIT license does not replace. New models in an [approved family](../config/README.md#which-models-are-offered) are offered **without a license review**, so check the terms yourself. Some models also need a license or AWS Marketplace agreement, or a use-case form, in your account before first use ([model access](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html)).
+- For chat: model licenses you accept. The models keep their own license terms, which the repository's MIT license does not replace. New models in an [approved family](../config/README.md#which-models-are-offered) are offered **without a review of their license or data terms**, so check the terms yourself. Some models also need a license or AWS Marketplace agreement, or a use-case form, in your account before first use ([model access](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html)).
 
 These steps are run manually by the person who owns the AWS account. Coding agents do not run them (see [AGENTS.md](../AGENTS.md)).
 
@@ -856,7 +856,7 @@ A user who is deleted in Cognito and signs up again gets a new `sub`, and so a n
 
 | Role | May |
 | --- | --- |
-| `openchat-dev-model-check` | List Bedrock models, invoke the approved families, read and write the result, write its log |
+| `openchat-dev-model-check` | List Bedrock models, invoke the approved families (excluded name parts denied), read and write the result, write its log |
 | `openchat-dev-model-check-schedule` | Invoke that function only; only Scheduler's default group in this account may assume it |
 | `openchat-dev-api-models` | Read the result, write its log |
 
@@ -882,7 +882,7 @@ export AWS_PROFILE=your-sso-profile
 aws logs tail /aws/lambda/openchat-dev-model-check --region us-east-1 --since 1h
 ```
 
-It shows each model's result as a fixed code, `skipped` lines for models with no price or over the price limit, `kept no_price 1` or `2` for a model still offered at its [last known price](../config/README.md#a-price-missing-from-the-list), and `discovery_empty` or `discovery_unavailable` if the list could not be read. For AWS's own error text, run the owner's probe, which makes a billed call or two for each model and level:
+It shows each model's result as a fixed code, `skipped` lines for models with no price or over the price limit, `held_back` lines for [new models much dearer than the default](../config/README.md#a-new-model-must-not-cost-much-more-than-the-default), `kept no_price 1` or `2` for a model still offered at its [last known price](../config/README.md#a-price-missing-from-the-list), and `discovery_empty` or `discovery_unavailable` if the list could not be read. For AWS's own error text, run the owner's probe, which makes a billed call or two for each model and level:
 
 ```bash
 (cd src/api && npm ci && AWS_REGION=us-east-1 npm run probe)

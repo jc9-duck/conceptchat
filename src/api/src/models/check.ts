@@ -10,8 +10,9 @@ import type { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import { choicesOf } from '../chat/catalog'
 import { probeAll, type ProbeResult } from '../chat/probe'
 import { defaultOf } from './default'
-import { discover, type Found } from './discovery'
-import { addedModels, nextStatus, readStatus, toolTestsDue, withToolTests, writeStatus } from './status'
+import catalog from '../../../../config/models.json'
+import { admit, discover, withinLimit, type Found } from './discovery'
+import { addedModels, nextStatus, readStatus, toolTestsDue, withToolTests, writeStatus, type Status } from './status'
 import { testTools } from './tool-test'
 
 export interface Deps {
@@ -53,14 +54,31 @@ export async function checkModels(deps: Deps): Promise<Summary> {
 
   // If Bedrock or the price list cannot be read, or they leave no candidate at
   // all, the models already found are asked again and no new one is added. This
-  // list is the only one there is, so an empty answer must not end chat.
+  // list is the only one there is, so an empty answer must not end chat. A price
+  // that was read and is over the limit does drop its model, even the last (#179).
+  // What the price rule has decided so far, and the default before this check.
+  const known = new Set([...(previous?.admitted ?? []), ...(previous?.found ?? []).map(({ id }) => id)])
+  let held = previous?.held ?? {}
+  const before = addedModels(previous, maxTokens)
+  const current = before.find(({ id }) => id === defaultOf(before, previous?.released))?.price
   let listed: Found[] = previous?.found ?? []
   let released: Record<string, string> = {}
   try {
     const region = deps.env.AWS_REGION ?? 'us-east-1'
     const { found, skipped, ...rest } = await discover(deps.models, deps.fetch, region, maxTokens, previous?.found)
-    if (found.length) listed = found
-    else console.error('model_check: discovery_empty')
+    if (found.length) {
+      const judged = admit(found, { known, held, current, maxTokens })
+      listed = judged.allowed
+      held = judged.held
+      for (const { id } of listed) known.add(id)
+      const limit = catalog.discovery.newModelMaxPercentAboveDefault
+      for (const { id, percent } of judged.over) {
+        console.log(`model_check: ${id} held_back ${percent}% over the default, limit ${limit}%`)
+      }
+    } else {
+      console.error('model_check: discovery_empty')
+      listed = listed.filter(({ id }) => !skipped.some((entry) => entry.id === id && entry.reason === 'too_dear'))
+    }
     released = rest.released
     for (const { id, reason } of skipped) console.log(`model_check: ${id} skipped ${reason}`)
     for (const { id, priceMissed } of found) {
@@ -70,6 +88,9 @@ export async function checkModels(deps: Deps): Promise<Summary> {
     console.error('model_check: discovery_unavailable')
   }
 
+  // A stored price can be over a limit that has since been lowered.
+  listed = listed.filter(({ price }) => withinLimit(price, maxTokens))
+
   const report = ({ choice, ok, failure }: ProbeResult) => {
     console.log(`model_check: ${choice.modelId} ${choice.effort ?? '-'} ${ok ? 'pass' : (failure ?? 'failed')}`)
   }
@@ -77,7 +98,11 @@ export async function checkModels(deps: Deps): Promise<Summary> {
   const results = await probeAll(deps.bedrock, choices, maxTokens, timeoutMs, report)
 
   const now = deps.now()
-  let status = nextStatus(previous, results, now, listed, released)
+  let status: Status = {
+    ...nextStatus(previous, results, now, listed, released),
+    admitted: [...known].sort(),
+    held,
+  }
   // Stored before the tool tests, so that running out of time cannot lose it.
   await writeStatus(deps.dynamo, table, status)
   // Only while tools are on: with them off nothing more is asked or billed.
@@ -94,7 +119,7 @@ export async function checkModels(deps: Deps): Promise<Summary> {
     }
   }
   const passed = results.filter((result) => result.ok).length
-  const added = addedModels(status)
+  const added = addedModels(status, maxTokens)
   console.log(`model_check: default ${defaultOf(added, status.released) ?? '-'}`)
   return {
     check: 'done',

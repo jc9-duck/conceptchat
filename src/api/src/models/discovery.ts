@@ -109,6 +109,47 @@ export const LARGEST_INPUT_BYTES =
 export const largestChatUsd = (price: Price, maxTokens: number) =>
   (LARGEST_INPUT_BYTES * price.inputUsdPerMillion + maxTokens * price.outputUsdPerMillion) / 1_000_000
 
+/** Whether the largest request on this model is within the price limit. */
+export const withinLimit = (price: Price, maxTokens: number) =>
+  largestChatUsd(price, maxTokens) <= catalog.discovery.maxModelUsdPerChat
+
+/** Models let in however much dearer than the default they are. The price limit still applies. */
+const allowDearer: string[] = catalog.discovery.allowDearer
+
+/**
+ * Which candidates a check may ask, given the default before it (#179). A new
+ * model is held back if its largest chat costs more than the configured percent
+ * above the default's. Each is judged once: one already let in stays, and one
+ * held back keeps being compared with the default it was first compared with,
+ * so that a dearer default cannot let it in later. With no default, or if the
+ * rule would leave no model, every candidate is let in.
+ */
+export function admit(
+  found: Found[],
+  {
+    known,
+    held,
+    current,
+    maxTokens,
+  }: { known: Set<string>; held: Record<string, number>; current?: Price; maxTokens: number },
+) {
+  const percent = catalog.discovery.newModelMaxPercentAboveDefault
+  const still = { ...held }
+  const over: { id: string; percent: number }[] = []
+  const allowed = found.filter(({ id, price }) => {
+    if (!current || known.has(id) || allowDearer.includes(id)) return true
+    const against = held[id] ?? largestChatUsd(current, maxTokens)
+    const cost = largestChatUsd(price, maxTokens)
+    if (cost <= against * (1 + percent / 100)) return true
+    still[id] = against
+    over.push({ id, percent: Math.ceil((cost / against - 1) * 100) })
+    return false
+  })
+  const let_in = allowed.length ? allowed : found
+  for (const { id } of let_in) delete still[id]
+  return { allowed: let_in, held: still, over: allowed.length ? over : [] }
+}
+
 /** A model chat could call: text in, text streamed out, on demand, and not being retired. */
 const usable = (model: FoundationModelSummary) =>
   Boolean(model.inputModalities?.includes('TEXT')) &&
@@ -129,7 +170,7 @@ export function candidates(
   maxTokens: number,
   last: Found[] = [],
 ) {
-  const { families, exclude, maxModelUsdPerChat } = catalog.discovery
+  const { families, exclude } = catalog.discovery
   const found: Found[] = []
   const skipped: Skipped[] = []
   for (const model of listed) {
@@ -144,7 +185,7 @@ export function candidates(
       if (missed < MISSED_PRICES_TO_DROP) [price, priceMissed] = [before.price, missed]
     }
     if (!price) skipped.push({ id, reason: 'no_price' })
-    else if (largestChatUsd(price, maxTokens) > maxModelUsdPerChat) skipped.push({ id, reason: 'too_dear' })
+    else if (!withinLimit(price, maxTokens)) skipped.push({ id, reason: 'too_dear' })
     else {
       const name = model.modelName ?? id
       const named = name.toLowerCase().includes(family.publisher.toLowerCase())
