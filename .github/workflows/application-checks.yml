@@ -61,6 +61,12 @@ jobs:
         working-directory: .
         run: node --test tests/infra/isolate.test.mjs
 
+      # Pretend tools stand in for AWS and OpenTofu.
+      - name: Test the invocation logging check
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: node --test tests/infra/deploy-logging.test.mjs
+
       # Each API step runs even if a web check failed, so one run reports
       # every problem.
       - name: Install locked API dependencies

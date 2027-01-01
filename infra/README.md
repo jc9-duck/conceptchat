@@ -19,7 +19,7 @@ Nothing here is tied to the original owner's domain or AWS account. Work from yo
 3. Check, before anything is created:
    - [ ] The account is not on the AWS Free account plan, and uses fewer than 3 CloudFront Free plans. An account on the Free plan cannot subscribe, and the deploy would [fail partway](#if-the-subscription-fails) with a billed firewall left behind.
    - [ ] With your own domain: the zone has no record for the hostname, and any CAA record allows Amazon to issue certificates ([details](#choose-your-address)).
-   - [ ] For sign-in and chat: no API Gateway [logging role](#account-wide-logging-role) is set for the account yet, and Bedrock [invocation logging](#before-the-first-apply) is off.
+   - [ ] For sign-in and chat: no API Gateway [logging role](#account-wide-logging-role) is set for the account yet, and Bedrock [invocation logging](#before-the-first-apply) is off (`deploy.sh` stops if it is on).
 
 **Deploy**
 
@@ -186,7 +186,7 @@ aws sso login
 bash infra/deploy.sh
 ```
 
-[`deploy.sh`](deploy.sh) stops unless `main` is clean and matches `origin/main` and the AWS session works. It then runs `init`, reads the public sign-in settings from the OpenTofu outputs, builds the site with them, runs `plan`, and applies only after you type `yes`. It deletes the saved plan, checks that the site returns 200, and checks that `/version.json` [matches the deployed commit](#deployed-version-151). A run that applied changes and got that far then sends a [deployment email](#deployment-email-269).
+[`deploy.sh`](deploy.sh) stops unless `main` is clean and matches `origin/main` and the AWS session works. It then runs `init`, reads the public sign-in settings from the OpenTofu outputs, builds the site with them, runs `plan`, [checks that Bedrock invocation logging is off](#before-the-first-apply), and applies only after you type `yes`. It deletes the saved plan, checks that the site returns 200, and checks that `/version.json` [matches the deployed commit](#deployed-version-151). A run that applied changes and got that far then sends a [deployment email](#deployment-email-269).
 
 **The installs and builds do not get your AWS session** (#177). They run third-party code, so `deploy.sh` runs each through [`isolate.sh`](isolate.sh), which passes none of your shell's variables and gives it an empty home directory.
 
@@ -636,11 +636,21 @@ Request rate is fixed in `api.tf`: one chat every 10 seconds (burst 3) on the li
 
 ### Before the first apply
 
-Read-only. Bedrock records prompts and replies if this shows a configuration:
+Bedrock model invocation logging can record every prompt and reply, which would break Zero Data Retention. It is off unless someone turned it on, and it covers the whole account in one Region. **`deploy.sh` checks it (#176)** after the plan, in the Region the plan deploys to, and applies nothing if it is on or if it cannot tell. No option overrides this. To look yourself (read-only; use your Region):
 
 ```bash
 aws bedrock get-model-invocation-logging-configuration --region us-east-1
 ```
+
+Empty output, or no `loggingConfig`, means off. The identity you deploy with needs `bedrock:GetModelInvocationLoggingConfiguration` ([API](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_GetModelInvocationLoggingConfiguration.html); `AdministratorAccess` includes it).
+
+- **If it is on:** find out who else relies on it, turn it off (Bedrock console, **Settings**, **Model invocation logging**), and deploy again. [Logs already written stay](https://docs.aws.amazon.com/bedrock/latest/userguide/model-invocation-logging.html) until you delete them.
+- **If it cannot tell:** read the error above the message, usually an expired session or a missing permission.
+- **It checks only at a deploy.** Turning logging on later is not noticed, and the OpenTofu commands below do not check.
+
+The project does not set Bedrock's [data retention mode](https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html), which applies to the whole account in a Region and is yours to decide ([#176](https://github.com/jc9-duck/conceptchat/issues/176)). With `inherit`, each model's default applies.
+
+Checked on 2026-12-31 with read-only calls, at the owner's request: in `us-east-1`, `us-east-2` and `us-west-2`, no invocation logging was configured and the account's data retention mode was `inherit`. Other Regions were not checked.
 
 You do not need to test the models first. The first deploy creates the [model check](#model-check-154-162) and runs it, and a model or level that fails is left out, so nothing needs editing.
 

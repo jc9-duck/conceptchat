@@ -69,7 +69,7 @@ The first line with a model on offer wins, and within it the newest by Bedrock's
 
 **Licenses are not reviewed model by model.** Approving a family approves what Bedrock lists under it. Using a model accepts [AWS's terms for its provider](https://aws.amazon.com/legal/bedrock/third-party-models/); no model is bought through AWS Marketplace, and the policy has no permission to subscribe. Reviewed earlier (#148): the [NVIDIA Nemotron Open Model License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-nemotron-open-model-license/) (includes an indemnity), gpt-oss's [Apache 2.0](https://huggingface.co/openai/gpt-oss-120b/blob/main/LICENSE) and [usage policy](https://huggingface.co/openai/gpt-oss-120b/blob/main/USAGE_POLICY), and Qwen3 Next's [Apache 2.0](https://huggingface.co/Qwen/Qwen3-Next-80B-A3B-Instruct/blob/main/LICENSE).
 
-The Zero Data Retention note and the welcome (#167) rely on AWS's [abuse detection](https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html) page, which names the models whose traffic it keeps: on 2026-12-28 it named none in any approved family. **Check it before approving a family.**
+The Zero Data Retention note and the welcome (#167) rely on AWS's [abuse detection](https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html) page, which names the models whose traffic it keeps: on 2026-12-31 it named none in any approved family. It exempts the gpt-oss models by name and keeps traffic flagged on every other OpenAI model, so a new `openai.gpt-oss` model it does not name may not be exempt. **Check it before approving a family** ([how](#changing-the-rules)).
 
 These families are also the models a [saved reply](../src/api/README.md#saved-format-schema-2-and-3) may name. **Do not remove a family** that saved conversations may name, or they can no longer be saved. To stop offering one, add its prefix to `discovery.exclude`.
 
@@ -141,4 +141,10 @@ Limits:
 
 ## Changing the rules
 
-Adding a family or raising the price limit needs the owner's approval: review the license, check the abuse detection page, and update this page and [`docs/cost.md`](../docs/cost.md). With many more levels per model, check the check still fits its 900 seconds (a test does).
+Adding a family or raising the price limit needs the owner's approval. To add a family:
+
+1. Review its license and terms.
+2. **Read AWS's [abuse detection](https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html) page** (#176). If it names a model the prefix would match as one whose inputs or outputs are kept, do not add the family: the app tells users what is kept, and that wording would no longer be true. Record the date you read it above.
+3. Update this page and [`docs/cost.md`](../docs/cost.md).
+
+The page changes without notice, and nothing re-reads it for families already approved. With many more levels per model, check the check still fits its 900 seconds (a test does).
