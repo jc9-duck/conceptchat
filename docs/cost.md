@@ -177,6 +177,10 @@ A deploy adds a run only with `--check-models`, or when it creates the check. Th
 
 [EventBridge Scheduler](https://aws.amazon.com/eventbridge/pricing/) includes 14 million invocations a month free (read 2026-12-28); this uses about 31. Lambda and DynamoDB use is a few requests a day. Each app load adds one `GET /models` request and one read, and each chat one more read.
 
+## Deploy pipeline (#4)
+
+Off by default. No fixed charge: GitHub-hosted runners are free for a public repository, and IAM, OIDC and STS cost nothing. Its alert needs a CloudTrail trail: the first copy of management events is free, the log bucket (kept 90 days) is billed by use, cents a month at this size, and a second trail beside an organization trail is charged per event (`create_trail = false` avoids it). The EventBridge rule on AWS's own events and the emails are within free allowances. Saved plans in the state bucket expire after 14 days.
+
 ## Saved conversations (#139)
 
 **This adds the only fixed charge: one KMS key per user slot**. With the two default slots it is USD 2 a month from the day they are created, about USD 4 after the first yearly rotation and USD 6 after the second; each [invited user](#inventory) adds USD 1 to 3 a month. The pre-token function (#234) is billed only by use: once for each sign-in and token refresh, and only while someone is invited and not pinned ([KMS pricing](https://aws.amazon.com/kms/pricing/)). A user who brings a key from their own account pays for it there.

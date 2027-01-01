@@ -594,3 +594,13 @@ variable "project_max_count" {
     error_message = "project_max_count must be a whole number from 1 to 50."
   }
 }
+
+# ---------------------------------------------------------------------------
+# #4: the deploy pipeline.
+# ---------------------------------------------------------------------------
+
+variable "role_boundary_name" {
+  description = "Name of the permissions boundary policy that infra/pipeline creates (output boundary_name), put on every role here. Null (the default) for a deployment without the pipeline."
+  type        = string
+  default     = null
+}

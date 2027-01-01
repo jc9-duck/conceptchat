@@ -53,3 +53,9 @@ jobs:
         run: |
           tofu -chdir=infra/dev init -backend=false -input=false
           tofu -chdir=infra/dev validate
+
+      - name: Validate infra/pipeline
+        if: ${{ !cancelled() }}
+        run: |
+          tofu -chdir=infra/pipeline init -backend=false -input=false
+          tofu -chdir=infra/pipeline validate

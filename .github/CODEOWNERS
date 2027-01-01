@@ -1,2 +1,8 @@
 # Repository owner review is required for all files.
 * @jc9-duck
+
+# What can reach the deployer's AWS account (#4). Listed again so that these
+# stay covered if the line above is ever narrowed. A fork changes the name.
+/.github/          @jc9-duck
+/infra/pipeline/   @jc9-duck
+/infra/deploy.sh   @jc9-duck

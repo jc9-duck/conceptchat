@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars, which Git ignores.
+state_bucket_name          = "your-state-bucket-name"
+github_repository          = "your-name/your-fork"
+github_repository_id       = "0"
+github_repository_owner_id = "0"
+github_immutable_subject   = true

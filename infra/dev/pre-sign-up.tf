@@ -33,6 +33,8 @@ resource "aws_cloudwatch_log_group" "pre_sign_up" {
 resource "aws_iam_role" "pre_sign_up" {
   count = local.cognito_count
 
+  permissions_boundary = local.role_boundary_arn
+
   name = local.pre_sign_up_name
 
   assume_role_policy = jsonencode({

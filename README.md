@@ -74,7 +74,7 @@ ConceptChat (formerly OpenChat) is a working name.
 - A daily and monthly chat cap, a spending budget for each account, and usage records without content.
 - [Tools from approved MCP servers](docs/mcp-tools-design.md) and [web search](docs/web-search-design.md) (AWS's Web Search, outside Zero Data Retention), off unless the deployer turns them on; each call and each query waits for the user's approval.
 
-The owner's copy runs version 0.59.1, deployed on 2027-01-01. The owner says the new screens look good in testing, but no feature-by-feature result is recorded; see [current status](#current-status). What is left before a first release is on the [v1.0.0 checklist](https://github.com/jc9-duck/conceptchat/issues/273). GitHub Actions checks pull requests but deploys nothing.
+The owner's copy runs version 0.59.1, deployed on 2027-01-01. The owner says the new screens look good in testing, but no feature-by-feature result is recorded; see [current status](#current-status). What is left before a first release is on the [v1.0.0 checklist](https://github.com/jc9-duck/conceptchat/issues/273). GitHub Actions checks pull requests; a [deploy pipeline](infra/pipeline/README.md) is built but off until it is set up, and has not been run.
 
 ## Not yet proven
 
@@ -172,7 +172,7 @@ The first release is intentionally bounded: responsive text chat for a few appro
 | [Search and archive](src/web/README.md#search-and-archive) of saved conversations (#61) | Deployed on 2027-01-01 (version 0.59.1). No feature-by-feature test is recorded |
 | [Saving at first sign-in for invited users](infra/README.md#invite-a-user-so-they-can-save-at-once-234) (#234) | Deployed on 2027-01-01 (version 0.59.1) with nobody invited, so not tried with an invited user |
 | [Export](src/web/README.md#export) of saved conversations as Markdown or JSON (#62) | Deployed on 2027-01-01 (version 0.59.1). No feature-by-feature test is recorded |
-| Deployment from GitHub Actions | Planned |
+| [Deployment from GitHub Actions](infra/pipeline/README.md) (#4) | Built; not set up or run. Off by default |
 
 To run, revoke access, respond to an incident, or remove a deployment, see the [operations guide](docs/operations.md) (not yet rehearsed, [#40](https://github.com/jc9-duck/conceptchat/issues/40)).
 
@@ -205,7 +205,7 @@ This is what the code creates; [current status](#current-status) says what is de
 | Tools and web search (off by default) | Amazon Bedrock AgentCore Gateway, in front of approved MCP servers and AWS's Web Search connector; the user approves each call |
 | Frontend hosting | Private S3 origin behind CloudFront with Origin Access Control and AWS WAF |
 | Infrastructure | OpenTofu with Terraform-compatible HCL |
-| Delivery | By hand with `infra/deploy.sh`, which [emails subscribers](infra/README.md#deployment-email-269) when a deploy completes. Planned: GitHub Actions using OIDC to AWS |
+| Delivery | By hand with `infra/deploy.sh`, which [emails subscribers](infra/README.md#deployment-email-269) when a deploy completes. Optional, off by default and not yet run: [GitHub Actions using OIDC to AWS](infra/pipeline/README.md), with approval before each apply |
 
 Important boundaries:
 

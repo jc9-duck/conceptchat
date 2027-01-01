@@ -1,0 +1,170 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "State",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject"
+      ],
+      "Resource": [
+        "arn:${partition}:s3:::${state_bucket}/dev/terraform.tfstate",
+        "arn:${partition}:s3:::${state_bucket}/dev/terraform.tfstate.tflock"
+      ]
+    },
+    {
+      "Sid": "StateUnlock",
+      "Effect": "Allow",
+      "Action": "s3:DeleteObject",
+      "Resource": "arn:${partition}:s3:::${state_bucket}/dev/terraform.tfstate.tflock"
+    },
+    {
+      "Sid": "HandOver",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:${partition}:s3:::${state_bucket}/deploy-runs/*"
+    },
+    {
+      "Sid": "ApplyLog",
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": "arn:${partition}:s3:::${state_bucket}/deploy-runs/*/apply.log"
+    },
+    {
+      "Sid": "SiteFiles",
+      "Effect": "Allow",
+      "Action": [
+        "s3:PutObject",
+        "s3:PutObjectTagging",
+        "s3:DeleteObject"
+      ],
+      "Resource": "arn:${partition}:s3:::${name}-site-*/*"
+    },
+    {
+      "Sid": "Code",
+      "Effect": "Allow",
+      "Action": [
+        "lambda:UpdateFunctionCode",
+        "lambda:UpdateFunctionConfiguration",
+        "lambda:PutFunctionConcurrency",
+        "lambda:DeleteFunctionConcurrency",
+        "lambda:PutFunctionEventInvokeConfig",
+        "lambda:UpdateFunctionEventInvokeConfig",
+        "lambda:RemovePermission"
+      ],
+      "Resource": "arn:${partition}:lambda:${region}:${account}:function:${name}-*"
+    },
+    {
+      "Sid": "ApiMayInvoke",
+      "Effect": "Allow",
+      "Action": "lambda:AddPermission",
+      "Resource": "arn:${partition}:lambda:${region}:${account}:function:${name}-*",
+      "Condition": {
+        "StringEquals": {
+          "lambda:Principal": "apigateway.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "ModelCheck",
+      "Effect": "Allow",
+      "Action": "lambda:InvokeFunction",
+      "Resource": "arn:${partition}:lambda:${region}:${account}:function:${name}-model-check"
+    },
+    {
+      "Sid": "BoundedRolePolicies",
+      "Effect": "Allow",
+      "Action": [
+        "iam:PutRolePolicy",
+        "iam:DeleteRolePolicy"
+      ],
+      "Resource": "arn:${partition}:iam::${account}:role/${name}-*",
+      "Condition": {
+        "StringEquals": {
+          "iam:PermissionsBoundary": "${boundary_arn}"
+        }
+      }
+    },
+    {
+      "Sid": "ScheduleRole",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:${partition}:iam::${account}:role/${name}-model-check-schedule",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "scheduler.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "Schedule",
+      "Effect": "Allow",
+      "Action": "scheduler:UpdateSchedule",
+      "Resource": "arn:${partition}:scheduler:${region}:${account}:schedule/default/${name}-*"
+    },
+    {
+      "Sid": "EdgeFunctions",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:UpdateFunction",
+        "cloudfront:PublishFunction"
+      ],
+      "Resource": "arn:${partition}:cloudfront::${account}:function/${name}-*"
+    },
+    {
+      "Sid": "Routes",
+      "Effect": "Allow",
+      "Action": [
+        "apigateway:POST",
+        "apigateway:PUT",
+        "apigateway:PATCH",
+        "apigateway:DELETE"
+      ],
+      "Resource": "arn:${partition}:apigateway:${region}::/restapis/*"
+    },
+    {
+      "Sid": "LogGroups",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogGroup",
+        "logs:PutRetentionPolicy",
+        "logs:PutMetricFilter",
+        "logs:DeleteMetricFilter",
+        "logs:TagResource"
+      ],
+      "Resource": [
+        "arn:${partition}:logs:${region}:${account}:log-group:/aws/lambda/${name}-*",
+        "arn:${partition}:logs:${region}:${account}:log-group:/aws/apigateway/${name}-*",
+        "arn:${partition}:logs:${region}:${account}:log-group:/aws/lambda/${name}-*:*",
+        "arn:${partition}:logs:${region}:${account}:log-group:/aws/apigateway/${name}-*:*"
+      ]
+    },
+    {
+      "Sid": "Alarms",
+      "Effect": "Allow",
+      "Action": "cloudwatch:PutMetricAlarm",
+      "Resource": "arn:${partition}:cloudwatch:${region}:${account}:alarm:${name}-*"
+    },
+    {
+      "Sid": "ToolTargets",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock-agentcore:CreateGatewayTarget",
+        "bedrock-agentcore:UpdateGatewayTarget",
+        "bedrock-agentcore:DeleteGatewayTarget",
+        "bedrock-agentcore:SynchronizeGatewayTargets"
+      ],
+      "Resource": [
+        "arn:${partition}:bedrock-agentcore:${region}:${account}:gateway/${name}-tools-*",
+        "arn:${partition}:bedrock-agentcore:${region}:${account}:gateway/${name}-tools-*/*"
+      ]
+    },
+    {
+      "Sid": "DeployNotice",
+      "Effect": "Allow",
+      "Action": "sns:Publish",
+      "Resource": "arn:${partition}:sns:${region}:${account}:${name}-alarms"
+    }
+  ]
+}

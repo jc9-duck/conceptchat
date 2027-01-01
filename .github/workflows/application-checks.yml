@@ -67,6 +67,11 @@ jobs:
         working-directory: .
         run: node --test tests/infra/deploy-logging.test.mjs
 
+      - name: Test the deploy pipeline
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: node --test tests/infra/pipeline.test.mjs
+
       - name: Test the authorizer cache setting
         if: ${{ !cancelled() }}
         working-directory: .

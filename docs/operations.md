@@ -20,6 +20,10 @@ From this repository's records on 2027-01-01. "Not tried" means treat the steps 
 | [Containment](#1-contain) and undoing it | Not tried |
 | [Teardown](#teardown) | Not tried |
 
+## Deploy pipeline
+
+If you set up the [deploy pipeline](../infra/pipeline/README.md), its guide covers [stopping it and revoking its roles](../infra/pipeline/README.md#stop-or-remove). Turn it off before an incident deploy by hand or a teardown.
+
 ## Before any command
 
 From the repository root, on an up-to-date `main`:

@@ -60,6 +60,8 @@ resource "aws_cloudwatch_log_group" "model_check" {
 resource "aws_iam_role" "model_check" {
   count = local.cognito_count
 
+  permissions_boundary = local.role_boundary_arn
+
   name = local.model_check_name
 
   assume_role_policy = jsonencode({
@@ -157,6 +159,8 @@ resource "aws_lambda_function_event_invoke_config" "model_check" {
 
 resource "aws_iam_role" "model_check_schedule" {
   count = local.cognito_count
+
+  permissions_boundary = local.role_boundary_arn
 
   name = "${local.model_check_name}-schedule"
 

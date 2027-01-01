@@ -45,7 +45,7 @@ esac`,
 }
 
 // Runs `bash infra/deploy.sh --yes` in a pretend checkout.
-function deploy(t, { logging = 'null', awsFails = '', planCode = '2', region = 'eu-west-1', health403s = 0, wait, outputs = {}, files = [] } = {}) {
+function deploy(t, { args = ['--yes'], actions, logging = 'null', awsFails = '', planCode = '2', region = 'eu-west-1', health403s = 0, wait, outputs = {}, files = [] } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'deploy-test-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   for (const folder of ['bin', 'infra/dev', 'src/api/dist', 'src/web/dist']) {
@@ -56,6 +56,8 @@ function deploy(t, { logging = 'null', awsFails = '', planCode = '2', region = '
   for (const file of files) writeFileSync(join(root, file), '', { mode: 0o644 })
   writeFileSync(join(root, 'infra/version.mjs'), `console.log('${stamp}')\n`)
   writeFileSync(join(root, 'infra/backend.hcl'), '')
+  mkdirSync(join(root, 'infra/pipeline'))
+  writeFileSync(join(root, 'infra/pipeline/fill-config.mjs'), '')
   symlinkSync(process.execPath, join(root, 'bin/node'))
   for (const [name, body] of Object.entries(tools)) {
     writeFileSync(join(root, 'bin', name), `#!/bin/bash\n${body}\n`)
@@ -63,12 +65,13 @@ function deploy(t, { logging = 'null', awsFails = '', planCode = '2', region = '
   }
   const calls = join(root, 'calls')
   writeFileSync(calls, '')
-  const run = spawnSync('/bin/bash', ['infra/deploy.sh', '--yes'], {
+  const run = spawnSync('/bin/bash', ['infra/deploy.sh', ...args], {
     cwd: root,
     encoding: 'utf8',
     env: {
       PATH: `${join(root, 'bin')}:/usr/bin:/bin`,
       HOME: root,
+      ...(actions ? { GITHUB_ACTIONS: 'true' } : {}),
       CALLS: calls,
       PLAN_MODE: join(root, 'plan-mode'),
       LOGGING: logging,
@@ -201,3 +204,45 @@ for (const [name, files] of [
     assert.ok(!run.planLeft)
   })
 }
+
+// #4: the two halves the deploy pipeline runs. Neither builds or asks.
+const signIn = {
+  cognito_hosted_ui_url: 'https://login.example.test',
+  cognito_app_client_id: 'client',
+  cognito_issuer_url: 'https://issuer.example.test',
+  api_url: 'https://api.example.test',
+}
+
+for (const arg of ['--ci-plan', '--ci-apply']) {
+  test(`${arg} is refused outside the pipeline`, (t) => {
+    const run = deploy(t, { args: [arg] })
+    assert.equal(run.status, 1, run.stdout)
+    assert.match(run.stderr, /for the deploy pipeline only/)
+    assert.equal(run.calls, '')
+  })
+}
+
+test('--ci-plan plans without a lock, builds nothing, applies nothing, and keeps the plan', (t) => {
+  // The pretend tofu has outputs only once an apply is on record.
+  const run = deploy(t, { args: ['--ci-plan'], actions: true, outputs: signIn })
+  assert.equal(run.status, 1)
+  assert.match(run.stderr, /no outputs to build with/)
+  assert.ok(!applied(run))
+  assert.doesNotMatch(run.calls, /^isolate/m)
+})
+
+test('--ci-apply applies the saved plan without planning or building', (t) => {
+  const run = deploy(t, { args: ['--ci-apply'], actions: true, files: ['infra/dev/deploy.tfplan'] })
+  assert.equal(run.status, 0, run.stderr)
+  assert.ok(applied(run))
+  assert.doesNotMatch(run.calls, /^tofu \S+ plan|^isolate/m)
+  assert.equal(modelChecks(run), 0)
+  assert.ok(!run.planLeft)
+})
+
+test('--ci-apply stops without a saved plan, or with invocation logging on', (t) => {
+  assert.match(deploy(t, { args: ['--ci-apply'], actions: true }).stderr, /no saved plan/)
+  const run = deploy(t, { args: ['--ci-apply'], actions: true, files: ['infra/dev/deploy.tfplan'], logging: 'object' })
+  assert.match(run.stderr, /invocation logging is on/)
+  assert.ok(!applied(run))
+})

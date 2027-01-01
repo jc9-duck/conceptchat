@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | `bootstrap/` | One-time creation of the remote-state bucket | `bootstrap/terraform.tfstate` |
 | `dev/` | The single development root configuration (static frontend, Cognito, API, chat, saved conversations and memory, model check, tools) | `dev/terraform.tfstate` |
+| [`pipeline/`](pipeline/README.md) | Optional: the roles GitHub Actions deploys with, and the alert on their use (#4) | `pipeline/terraform.tfstate` |
 | [`tag-test/`](tag-test/README.md) | Temporary test for #234, off unless you apply it. Not part of `deploy.sh`. Remove it once answered | Local file outside the checkout |
 
 ## Deploy your own copy
@@ -36,6 +37,8 @@ Nothing here is tied to the original owner's domain or AWS account. Work from yo
 9. Open the address from `tofu -chdir=infra/dev output -raw site_url`, sign in, and pick a model. If none is offered, see [If no model is offered](#if-no-model-is-offered).
 10. [Subscribe to the alarms and deployment emails](#alarms-and-notification).
 11. To let someone save conversations **or use memory**, [map each user to a key](#map-the-users-to-keys) and deploy again. Two KMS keys are created, and [billed](../docs/cost.md#saved-conversations-139), with Cognito whether or not anyone is mapped.
+
+To deploy from GitHub Actions after that, see the [deploy pipeline](pipeline/README.md).
 
 Tools and web search are off by default: see [Tools Gateway](#tools-gateway-150) and [Web search](#web-search-241) to turn them on.
 
@@ -84,7 +87,7 @@ Skip what you already have. These steps follow AWS's documentation as read on 20
    aws configure sso
    ```
 
-**Permissions.** `AdministratorAccess` is what this guide assumes. A narrower set has not been worked out. The deploy and its checks manage S3, CloudFront, WAF, `pricingplanmanager`, ACM, Route 53, Cognito, Lambda, CloudWatch and its logs, IAM (roles, policies, an OIDC provider), API Gateway, SNS, DynamoDB, KMS, EventBridge Scheduler, Bedrock, and, with tools or web search on, Bedrock AgentCore. This is the identity you deploy with; the app's own roles are much narrower.
+**Permissions.** `AdministratorAccess` is what this guide assumes. A narrower set for manual deploys has not been worked out; the optional [pipeline](pipeline/README.md) has its own narrow roles, which cannot create a deployment. The deploy and its checks manage S3, CloudFront, WAF, `pricingplanmanager`, ACM, Route 53, Cognito, Lambda, CloudWatch and its logs, IAM (roles, policies, an OIDC provider), API Gateway, SNS, DynamoDB, KMS, EventBridge Scheduler, Bedrock, and, with tools or web search on, Bedrock AgentCore. This is the identity you deploy with; the app's own roles are much narrower.
 
 **Set a budget.** Nothing here creates one. In the Billing and Cost Management console, choose **Budgets**, then [create](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-create.html) a monthly cost budget with your email address. It only warns, after a delay, and does not stop spending ([cost inventory](../docs/cost.md#budgets-are-not-a-spending-cap)). If your new user is refused the page, sign in as the root user and [activate IAM access](https://docs.aws.amazon.com/cost-management/latest/userguide/control-access-billing.html) to billing.
 
