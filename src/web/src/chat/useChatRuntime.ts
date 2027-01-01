@@ -2,7 +2,7 @@ import { useExternalStoreRuntime, type ThreadMessageLike } from '@assistant-ui/r
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { createConversationsApi } from '../conversations/api'
 import { fetchAvailability, type Availability } from './availability'
-import { unlinkAfterTools, type ChatMessage } from './history'
+import { unlinkAfterTools, versionOf, type ChatMessage } from './history'
 import { tailOf } from './saved-parts'
 import { createChatStore, hasUnsaved } from './store'
 
@@ -10,6 +10,16 @@ const convertMessage = (message: ChatMessage): ThreadMessageLike => ({
   id: message.id,
   role: message.role,
   content: [{ type: 'text', text: message.text }],
+  ...(message.earlier && {
+    metadata: {
+      custom: {
+        version: {
+          number: 1 + message.earlier.filter(([other]) => versionOf(other) < versionOf(message)).length,
+          total: 1 + message.earlier.length,
+        },
+      },
+    },
+  }),
   ...(message.role === 'assistant' && {
     status: message.pending ? { type: 'running' } : { type: 'complete', reason: 'stop' },
     metadata: {
@@ -95,5 +105,11 @@ export function useChatRuntime(
     onCancel: async () => store.stop(),
   })
 
-  return { runtime, store, state, api }
+  const edit = (messageId: string, text: string) => {
+    // A new message like any other, so the same offer to remember it.
+    if (apiUrl && state.memories.error !== 'saving_unavailable') onSend?.(text)
+    void store.edit(messageId, text)
+  }
+
+  return { runtime, store, state, api, edit }
 }

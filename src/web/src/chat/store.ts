@@ -17,7 +17,7 @@ import {
 import { fetchAvailability, type Availability } from './availability'
 import { choiceFor, offered, type Choice, type Model } from './catalog'
 import { NOTICES, streamReply } from './client'
-import { recentTurns, type Approval, type ChatMessage } from './history'
+import { recentTurns, versionOf, type Approval, type ChatMessage } from './history'
 import { fromParts, settle, toParts } from './saved-parts'
 import { asked, SEARCH_ID, toolRun, type Decision, type ToolCall, type ToolRun, type ToolServer } from './tools'
 import { requestTitle, type Exchange } from './title'
@@ -152,9 +152,13 @@ const KEPT = 'Your previous reply is kept.'
 /** A saved copy records that a reply failed, not why. */
 export const DID_NOT_FINISH = 'This reply did not finish.'
 
+/** The most versions of one message (format.ts, MAX_ATTEMPT). */
+const MAX_VERSION = 1_000
+
 function toSaved(held: ChatMessage): SavedMessage {
-  const { id, role, status, usage, lineage, memories } = held
+  const { id, role, status, usage, lineage, memories, earlier } = held
   const message: SavedMessage = { id, role, parts: toParts(held), ...lineage }
+  if (earlier) message.earlier = earlier.map(toSave)
   if (!status || !usage) return message
   const { model, effort, tokens } = usage
   message.reply = {
@@ -169,9 +173,10 @@ function toSaved(held: ChatMessage): SavedMessage {
 
 /** A saved message as this tab holds it. A schema 1 message has no ID yet. */
 function fromSaved(saved: SavedMessage): ChatMessage {
-  const { id = crypto.randomUUID(), role, parentMessageId, attempt, reply } = saved
+  const { id = crypto.randomUUID(), role, parentMessageId, attempt, reply, earlier } = saved
   const lineage = { ...(parentMessageId && { parentMessageId }), ...(attempt && { attempt }) }
   const message: ChatMessage = { id, role, ...fromParts(saved), lineage }
+  if (earlier) message.earlier = earlier.map((version) => version.map(fromSaved))
   if (!reply) return message
   const { status, model, effort, usage, memories } = reply
   const tokens = usage ? { input: usage.inputTokens, output: usage.outputTokens } : null
@@ -208,9 +213,17 @@ export const hasUnsaved = ({ retention, running, saved, messages }: Snapshot) =>
   return running || (current.length > 0 && JSON.stringify(current) !== saved)
 }
 
-/** What a message says, and the tools it used. */
-const said = (message: SavedMessage) =>
-  JSON.stringify([textOf(message), message.parts.filter((part) => part.type === 'tool')])
+/** Every message, those of earlier versions included. */
+const everyMessage = <T extends { earlier?: T[][] }>(messages: T[]): T[] =>
+  messages.flatMap((message) => [message, ...(message.earlier ?? []).flatMap((version) => everyMessage(version))])
+
+/** What a message says, the tools it used, and its other versions. */
+const said = (message: SavedMessage): string =>
+  JSON.stringify([
+    textOf(message),
+    message.parts.filter((part) => part.type === 'tool'),
+    message.earlier?.map((version) => version.map((other) => [other.role, said(other)])),
+  ])
 
 /** The same turns, whatever is recorded about them. */
 const sameTurns = (a: SavedMessage[], b: SavedMessage[]) =>
@@ -218,8 +231,9 @@ const sameTurns = (a: SavedMessage[], b: SavedMessage[]) =>
 
 /** The same turns and records. IDs are left out, and so is the order of fields. */
 const sameMessages = (a: SavedMessage[], b: SavedMessage[]) => {
-  const recorded = ({ reply, attempt }: SavedMessage) =>
+  const recorded = ({ reply, attempt, earlier }: SavedMessage): string =>
     JSON.stringify([
+      earlier?.map((version) => version.map(recorded)),
       reply?.status,
       reply?.model,
       reply?.effort,
@@ -712,6 +726,16 @@ export function createChatStore(options: {
 
   const busy = () => state.busy !== null
 
+  /** Adds the user's message to `before`, and asks for the reply to it. */
+  const ask = async (before: ChatMessage[], message: ChatMessage) => {
+    const replyId = crypto.randomUUID()
+    const turns = recentTurns(before, message.text)
+    const { choice } = state
+    set({ running: true, messages: [...before, message, { id: replyId, role: 'assistant', text: '', pending: true }] })
+    const project = state.project ?? undefined
+    await receive(replyId, { turns, choice, servers: serversFor(choice.model), memory: state.memoryOn, project })
+  }
+
   return {
     getState: () => state,
     subscribe: (listener: () => void) => {
@@ -723,20 +747,49 @@ export function createChatStore(options: {
 
     async send(text: string) {
       if (!state.choice.model) return
-      const replyId = crypto.randomUUID()
+      await ask(state.messages.map(abandon), { id: crypto.randomUUID(), role: 'user', text })
+    },
+
+    /**
+     * Sends new wording for an earlier message (#60). The message and everything
+     * after it are kept as an earlier version; only what came before is sent
+     * with the new wording. It is a new chat request, so it counts toward the cap.
+     */
+    async edit(messageId: string, text: string) {
+      if (state.running || state.busy === 'opening' || !state.choice.model || !text.trim()) return
       const messages = state.messages.map(abandon)
-      const turns = recentTurns(messages, text)
-      const { choice } = state
-      set({
-        running: true,
-        messages: [
-          ...messages,
-          { id: crypto.randomUUID(), role: 'user', text },
-          { id: replyId, role: 'assistant', text: '', pending: true },
-        ],
-      })
-      const project = state.project ?? undefined
-      await receive(replyId, { turns, choice, servers: serversFor(choice.model), memory: state.memoryOn, project })
+      const at = messages.findIndex((message) => message.id === messageId && message.role === 'user')
+      if (at < 0) return
+      const [{ earlier = [], ...original }, ...after] = messages.slice(at)
+      const number = versionOf(original)
+      const kept = [
+        ...earlier,
+        [{ ...original, lineage: { ...original.lineage, attempt: { number } } }, ...after],
+      ].sort((a, b) => versionOf(a[0]) - versionOf(b[0]))
+      const next = versionOf(kept.at(-1)![0]) + 1
+      if (next > MAX_VERSION) return
+      const lineage = { ...original.lineage, attempt: { number: next } }
+      await ask(messages.slice(0, at), { id: crypto.randomUUID(), role: 'user', text, lineage, earlier: kept })
+    },
+
+    /**
+     * Shows the version before (-1) or after (1) an edited message, with what
+     * followed it. The chat continues from the version shown, and a saved one is
+     * saved that way. Nothing is sent to a model.
+     */
+    showVersion(messageId: string, step: -1 | 1) {
+      if (state.running || state.busy === 'opening') return
+      const at = state.messages.findIndex((message) => message.id === messageId)
+      if (at < 0) return
+      const [{ earlier, ...shown }, ...after] = state.messages.slice(at)
+      if (!earlier) return
+      const versions = [...earlier, [shown, ...after]].sort((a, b) => versionOf(a[0]) - versionOf(b[0]))
+      const next = versions[versions.findIndex((version) => version[0].id === messageId) + step]
+      if (!next) return
+      const [head, ...rest] = next
+      const others = versions.filter((version) => version !== next)
+      set({ messages: [...state.messages.slice(0, at), { ...head, earlier: others }, ...rest] })
+      save()
     },
 
     /** Approve or refuse one call. The last decision continues the reply. */
@@ -946,19 +999,23 @@ export function createChatStore(options: {
       // Whether instructions were used is not saved, so in a project, or once moved
       // between projects (#297), they are taken to have been.
       const followed = project !== null || result.value.moved === true
-      const messages = result.value.messages
-        .map(fromSaved)
-        .map((message) => (followed && message.role === 'assistant' ? { ...message, unlinked: true } : message))
+      const unlink = (message: ChatMessage): ChatMessage => ({
+        ...message,
+        ...(message.role === 'assistant' && { unlinked: true }),
+        ...(message.earlier && { earlier: message.earlier.map((version) => version.map(unlink)) }),
+      })
+      const held = result.value.messages.map(fromSaved)
+      const messages = followed ? held.map(unlink) : held
       // Loading the open conversation again keeps what this tab has counted, and
       // adds replies it has not seen, such as from another device.
       const counted = id === state.id ? state.spent : []
-      const unseen = messages.flatMap(({ usage }) =>
+      const unseen = everyMessage(messages).flatMap(({ usage }) =>
         usage && !counted.some(({ replyId }) => replyId === usage.replyId) ? [usage] : [],
       )
       const spent = [...counted, ...unseen]
       const saved = JSON.stringify(toSave(messages))
       // One already answered keeps the title it has.
-      named = messages.some(answered)
+      named = everyMessage(messages).some(answered)
       // Made on another device since the list was read, perhaps.
       if (project && !state.projects.list?.some((entry) => entry.id === project)) void loadProjects()
       replace({ ...fresh(state.choice, id, project), messages, spent, reopened: true, retention: 'off', saved })

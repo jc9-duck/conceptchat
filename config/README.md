@@ -71,7 +71,7 @@ The first line with a model on offer wins, and within it the newest by Bedrock's
 
 The Zero Data Retention note and the welcome (#167) rely on AWS's [abuse detection](https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html) page, which names the models whose traffic it keeps: on 2026-12-31 it named none in any approved family. It exempts the gpt-oss models by name and keeps traffic flagged on every other OpenAI model, so a new `openai.gpt-oss` model it does not name may not be exempt. **Check it before approving a family** ([how](#changing-the-rules)).
 
-These families are also the models a [saved reply](../src/api/README.md#saved-format-schema-2-and-3) may name. **Do not remove a family** that saved conversations may name, or they can no longer be saved. To stop offering one, add its prefix to `discovery.exclude`.
+These families are also the models a [saved reply](../src/api/README.md#saved-format-schema-2-to-5) may name. **Do not remove a family** that saved conversations may name, or they can no longer be saved. To stop offering one, add its prefix to `discovery.exclude`.
 
 ## Effort
 

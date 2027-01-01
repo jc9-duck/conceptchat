@@ -1545,3 +1545,28 @@ a.source-address {
   display: block;
   font-style: italic;
 }
+
+/* #60: editing a message, and switching between its versions. */
+.message-edit-input {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--muted);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+
+.message-versions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.message-versions .button[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}

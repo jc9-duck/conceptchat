@@ -40,7 +40,7 @@ export interface SavedToolPart {
 
 export type SavedPart = { type: 'text'; text: string } | SavedToolPart
 
-/** Saved format schema 2 to 4 (src/api/src/conversations/format.ts, which checks it). */
+/** Saved format schema 2 to 5 (src/api/src/conversations/format.ts, which checks it). */
 export interface SavedMessage {
   id?: string
   role: 'user' | 'assistant'
@@ -55,6 +55,8 @@ export interface SavedMessage {
     /** How many memories the model was given (#165). */
     memories?: number
   }
+  /** On an edited user message (#60): its other versions, each with what followed it. */
+  earlier?: SavedMessage[][]
 }
 
 /** One memory (#165). Only the user writes them. */
@@ -172,12 +174,14 @@ const isPart = (part: Partial<SavedToolPart> | { type?: string; text?: unknown }
 }
 
 /** Refuses a shape this build cannot show, such as an unknown part. */
-const isMessage = (value: unknown) => {
-  const { role, parts } = (value ?? {}) as Partial<SavedMessage>
+const isMessage = (value: unknown): boolean => {
+  const { role, parts, earlier } = (value ?? {}) as Partial<SavedMessage>
   return (
     (role === 'user' || role === 'assistant') &&
     Array.isArray(parts) &&
-    parts.every((part) => isPart(part, role))
+    parts.every((part) => isPart(part, role)) &&
+    (earlier === undefined ||
+      (Array.isArray(earlier) && earlier.every((version) => Array.isArray(version) && version.every(isMessage))))
   )
 }
 

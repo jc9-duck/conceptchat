@@ -25,6 +25,7 @@ Only accounts that whoever runs this copy has approved. There is no public sign-
 ## Your data
 
 - If you turn Zero Data Retention off, the conversation is saved, encrypted with the key for your account.
+- If you edit a message, the earlier version and its replies are kept with the chat, and are deleted with it.
 - A saved conversation gets a short title: a model reads its first question and answer once. The title is encrypted like the conversation, and you can rename it.
 - You can export your saved conversations as a Markdown or JSON file. The file is not encrypted.
 - A memory, custom instructions (including what you write about yourself), or a project’s name and instructions that you save are kept either way, until you delete them.
@@ -118,7 +119,7 @@ ConceptChat is an educational artifact, not a commercial competitor. It is inten
 - A public delivery process using GitHub Projects, issues, pull requests, and AI-assisted Claude Code and OpenCode sessions.
 - Small, reviewable, demonstrable feature increments, with decisions, trade-offs, and limitations documented along the way.
 
-The first release is intentionally bounded: responsive text chat for a few approved accounts (two demo identities in the plan, at most 10 since #228), with classic chat behaviors such as stop, copy, and last-response regeneration. A saved conversation gets a short generated title that its owner can change ([#56](https://github.com/jc9-duck/conceptchat/issues/56)). Tools from approved MCP servers (#150), memory (#165) and web search (#46) were added after that plan. Native applications, arbitrary tools chosen by users, file uploads, RAG, image generation, and public self-service registration are outside the initial MVP.
+The first release is intentionally bounded: responsive text chat for a few approved accounts (two demo identities in the plan, at most 10 since #228), with classic chat behaviors such as stop, copy, and last-response regeneration, and later editing an earlier message (#60). A saved conversation gets a short generated title that its owner can change ([#56](https://github.com/jc9-duck/conceptchat/issues/56)). Tools from approved MCP servers (#150), memory (#165) and web search (#46) were added after that plan. Native applications, arbitrary tools chosen by users, file uploads, RAG, image generation, and public self-service registration are outside the initial MVP.
 
 ## Current status
 
@@ -135,6 +136,7 @@ The first release is intentionally bounded: responsive text chat for a few appro
 | [Daily model check](config/README.md#daily-check) that leaves failing models out of the picker (#154) | Deployed |
 | [Discovery of open-weight models](config/README.md#which-models-are-offered), with no hand-picked list (#162, #171), grouped by publisher | Deployed |
 | Markdown rendering, copy, last-reply regeneration, and [light and dark mode](src/web/README.md#light-and-dark-257) | Deployed |
+| [Editing a message](src/web/README.md#editing-a-message-60), keeping earlier versions (#60) | Built, not deployed |
 | [Main page](src/web/README.md#main-page-283) for signed-out visitors, with the architecture diagram (#283, #289), built from [docs/about.md](docs/about.md) (#291) | Deployed on 2026-12-31 |
 | Keyboard focus, phone layout and target size fixes (#39) | Deployed on 2026-12-31; fixes for Rename, Move, export and the privacy button's name are not deployed. Real phone, screen reader, Safari and Edge checks are [not done](https://github.com/jc9-duck/conceptchat/issues/39) |
 | [Side menu](src/web/README.md#layout) holding the settings, slid out from the left (#302) | Deployed on 2027-01-01 (version 0.54.10). Not tried signed in, on a real phone, or in Safari. Sections opening in place (#315) are not deployed |

@@ -52,6 +52,7 @@ ConceptChat exists to show the difference between a consumer chat that keeps his
 - **Rolling back** to the version before markers: each marker is listed as an untitled conversation dated 1970 and counts toward the conversation limit. It cannot be opened or saved. Deleting it removes the marker, and with it the protection for that ID.
 - Each save stores the whole conversation again. At the default limits this is under USD 0.20 per user per month, even with every save at the largest size.
 - A saved conversation also records, per reply, its status, model, effort, and token counts, and may hold message IDs, a parent, and an attempt number (schema 2, #59). They are in the same encrypted object, under the same key and rules. With Zero Data Retention on, none of it is stored.
+- An edited message's earlier wording and the replies that followed it are kept in the same object (schema 5, #60), and are deleted with it. There is no way to delete one version alone.
 - **Those records come from the browser.** A user can change their own, so they are shown, never used for caps or billing.
 - A stored object is never converted: older versions stay as written, and are read in their own format.
 - **Tools send content outside the app (#150).** Off by default and turned on per conversation. An approved call sends its arguments, which can include the user's words, to the tool's server: outside this AWS account, under that server's rules. Zero Data Retention covers only what this app stores, not what that server or the Gateway keeps, and the screen says so.

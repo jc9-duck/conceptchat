@@ -181,7 +181,7 @@ A conversation's title is the start of its first message until one is set. `PUT 
 
 **Rolling back** to the version before titles: the next save of a conversation puts back the start of its first message.
 
-### Saved format (schema 2, 3 and 4)
+### Saved format (schema 2 to 5)
 
 | Field | Rule |
 | --- | --- |
@@ -189,7 +189,8 @@ A conversation's title is the start of its first message until one is set. `PUT 
 | `parts` | 1 to 16, in order, each a text part `{ "type": "text", "text" }`, not empty, or for an assistant message a tool part (below). Without a tool part the text together is not blank. At most 4,000 characters of text for a user message or 64,000 for an assistant one |
 | `id` | Optional UUID, unique in the conversation |
 | `parentMessageId` | Optional `id` of an earlier message |
-| `attempt` | Optional, assistant only: `{ "number": 1 to 1000 }`. The web app does not set this or `parentMessageId`; it keeps what it opens |
+| `attempt` | Optional: `{ "number": 1 to 1000 }`. On a user message, which version of an [edited](#edited-messages-schema-5-60) message it is; the web app sets it only there and keeps what it opens. It does not set `parentMessageId` |
+| `earlier` | Optional, user only: an edited message's other versions (below) |
 | `reply` | Optional, assistant only. `status`: `complete` (also a reply cut at the length limit), `stopped`, or `failed`. `model`, optional `effort` (`none`, `low`, `medium`, `high`), optional `memories` (how many the model was given, 1 to 50), and optional `usage` with both `inputTokens` and `outputTokens`, whole numbers from 0 to 1,000,000 |
 
 A **tool part** (#150) is one call and what came of it: `{ "type": "tool", "server", "tool", "input", "status", "result" }`, with `truncated: true` if the result was cut and `refused` (the reason) if it was not run.
@@ -211,8 +212,14 @@ The heaviest reply (five calls at these limits and 8,000 characters of text) is 
 - **`reply` is what the browser says**, so it is display data only. No cap or bill reads it.
 - **`model` must be in an [approved family](../../config/README.md#which-models-are-offered).** This is wider than what chat accepts, so that a reply outlives its model: this function does not read the model list, and an invented ID inside a family passes. Nothing calls it.
 - **Schema 1** (`{ "role", "content" }`) objects are still read, returned as one text part each. Opening does not rewrite them; the next save adds a schema 2 version. `PUT` also still takes `content` in place of `parts`, for a tab loaded before this format.
-- **Schema 3 is written only for a conversation with a tool part, and schema 4 only for one with a web search**; all others are still schema 2.
+- **Schema 3 is written only for a conversation with a tool part, schema 4 only for one with a web search, and schema 5 only for one with an edited message**; all others are still schema 2.
 - An object with any other schema number is not returned (`500 failed`).
+
+#### Edited messages (schema 5, #60)
+
+`messages` is the conversation as last shown. An edited user message in it has `earlier`: a list of its other versions, each a list of messages that starts with that version's wording and holds everything that followed it. So titles and anything reading `messages` see one conversation. Each message in a version follows the rules above; an `id` is used once in the whole document, a `parentMessageId` names an earlier message on the same path, and a version's first message has no `earlier` of its own (later ones may). The deployment's message limit counts every version, and the size limit covers the whole request. Nothing in `earlier` is sent to a model.
+
+**Rolling back** to the version before schema 5: conversations with an edited message stay listed and can be deleted, but cannot be opened until it is deployed again. A tab loaded before edits that opens one afterwards (only possible if another tab saved it) would drop the earlier versions when it next saves; reload such tabs after deploying. Earlier saved object versions still hold them until the conversation is deleted.
 
 **Rolling back** to the version before delete markers (#214): see [ADR 0001](../../docs/adr/0001-zero-data-retention.md#consequences). Saved conversations are unaffected.
 

@@ -1,4 +1,4 @@
-import { hasOnly, isUuid, readMessage, textOf, type Message } from './format'
+import { hasOnly, isUuid, readMessages, textOf, type Message } from './format'
 
 /** What a saved conversation may hold. OpenTofu sets the counts and sizes; format.ts, the shape. */
 export interface Limits {
@@ -46,16 +46,8 @@ export function readSave(body: string | null, isBase64Encoded: boolean, limits: 
   const { version, messages, projectId } = parsed
   if (projectId !== undefined && !isUuid(projectId)) return null
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 0) return null
-  if (!Array.isArray(messages) || messages.length < 1 || messages.length > limits.maxMessages) return null
-
-  const clean: Message[] = []
-  const ids = new Set<string>()
-  for (const value of messages) {
-    const message = readMessage(value, ids)
-    if (!message || (clean.length === 0 && message.role !== 'user')) return null
-    if (message.id) ids.add(message.id)
-    clean.push(message)
-  }
+  const clean = readMessages(messages, limits.maxMessages)
+  if (!clean) return null
   return { version, messages: clean, ...(projectId !== undefined && { projectId }) }
 }
 

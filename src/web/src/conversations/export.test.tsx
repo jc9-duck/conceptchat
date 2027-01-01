@@ -152,6 +152,17 @@ describe('Markdown', () => {
     expect(markdown).toContain('one\ntwo\\u{200b}')
   })
 
+  test('marks an edited message’s other versions off from the chat (#60)', () => {
+    const earlier = [[{ ...said('user', 'old wording'), attempt: { number: 1 } }, said('assistant', 'old reply')]]
+    const markdown = toMarkdown(
+      data(null, [{ ...said('user', 'new wording'), attempt: { number: 2 }, earlier }, said('assistant', 'new reply')]),
+    )
+    const order = ['You (version 2)', 'new wording', 'Start of version 1', 'old wording', 'old reply', 'End of version 1', 'new reply']
+    const at = order.map((text) => markdown.indexOf(text))
+    expect(at).not.toContain(-1)
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+  })
+
   test('holds the attempt and an untitled conversation', () => {
     const markdown = toMarkdown(data(null, [{ ...said('assistant', 'hi'), attempt: { number: 3 } }]))
     expect(markdown).toContain('## `Untitled`')
