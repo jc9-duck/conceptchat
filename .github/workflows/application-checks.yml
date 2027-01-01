@@ -62,10 +62,15 @@ jobs:
         run: node --test tests/infra/isolate.test.mjs
 
       # Pretend tools stand in for AWS and OpenTofu.
-      - name: Test the invocation logging check
+      - name: Test the deploy script
         if: ${{ !cancelled() }}
         working-directory: .
         run: node --test tests/infra/deploy-logging.test.mjs
+
+      - name: Test the authorizer cache setting
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: node --test tests/infra/authorizer-cache.test.mjs
 
       # Each API step runs even if a web check failed, so one run reports
       # every problem.
