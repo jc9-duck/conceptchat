@@ -34,6 +34,8 @@ Apart from the diagram section, its text is [`docs/about.md`](../../docs/about.m
 
 ## Chat
 
+A saved conversation is named after its first saved exchange, if the deployer has titles on (#56, [`title.ts`](src/chat/title.ts)): the request runs beside the chat, and a failure leaves the start of the first message, with no message. **Rename**, on a saved chat in the saved list ([`RenameChat.tsx`](src/components/RenameChat.tsx)), sets your own, which later saves keep.
+
 One conversation at a time, held in memory: a reload, **New chat**, or signing out discards it unless it was [saved](#saving-and-zero-data-retention). Each message is sent with as many recent exchanges as fit the API's limits. **Stop** cancels the browser's request and keeps the text that arrived; the model may [keep generating](../api/README.md#chat) on the server. A saved copy records that a reply was stopped or failed, and shows it when reopened.
 
 **Copy message** copies a message as written, markdown included; each code block has its own **Copy code**.

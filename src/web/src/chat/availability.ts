@@ -17,6 +17,8 @@ export interface Availability {
   usageRecords?: 'metadata' | 'strict'
   /** Web search can be turned on (#243). */
   webSearch?: boolean
+  /** Saved conversations are named by a model (#56). */
+  titles?: boolean
   /** What is left to spend (#228). Missing for an account with no limit. */
   budget?: { leftUsd: number; ofUsd: number }
 }
@@ -45,7 +47,7 @@ export async function fetchAvailability(apiUrl: string, token: string): Promise<
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
     if (!response.ok) return fail()
-    const { checkedAt, added, released, toolServers, webSearch, default: preferred, usageRecords, budget } = ((await response.json()) ?? {}) as Record<string, unknown>
+    const { checkedAt, added, released, toolServers, webSearch, titles, default: preferred, usageRecords, budget } = ((await response.json()) ?? {}) as Record<string, unknown>
     if (!Array.isArray(added) || !added.every(isAdded)) return fail()
     const when = typeof checkedAt === 'string' && !Number.isNaN(Date.parse(checkedAt)) ? checkedAt : null
     const dates = Object.entries((released ?? {}) as object).filter(([, value]) => typeof value === 'string')
@@ -58,6 +60,7 @@ export async function fetchAvailability(apiUrl: string, token: string): Promise<
       ...(servers.length && { toolServers: servers }),
       ...((usageRecords === 'metadata' || usageRecords === 'strict') && { usageRecords }),
       ...(webSearch === true && { webSearch }),
+      ...(titles === true && { titles }),
       checkedAt: when,
       added,
       ...(typeof preferred === 'string' && { default: preferred }),

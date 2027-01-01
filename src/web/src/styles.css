@@ -612,6 +612,18 @@ summary {
   overflow-wrap: anywhere;
 }
 
+/* The box for renaming a chat (#56). */
+.saved-list input {
+  max-width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--muted);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
 .retention {
   margin-top: 0.25rem;
 }
@@ -766,6 +778,7 @@ summary {
   }
 
   /* 16px, or iOS zooms the page when a box is tapped. */
+  .saved-list input,
   .memory-form input,
   .memory-form textarea,
   .memory-form select {

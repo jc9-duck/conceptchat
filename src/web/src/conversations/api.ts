@@ -271,6 +271,12 @@ export function createConversationsApi(
     /** Into a project, or with null out of one. */
     move: (id: string, projectId: string | null) =>
       call('PUT', '/conversations/{id}', (body) => (body?.id === id ? true : null), { id, body: { projectId } }),
+    /** The user's own title (#56). It stays through later saves. */
+    rename: (id: string, title: string) =>
+      call('PUT', '/conversations/{id}', (body) => (body?.id === id ? true : null), { id, body: { title } }),
+    /** A generated title (#56), which never replaces one already set. */
+    nameGenerated: (id: string, generatedTitle: string) =>
+      call('PUT', '/conversations/{id}', (body) => (body?.id === id ? true : null), { id, body: { generatedTitle } }),
     remove: (id: string) => call('DELETE', '/conversations/{id}', deleted, { id }),
     memories: () =>
       call('GET', '/memories', (body) => {

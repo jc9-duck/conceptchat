@@ -72,6 +72,8 @@ locals {
         # What the caller has left to spend (#228).
         BUDGET_TABLE      = aws_dynamodb_table.tester_budget[0].name
         TESTER_BUDGET_USD = tostring(var.tester_budget_usd)
+        # Says that saved conversations are named (#56).
+        TITLES_ENABLED = tostring(var.chat_titles_enabled)
         # Says that web search is on (#242).
       }, var.web_search_enabled ? { WEB_SEARCH_ENABLED = "true" } : {})
     }
@@ -102,6 +104,12 @@ locals {
         AUDIT_MODE           = var.usage_audit_mode
         AUDIT_TABLE          = aws_dynamodb_table.usage_audit[0].name
         AUDIT_RETENTION_DAYS = tostring(var.usage_audit_retention_days)
+        # Titles for saved conversations (#56).
+        TITLES_ENABLED          = tostring(var.chat_titles_enabled)
+        TITLE_MODEL             = var.chat_title_model
+        TITLE_MAX_OUTPUT_TOKENS = tostring(var.chat_title_max_output_tokens)
+        TITLE_MAX_INPUT_CHARS   = tostring(var.chat_title_max_input_chars)
+        TITLE_TIMEOUT_MS        = tostring(var.chat_title_timeout_seconds * 1000)
       })
     }
   } : {}
