@@ -27,7 +27,7 @@ The plan should show each REST API **updated in place**, with the same ID and so
 
 ## Changed by the second pass
 
-Answers from the functions now carry `Strict-Transport-Security` and `X-Content-Type-Options: nosniff`. Preflight and error answers that API Gateway writes itself do not. A test was added that one user cannot rename another's conversation. **Not deployed or checked live.**
+Answers from the functions now carry `Strict-Transport-Security` and `X-Content-Type-Options: nosniff`. Preflight and error answers that API Gateway writes itself do not. A test was added that one user cannot rename another's conversation. **Deployed on 2027-01-01 (version 0.59.1); not checked live.**
 
 ## IAM and KMS
 

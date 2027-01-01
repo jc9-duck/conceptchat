@@ -15,6 +15,16 @@ Know the limits. This is not end-to-end encryption: the server reads your messag
 
 It is a proof of concept: an individual’s project for learning and demonstration, not a commercial service.
 
+## What you can do
+
+- Chat with replies that stream in. Pick a model, and an effort level where it has one. Stop, copy, or ask for the last reply again.
+- Edit an earlier message and send it again. The earlier version stays one click away.
+- Save the chats you choose, then rename, search, archive, or export them.
+- Keep memories you write yourself, set how replies should be written, and group saved chats into projects.
+- Use tools and web search, where whoever runs the copy has turned them on.
+
+Saving, memories, instructions and projects need a key set up for your account.
+
 ## Who can sign in
 
 Only accounts that whoever runs this copy has approved. There is no public sign-up, and you sign in with Google, so the app has no password for you.
@@ -45,5 +55,5 @@ Only accounts that whoever runs this copy has approved. There is no public sign-
 
 - Replies can be wrong or made up, even when they sound sure. Check anything that matters.
 - Web search results are written by strangers and can be wrong or hostile. A link you can click is one no check found against, which is not the same as safe.
-- Keeping two real users’ data apart, saving across two devices and the spending limits have not been tried live.
+- Keeping two real users’ data apart, saving across two devices, the spending limits have not been tried live, and many newer features have no recorded live test.
 - These claims have been tested internally, not independently reviewed, and [some are not yet proven](https://github.com/jc9-duck/conceptchat#not-yet-proven). It’s open source, so test it yourself and tell us what you find by [filing a GitHub issue](https://github.com/jc9-duck/conceptchat/issues/new). Found a security flaw? [Report it privately](https://github.com/jc9-duck/conceptchat/security/advisories/new), not in a public issue.

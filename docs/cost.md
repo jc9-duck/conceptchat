@@ -104,6 +104,8 @@ Example, Nemotron 3 Super with tools and memory: 121,600 x 0.15 / 1,000,000 = US
 
 "Any model the price limit admits" is 2,000 x (USD 0.03 + 0.0006), about **USD 61**. The check finds models by itself, so a new one can cost more than today's, up to that; a new one may be at most [10% dearer than the default](../config/README.md#a-new-model-must-not-cost-much-more-than-the-default), which can rise in steps. It is the same in every row because the limit caps the price of the largest request, not each price: a model priced mostly on input would reach USD 61 only with tools and memory (up to USD 0.247 per million), and one priced mostly on output could reach it with a plain conversation and a full reply (up to USD 7.32 per million).
 
+Since 2027-01-01 the check offers 6 models: Bedrock marks the other 10 of the 16 below Legacy. "Today's models" on this page means those 16, so its worst figures are ceilings.
+
 **For each of the 16 models** the owner's probe found on 2026-12-28, USD for 2,000 of the largest chats. Prices are per million tokens, from [AWS's price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json) (read 2026-12-29, published that day). For Qwen3 Next the table uses the [pricing page](https://aws.amazon.com/bedrock/pricing/)'s USD 0.15 input (read 2026-12-27, not re-read); the price list, which the price limit reads, says USD 0.14.
 
 | Model | Input | Output | Conversation only | With memory | With tools | Tools and memory |

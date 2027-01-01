@@ -1,6 +1,6 @@
 # OpenTofu configuration
 
-**Status of the owner's deployment:** version 0.54.10 was deployed on 2027-01-01. The checks after that deploy covered the site, the version, API health, and what the plan changed; the features new in it have not been tried signed in. The owner confirmed on 2026-12-31 that the site works at its new address. Applied does not mean tested. Dated records below say what was checked. A new copy starts at [Deploy your own copy](#deploy-your-own-copy). Moving a copy to another account in your organization: [account move](../docs/account-move.md). Running, revoking, incidents, and teardown: [operations guide](../docs/operations.md).
+**Status of the owner's deployment:** version 0.59.1 was deployed on 2027-01-01, with nobody invited (#234). The owner says the new screens look good in testing, but no feature-by-feature result is recorded. The owner confirmed on 2026-12-31 that the site works at its new address. Applied does not mean tested. Dated records below say what was checked. A new copy starts at [Deploy your own copy](#deploy-your-own-copy). Moving a copy to another account in your organization: [account move](../docs/account-move.md). Running, revoking, incidents, and teardown: [operations guide](../docs/operations.md).
 
 | Directory | Purpose | State key |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ Nothing here is tied to the original owner's domain or AWS account. Work from yo
 
 Tools and web search are off by default: see [Tools Gateway](#tools-gateway-150) and [Web search](#web-search-241) to turn them on.
 
-To take it all down, see [Remove everything](#remove-everything). A first deployment of everything into an empty account, in one pass, has not been tried, and neither have the account setup steps below.
+To take it all down, see [Remove everything](#remove-everything). A first deployment into an empty account was run once, on 2027-01-01, and needed extra runs; the [fixes](https://github.com/jc9-duck/conceptchat/issues/312) have not been tried on an empty account. The account setup steps below are not recorded as tried.
 
 ## Choose your address
 
@@ -994,7 +994,7 @@ One deploy. The plan should show: a new KMS key and alias (none for a slot that 
 
 Their key is checked against a tag that the [pre-token function](dev/functions/pre-token.mjs) adds to their sign-in token, not against their `sub`. That is [weaker than for a mapped user](../docs/adr/0001-zero-data-retention.md#consequences). Saving needs them to sign in after the deploy; someone already signed in gets the tag within 15 minutes.
 
-**The first deploy after #234, with nobody invited,** adds only the pre-token function, its role, log group and permission, and updates the functions' code and the API deployments. Do that before your first invite, so the permission for Cognito exists before the trigger is attached. Do not do both in one apply: for a few seconds sign-in and token refresh could fail for everyone.
+**The first deploy after #234, with nobody invited,** adds only the pre-token function, its role, log group and permission, and updates the functions' code and the API deployments. Do that before your first invite, so the permission for Cognito exists before the trigger is attached. Do not do both in one apply: for a few seconds sign-in and token refresh could fail for everyone. The owner's copy has had this deploy (version 0.59.1), with nobody invited.
 
 **Pin a user (optional, restores the `sub` check).** At any later deploy, put their `sub` in **the same slot**, and leave their `invited_users` line:
 

@@ -1,6 +1,6 @@
 # Which models can use tools (#150, decision 5)
 
-**Status: the owner ran the probe on 2026-12-28.** Ten of 16 models could be given tools, including the default. This is a record from before chat had tools; [they have since been added](mcp-tools-design.md), and the daily check now tests each model itself. This page records [the results](#results), what AWS's docs said beforehand, and how to run the probe again.
+**Status: the owner ran the probe on 2026-12-28.** Since 2027-01-01 the daily check offers 6 models; Bedrock marks the other 10 of these 16 Legacy. Ten of 16 models could be given tools, including the default. This is a record from before chat had tools; [they have since been added](mcp-tools-design.md), and the daily check now tests each model itself. This page records [the results](#results), what AWS's docs said beforehand, and how to run the probe again.
 
 ## What AWS's docs say (read 2026-12-28)
 

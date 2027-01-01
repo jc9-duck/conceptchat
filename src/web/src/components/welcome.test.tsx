@@ -75,3 +75,10 @@ test('states the default limits', () => {
     `${byDefault('chat_daily_limit')} a day and ${byDefault('chat_monthly_limit')} a month`,
   )
 })
+
+test('says what is kept with Zero Data Retention on, and that a title uses a chat', () => {
+  render(<App account={account} />)
+
+  expect(welcome()).toHaveTextContent(/kept even while Zero Data Retention is on.*projects’ names and instructions/)
+  expect(welcome()).toHaveTextContent(/give it a title, which uses one more chat/)
+})

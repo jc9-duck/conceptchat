@@ -12,7 +12,9 @@ The first release. Everything before it was `0.y.z`. What is proven to work live
 - Google sign-in through Cognito, limited to an allowlist. Sign in with Apple is defined and off.
 - Invited users can save conversations and use memory at their first sign-in.
 - Saving conversations by choice, behind a Zero Data Retention switch, under a KMS key for each user.
+- Titles for saved conversations, which you can rename.
 - Search of saved conversations in the browser, and archiving and restoring them.
+- Export of saved conversations as Markdown or JSON.
 - Memories you write yourself.
 - Custom instructions, with an About you box and reply styles.
 - Projects that group chats, each with its own instructions; a saved chat can be moved into, between or out of them.
@@ -40,4 +42,5 @@ The first release. Everything before it was `0.y.z`. What is proven to work live
 
 - A deleted conversation stays deleted, including when a save races the delete.
 - Moderate dependency audit warnings.
+- Problems found on a first deploy into an empty account.
 - Keyboard focus, phone layout, and target sizes found in an accessibility check.

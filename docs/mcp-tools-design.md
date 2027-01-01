@@ -189,7 +189,7 @@ IAM cannot allow one tool and not another here: the function enforces the list.
 | Lambda time | As today | Waiting for tools is billed function time |
 | Tool test | A few cents at most | Only when a model or level first appears. The owner's probe of 16 models was about USD 0.0034 |
 
-Corrected on 2026-12-29 (#217): the largest reply-step on the default model goes from about USD 0.008 to about USD 0.017, or USD 0.022 with memory. The [capped worst month](cost.md#worst-month-at-the-cap), with today's models, goes from about USD 21 to **about USD 43**, or **USD 55** with memory. Typical chats are far smaller. These are calculations from list prices, not measurements.
+Corrected on 2026-12-29 (#217): the largest reply-step on the default model goes from about USD 0.008 to about USD 0.017, or USD 0.022 with memory. The [capped worst month](cost.md#worst-month-at-the-cap), with the models of that date, goes from about USD 21 to **about USD 43**, or **USD 55** with memory. Typical chats are far smaller. These are calculations from list prices, not measurements.
 
 ## Threats
 
