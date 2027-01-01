@@ -1,14 +1,14 @@
 // Custom instructions (#285): who the user is and how every reply should be
 // written, with a ready-made style (#298). One per user, saved only when they
 // press Save. Text is always plain.
-import { useEffect, useRef, useState, type Ref } from 'react'
+import { useEffect, useState, type Ref } from 'react'
 import { instructionsOn, searchOn, type ChatStore, type Snapshot } from '../chat/store'
 import { visible } from '../chat/tools'
 import { REPLY_STYLES, type InstructionFields, type ReplyStyle } from '../conversations/api'
 import { INSTRUCTION_REASONS } from '../conversations/messages'
 import { useKeepFocus } from './useKeepFocus'
 
-/** In the side menu: opens the panel, and says whether they are in use. */
+/** In the side menu: opens the section, and says whether they are in use. */
 export function InstructionsButton({
   state,
   expanded,
@@ -31,25 +31,24 @@ export function InstructionsButton({
     else words = searchOn(state) ? 'Instructions: off while searching' : 'Instructions: on'
   }
   return (
-    <button type="button" className="button button-small memory-button" ref={ref} aria-expanded={expanded} onClick={onClick}>
+    <button type="button" className="button button-small memory-button menu-opener" ref={ref} aria-expanded={expanded} onClick={onClick}>
       {words}
     </button>
   )
 }
 
-export function InstructionsPanel({ store, state, onClose }: { store: ChatStore; state: Snapshot; onClose: () => void }) {
+export function InstructionsPanel({ store, state }: { store: ChatStore; state: Snapshot }) {
   const { value, maxChars, error } = state.instructions
   // Null until the user types, so that the saved text shows when it arrives.
   const [draft, setDraft] = useState<InstructionFields | null>(null)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<{ failed: boolean; words: string } | null>(null)
-  const heading = useRef<HTMLHeadingElement>(null)
-  const panel = useKeepFocus<HTMLElement>(() => heading.current)
+  const panel = useKeepFocus<HTMLDivElement>((root) => root)
 
   useEffect(() => {
-    heading.current?.focus()
+    panel.current?.focus({ preventScroll: true })
     void store.loadInstructions()
-  }, [store])
+  }, [store, panel])
 
   const run = async (action: () => ReturnType<ChatStore['removeInstructions']>, done: string, failed: string) => {
     setBusy(true)
@@ -89,24 +88,7 @@ export function InstructionsPanel({ store, state, onClose }: { store: ChatStore;
   }
 
   return (
-    <aside
-      ref={panel}
-      className="saved"
-      aria-labelledby="instructions-heading" onKeyDown={(e) => {
-        if (e.key !== 'Escape') return
-        // This panel only, not also the one over the message box.
-        e.stopPropagation()
-        onClose()
-      }}
-    >
-      <div className="saved-header">
-        <h2 id="instructions-heading" className="title" tabIndex={-1} ref={heading}>
-          Custom instructions
-        </h2>
-        <button type="button" className="button" onClick={onClose}>
-          Close
-        </button>
-      </div>
+    <div ref={panel} className="menu-panel" role="group" aria-label="Custom instructions" tabIndex={-1}>
       <p className="message-status">
         What to know about you, and how you want every reply written. They are sent to the model with each message, and
         their tokens are part of each reply’s cost. They are not sent while web search is on.
@@ -208,6 +190,6 @@ export function InstructionsPanel({ store, state, onClose }: { store: ChatStore;
       >
         {status?.words}
       </p>
-    </aside>
+    </div>
   )
 }

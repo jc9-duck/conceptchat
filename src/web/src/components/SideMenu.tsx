@@ -55,7 +55,8 @@ export function SideMenu({
   })
   useEffect(() => {
     if (!over) return
-    menu.current?.focus()
+    // Unless a section opened with the menu has already taken it.
+    if (!menu.current?.contains(document.activeElement)) menu.current?.focus()
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') dismiss.current()
     }

@@ -1,5 +1,5 @@
 // Where focus goes (#39). Layout and contrast need a real browser (README.md).
-import { render, screen, within } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App'
@@ -41,23 +41,25 @@ const start = () => {
 }
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 
-test.each(['Escape', 'Close'])('%s in a side panel returns to the button that opened it', async (how) => {
+test.each(['Escape', 'its button'])('%s closes a menu section and leaves focus on its button', async (how) => {
   const user = start()
   await user.click(button(/^Chat details/))
   await user.click(button('Instructions'))
+  expect(screen.getByRole('group', { name: 'Custom instructions' })).toHaveFocus()
   if (how === 'Escape') await user.keyboard('{Escape}')
-  else await user.click(within(screen.getByRole('complementary')).getByRole('button', { name: 'Close' }))
+  else await user.click(button('Instructions'))
+  expect(screen.queryByRole('group', { name: 'Custom instructions' })).not.toBeInTheDocument()
   expect(button('Instructions')).toHaveFocus()
   expect(button('Instructions')).toBeVisible()
 })
 
-test('deleting what had focus keeps focus in the panel', async () => {
+test('deleting what had focus keeps focus in the section', async () => {
   const user = start()
   await user.click(button('Projects'))
   await user.click(await screen.findByRole('button', { name: 'Garden' }))
   await user.click(button('Delete project'))
   await screen.findByText('Deleted. Its chats are kept.')
-  expect(screen.getByRole('heading', { name: 'Projects' })).toHaveFocus()
+  expect(screen.getByRole('group', { name: 'Projects' })).toHaveFocus()
 })
 
 test('Escape closes the tool menu', async () => {

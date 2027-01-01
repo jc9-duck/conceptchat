@@ -100,37 +100,71 @@ test.each(['Escape', 'a tap beside it', 'a tap on the header', 'the menu button'
   },
 )
 
-test.each([
+const SECTIONS = [
   ['Saved conversations', 'Saved conversations'],
   ['Projects', 'Projects'],
   [/^Memory/, 'Memory'],
   ['Instructions', 'Custom instructions'],
-])('on a phone, picking %s shows its panel, and closing that returns to the menu button', async (name, title) => {
+] as const
+const section = (name: string) => screen.queryByRole('group', { name })
+const audit = async () =>
+  (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations
+
+test.each(SECTIONS)('%s opens and closes in place in the menu', async (name, title) => {
+  const user = start()
+  await user.click(button(name))
+  expect(button(name)).toHaveAttribute('aria-expanded', 'true')
+  expect(within(menu()).getByRole('group', { name: title })).toHaveFocus()
+  expect(chat()).not.toHaveAttribute('inert')
+  expect(await audit()).toEqual([])
+
+  await user.click(button(name))
+  expect(button(name)).toHaveAttribute('aria-expanded', 'false')
+  expect(section(title)).not.toBeInTheDocument()
+  expect(button(name)).toHaveFocus()
+})
+
+test('one section is open at a time', async () => {
+  const user = start()
+  await user.click(button('Projects'))
+  await user.click(button('Instructions'))
+  expect(section('Projects')).not.toBeInTheDocument()
+  expect(section('Custom instructions')).toBeInTheDocument()
+})
+
+test('an open section is still there when the menu is closed and reopened', async () => {
+  const user = start()
+  await user.click(button(/^Memory/))
+  await user.type(await screen.findByRole('textbox', { name: 'New memory' }), 'Not saved yet')
+  await user.click(toggle())
+  expect(menu()).toHaveAttribute('inert')
+  await user.click(toggle())
+  expect(screen.getByRole('textbox', { name: 'New memory' })).toHaveValue('Not saved yet')
+})
+
+test.each(SECTIONS)('on a phone, %s opens inside the menu, and Escape closes it first', async (name, title) => {
   onPhone()
   const user = start()
   await user.click(toggle())
   await user.click(button(name))
+  expect(menu()).not.toHaveAttribute('inert')
+  expect(section(title)).toHaveFocus()
+
+  await user.keyboard('{Escape}')
+  expect(section(title)).not.toBeInTheDocument()
+  expect(menu()).not.toHaveAttribute('inert')
+  expect(button(name)).toHaveFocus()
+
+  await user.keyboard('{Escape}')
   expect(menu()).toHaveAttribute('inert')
-  expect(screen.getByRole('heading', { name: title })).toHaveFocus()
-
-  // Picked again, it is shown, not closed.
-  await user.click(toggle())
-  await user.click(button(name))
-  expect(screen.getByRole('heading', { name: title })).toHaveFocus()
-
-  await user.click(within(screen.getByRole('complementary')).getByRole('button', { name: 'Close' }))
-  expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
   expect(toggle()).toHaveFocus()
 })
 
-test('on a phone, New chat closes the menu and any panel', async () => {
+test('on a phone, New chat closes the menu', async () => {
   onPhone()
   const user = start()
   await user.click(toggle())
-  await user.click(button('Projects'))
-  await user.click(toggle())
   await user.click(button('New chat'))
-  expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
   expect(menu()).toHaveAttribute('inert')
   expect(toggle()).toHaveFocus()
 })
@@ -145,10 +179,11 @@ test('on a phone, About opens the welcome and closing it returns to the menu but
   expect(toggle()).toHaveFocus()
 })
 
-test('closing a panel with the menu closed returns to the menu button', async () => {
+test('"remember" with the menu closed shows the Memory section, and leaves the choice to stay closed', async () => {
+  localStorage.setItem('openchat.menu', 'closed')
   const user = start()
-  await user.click(button('Projects'))
-  await user.click(toggle())
-  await user.click(within(screen.getByRole('complementary')).getByRole('button', { name: 'Close' }))
-  expect(toggle()).toHaveFocus()
+  await user.type(screen.getByRole('textbox', { name: 'Message' }), 'remember I like tea{Enter}')
+  expect(menu()).not.toHaveAttribute('inert')
+  expect(await screen.findByRole('textbox', { name: 'New memory' })).toHaveValue('I like tea')
+  expect(localStorage.getItem('openchat.menu')).toBe('closed')
 })

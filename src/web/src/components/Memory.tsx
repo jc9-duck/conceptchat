@@ -10,7 +10,7 @@ import { useKeepFocus } from './useKeepFocus'
 const count = (n: number) => (n === 1 ? '1 memory' : `${n} memories`)
 const day = (at: string) => (at ? new Date(at).toLocaleDateString() : 'an unknown date')
 
-/** In the side menu: opens the panel, and says how many are in use. */
+/** In the side menu: opens the section, and says how many are in use. */
 export function MemoryButton({
   state,
   expanded,
@@ -30,7 +30,7 @@ export function MemoryButton({
   else if (list?.length && searchOn(state)) words = 'Memory: off while searching'
   else if (list?.length) words = state.memoryOn ? `Memory: ${memoriesInUse(state.memories).length} in use` : 'Memory: off here'
   return (
-    <button type="button" className="button button-small memory-button" ref={ref} aria-expanded={expanded} onClick={onClick}>
+    <button type="button" className="button button-small memory-button menu-opener" ref={ref} aria-expanded={expanded} onClick={onClick}>
       {words}
       {unverified > 0 && ` · ${unverified} not verified`}
     </button>
@@ -41,29 +41,26 @@ export function MemoryPanel({
   store,
   state,
   draft = '',
-  onClose,
 }: {
   store: ChatStore
   state: Snapshot
   /** Text to start a new memory with, from Add to memory. Not saved until the user says so. */
   draft?: string
-  onClose: () => void
 }) {
   const { list, limits, error: loadError } = state.memories
   const [text, setText] = useState(draft)
   const [editing, setEditing] = useState<{ memory: Memory; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<{ failed: boolean; words: string } | null>(null)
-  const heading = useRef<HTMLHeadingElement>(null)
-  const panel = useKeepFocus<HTMLElement>(() => heading.current)
+  const panel = useKeepFocus<HTMLDivElement>((root) => root)
   const box = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     // With text to check, start in the box.
-    if (draft) box.current?.focus()
-    else heading.current?.focus()
+    if (draft) box.current?.focus({ preventScroll: true })
+    else panel.current?.focus({ preventScroll: true })
     void store.loadMemories()
-  }, [store, draft])
+  }, [store, draft, panel])
 
   const run = async (action: () => ReturnType<ChatStore['removeMemory']>, done: string, failed: string) => {
     setBusy(true)
@@ -97,24 +94,7 @@ export function MemoryPanel({
   }
 
   return (
-    <aside
-      ref={panel}
-      className="saved"
-      aria-labelledby="memory-heading" onKeyDown={(e) => {
-        if (e.key !== 'Escape') return
-        // This panel only, not also the one over the message box.
-        e.stopPropagation()
-        onClose()
-      }}
-    >
-      <div className="saved-header">
-        <h2 id="memory-heading" className="title" tabIndex={-1} ref={heading}>
-          Memory
-        </h2>
-        <button type="button" className="button" onClick={onClose}>
-          Close
-        </button>
-      </div>
+    <div ref={panel} className="menu-panel" role="group" aria-label="Memory" tabIndex={-1}>
       <p className="message-status">
         Only you add memories. They are sent to the model with each message, and their tokens are part of each reply’s
         cost.
@@ -235,6 +215,6 @@ export function MemoryPanel({
           Delete all
         </button>
       )}
-    </aside>
+    </div>
   )
 }

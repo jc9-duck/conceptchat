@@ -3,8 +3,6 @@ import { useCallback, useState, useSyncExternalStore } from 'react'
 
 /** The same width as the narrow-screen rules in styles.css. */
 export const PHONE = '(max-width: 45rem)'
-/** Too narrow for the menu, a panel and the chat side by side. */
-export const TIGHT = '(max-width: 63.99rem)'
 const KEY = 'openchat.menu'
 
 /** False where the browser cannot say, which is the desktop layout. */
@@ -56,5 +54,7 @@ export function useSideMenu() {
     },
     [phone],
   )
-  return { phone, open, setOpen }
+  /** Opens it to show something, without changing what is remembered. */
+  const reveal = useCallback(() => (phone ? setPhoneOpen : setWideOpen)(true), [phone])
+  return { phone, open, setOpen, reveal }
 }
