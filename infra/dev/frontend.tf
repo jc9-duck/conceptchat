@@ -380,17 +380,22 @@ resource "aws_cloudfront_distribution" "site" {
 # Pricing plan
 # ---------------------------------------------------------------------------
 
-# Exactly one distribution and one web ACL. The hosted zone is not attached.
+# Exactly one distribution and one web ACL, and the hosted zone only with
+# attach_zone_to_plan (#310). A change to this list updates the subscription in
+# place. A zone attached by hand and not listed here is detached by the next apply.
 # The provider leaves approval_mode unset, and AWS activates FREE immediately.
 resource "aws_pricingplanmanager_subscription" "site" {
   provider = aws.us_east_1
 
   plan_family = "CloudFront"
   plan_tier   = "FREE"
-  resource_arns = [
-    aws_cloudfront_distribution.site.arn,
-    aws_wafv2_web_acl.site.arn,
-  ]
+  resource_arns = concat(
+    [
+      aws_cloudfront_distribution.site.arn,
+      aws_wafv2_web_acl.site.arn,
+    ],
+    var.attach_zone_to_plan ? [data.aws_route53_zone.site[0].arn] : [],
+  )
 }
 
 # ---------------------------------------------------------------------------

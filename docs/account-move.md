@@ -24,7 +24,7 @@ You build a second, complete copy next to the old one, test it, then move the na
 
 **A code change is not needed** for the steps below. Two of them are done by hand because the configuration cannot do them: attaching the certificate before the move, and moving the name. See [what the code does not do](#what-the-code-does-not-do).
 
-**New fixed cost, custom domain only:** the new hosted zone has its own [monthly charge](https://aws.amazon.com/route53/pricing/), on top of your existing zone's. The CloudFront plan covers a zone only if it is [attached to the plan](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html), in the same account, and this configuration does not attach it. Both copies' KMS keys are also billed while both exist.
+**New fixed cost, custom domain only:** the new hosted zone has its own [monthly charge](https://aws.amazon.com/route53/pricing/), on top of your existing zone's. You can [have the new copy's plan cover it](#cover-the-new-zone-with-the-plan-optional) after the move, if AWS accepts a subdomain's zone, which is not confirmed. Both copies' KMS keys are also billed while both exist.
 
 ### Names used below
 
@@ -122,7 +122,7 @@ Copy no state file, plan file or `.terraform` directory.
 
 Edit the new `terraform.tfvars`:
 
-- Remove `site_domain_name` and `hosted_zone_id`, and add `use_custom_domain = false`.
+- Remove `site_domain_name`, `hosted_zone_id` and any `attach_zone_to_plan`, and add `use_custom_domain = false`.
 - Choose a **new** `cognito_domain_prefix`. A prefix is [unique across all accounts in a Region](https://aws.amazon.com/blogs/security/how-to-implement-trusted-identity-propagation-for-applications-protected-by-amazon-cognito/), and the old pool still holds yours.
 - In `conversation_users`, remove every `sub`, leaving `"user-1" = {}` and so on. Remove any `kms_key_arn`.
 - Keep `cognito_callback_urls` and `cognito_logout_urls` unset.
@@ -257,6 +257,10 @@ Pick a quiet time, tell your users, and do the steps in one sitting. Update the 
 
 7. Check: `https://chat.example.com/version.json`, sign in, chat, and a saved conversation. A browser that was signed in to the old copy has to sign in again.
 
+### Cover the new zone with the plan (optional)
+
+Once the move is checked, set `attach_zone_to_plan = true` in `new-copy/infra/dev/terraform.tfvars` and deploy again, reading [what it does and what to expect](../infra/README.md#cover-the-hosted-zone-with-the-plan-310). Keep it out of the move itself, so that a refusal cannot interrupt it. AWS's pages do not say whether a plan accepts a zone for a subdomain like this one; if it refuses, set the value back to `false`. The new zone's first monthly charge, made when you created it, is not avoided.
+
 ### Way back
 
 Before you remove the old copy, and with the old distribution's settings unchanged:
@@ -271,7 +275,7 @@ Before you remove the old copy, and with the old distribution's settings unchang
      --target-resource DistributionId=OLD_DISTRIBUTION_ID --if-match "$etag"
    ```
 
-The old sign-in and API never changed, so the old app works again. Anything people saved in the new copy stays there. Before deploying the new copy again, set it back to `use_custom_domain = false`.
+The old sign-in and API never changed, so the old app works again. Anything people saved in the new copy stays there. Before deploying the new copy again, set it back to `use_custom_domain = false` and remove `attach_zone_to_plan`.
 
 ### If the move is refused
 
@@ -283,7 +287,7 @@ An [older AWS article](https://repost.aws/knowledge-center/resolve-cnamealreadye
 
 Wait until you no longer want to go back. **This permanently deletes the old users and everything they saved.** Until then the old copy still takes sign-ins and chats, and its daily model check is still billed.
 
-1. **First, in `old-copy/infra/dev/terraform.tfvars`, remove `site_domain_name` and `hosted_zone_id` and add `use_custom_domain = false`.** Without this, the removal's apply tries to take the name back and re-create the old records. Custom domain only.
+1. **First, in `old-copy/infra/dev/terraform.tfvars`, remove `site_domain_name`, `hosted_zone_id` and any `attach_zone_to_plan`, and add `use_custom_domain = false`.** Without this, the removal's apply tries to take the name back and re-create the old records. Custom domain only.
 2. Follow [Remove everything](../infra/README.md#remove-everything) in `old-copy` with `old-profile`. Read each plan. With step 1 it should also remove the old certificate and any records still in state, and must not create a record or add a name. Switching modes this way is untested.
 3. Afterwards, delete by hand:
    - [ ] The `_chat.example.com` `TXT` record and the old validation `CNAME` in `example.com`. **Keep the `NS` record.**
@@ -307,5 +311,5 @@ No change is required to move, but these are limits of the configuration:
 
 - It cannot use a hosted zone in another account, which is why the name is delegated.
 - It cannot give a distribution a certificate without also giving it the name, so that step is done in the console, and the next deploy takes it over.
-- It does not attach the new zone to the CloudFront plan. Attaching it by hand is likely to be undone by a later deploy. Covering the zone's monthly charge would need a code change, and whether a delegated zone qualifies is not confirmed.
+- It attaches the new zone to the CloudFront plan only with [`attach_zone_to_plan`](#cover-the-new-zone-with-the-plan-optional). Whether AWS accepts a delegated zone is not confirmed.
 - `deploy.sh` does not check which account it is deploying to.

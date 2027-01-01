@@ -44,6 +44,20 @@ variable "hosted_zone_id" {
   }
 }
 
+# #310: covers the zone's monthly charge under the flat rate. Off by default, so
+# that an existing plan is not changed.
+variable "attach_zone_to_plan" {
+  description = "true attaches the hosted_zone_id zone to the site's CloudFront flat-rate plan, which then covers that zone's standard costs. The whole zone is attached, with every record in it. Needs use_custom_domain = true."
+  type        = bool
+  default     = false
+  nullable    = false
+
+  validation {
+    condition     = !var.attach_zone_to_plan || var.use_custom_domain
+    error_message = "attach_zone_to_plan needs a custom domain: set it to false or remove it when use_custom_domain is false."
+  }
+}
+
 variable "owner_tag" {
   description = "Value of the Owner tag on every resource."
   type        = string

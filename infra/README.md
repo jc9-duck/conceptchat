@@ -162,7 +162,7 @@ Recreate the two ignored files (`infra/backend.hcl`, and `infra/bootstrap/backen
 
 ## Static frontend (F-12)
 
-`dev/frontend.tf` defines a private S3 bucket, a CloudFront distribution that reads it through Origin Access Control, a WAF web ACL with one rate-based rule, a CloudFront Free plan subscription covering both, and, with a [custom domain](#choose-your-address), an ACM certificate in `us-east-1` validated by DNS and Route 53 A and AAAA alias records. It uploads `src/web/dist` as S3 objects, so OpenTofu is the deployment mechanism; there is no `aws s3 sync` step. Costs: [docs/cost.md](../docs/cost.md).
+`dev/frontend.tf` defines a private S3 bucket, a CloudFront distribution that reads it through Origin Access Control, a WAF web ACL with one rate-based rule, a CloudFront Free plan subscription covering both (and, [if you ask](#cover-the-hosted-zone-with-the-plan-310), your hosted zone), and, with a [custom domain](#choose-your-address), an ACM certificate in `us-east-1` validated by DNS and Route 53 A and AAAA alias records. It uploads `src/web/dist` as S3 objects, so OpenTofu is the deployment mechanism; there is no `aws s3 sync` step. Costs: [docs/cost.md](../docs/cost.md).
 
 ### What you must supply
 
@@ -223,6 +223,27 @@ The values are public: they name a commit in this repository and nothing about y
 Applied on 2026-12-22 by a coding agent, at the owner's explicit request. The first `apply` created the web ACL and function, then failed with `ResponseHeadersPolicyInUse`: OpenTofu tried to delete the old response headers policy before the distribution stopped using it. It was finished with a targeted apply of `aws_cloudfront_distribution.site`, then a normal `plan` and `apply`.
 
 Afterwards the subscription was `ACTIVE` with the distribution and web ACL, and a further `plan` showed no changes. The home page and a client route returned 200 with the security headers, the JavaScript file returned 200, HTTP returned 301, and a missing asset and direct S3 access returned 403. The rate limit was not load tested.
+
+### Cover the hosted zone with the plan (#310)
+
+Custom domain only, and off by default. With `attach_zone_to_plan = true` in `terraform.tfvars`, the next deploy adds your `hosted_zone_id` zone to the site's plan. The plan then [covers the zone's standard costs](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html): the monthly zone fee, records, and queries. **This has not been applied or tried.**
+
+Before you turn it on, check:
+
+- **The whole zone is attached,** with every record in it, not only the site's.
+- AWS requires the zone to be in the same account as the distribution, to cover the site's name, and, on the Free plan, to hold **at most 50 records**.
+- Alias queries to CloudFront are unlimited. Other queries, including those for your mail and other records, have an allowance of 1 million a month on the Free plan. Above it, AWS may detach the zone, which returns it to normal billing. The next deploy would try to attach it again.
+- Each plan covers at most one apex domain. AWS's pages do not say whether a zone for a **subdomain** (such as one [delegated for an account move](../docs/account-move.md)) is accepted.
+- DNSSEC key costs, health checks and DNS query logs are not covered.
+- Route 53 [charges a zone when it is created and on the first of each month](https://aws.amazon.com/route53/pricing/), not prorated. AWS's pages do not say that attaching refunds a charge already made.
+
+Run `bash infra/deploy.sh` and read the plan. Expect `aws_pricingplanmanager_subscription.site` to be **updated in place**, adding one ARN to `resource_arns`. In the provider (6.75.0), that calls [`AssociateResourcesToSubscription`](https://docs.aws.amazon.com/PricingPlanManager/latest/UserGuide/getting-started-pricingplanmanager-api.html) and does not cancel or replace the plan. **Answer no if the plan replaces or destroys the subscription, web ACL, distribution, or zone records.**
+
+If AWS refuses the zone, the apply stops with its error. Check that the plan is still active in the CloudFront console (**Manage Plan** on the distribution) before doing anything else; whether a refusal can leave it otherwise is not confirmed. Then set the value back to `false`.
+
+Turning it off again removes only the zone from the plan, and the zone returns to normal billing. AWS does not let an attached zone be deleted. Removing the deployment cancels the plan first.
+
+**If you attached the zone by hand** in the console, set this to `true` before your next deploy. Otherwise the deploy detaches it.
 
 ### If the subscription fails
 

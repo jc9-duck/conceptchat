@@ -7,6 +7,11 @@
 site_domain_name = "chat.example.com"
 hosted_zone_id   = "your-hosted-zone-id"
 
+# Custom domain only: have the site's CloudFront plan cover this zone's monthly
+# charge. Attaches the whole zone. Read "Cover the hosted zone with the plan" in
+# infra/README.md first.
+# attach_zone_to_plan = true
+
 # Mode 2, no domain: serve from the CloudFront address. Delete or comment out
 # the two lines above, and uncomment this one.
 # use_custom_domain = false
