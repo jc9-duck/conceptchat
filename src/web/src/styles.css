@@ -62,6 +62,17 @@ summary {
   padding-block: 0.1875rem;
 }
 
+/* #39: lists too. A height, because WebKit ignores padding and small minimums
+   on a list with its own border. */
+.model-select {
+  height: 2rem;
+}
+
+.memory-form select,
+.saved-list select {
+  height: 2.5rem;
+}
+
 .app {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -681,8 +692,14 @@ summary {
   overflow-wrap: anywhere;
 }
 
-/* The box for renaming a chat (#56). */
-.saved-list input {
+/* The boxes for renaming (#56) and moving (#297) a chat. A long project name
+   must not widen the list (#39). */
+.saved-list label {
+  max-width: 100%;
+}
+
+.saved-list input,
+.saved-list select {
   max-width: 100%;
   margin-top: 0.25rem;
   padding: 0.25rem 0.5rem;
@@ -842,6 +859,7 @@ summary {
 
   /* 16px, or iOS zooms the page when a box is tapped. */
   .saved-list input,
+  .saved-list select,
   .memory-form input,
   .memory-form textarea,
   .memory-form select {

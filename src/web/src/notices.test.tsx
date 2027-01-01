@@ -55,7 +55,7 @@ test('the first press of the shield in an empty chat turns saving on, and only t
   await user.click(privacy())
   expect(zdr()).not.toBeChecked()
   expect(privacy()).toHaveTextContent('Saved')
-  expect(privacy()).toHaveAccessibleName('Privacy: Zero Data Retention is off. Details')
+  expect(privacy()).toHaveAccessibleName('Privacy: Saved. Zero Data Retention is off. Details')
   expect(screen.getByText('Off: this chat is saved, encrypted with your key, until you delete it.')).toBeVisible()
 
   // Closing and opening again changes nothing.

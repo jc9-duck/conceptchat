@@ -23,6 +23,7 @@ export function RenameChat({
   const [words, setWords] = useState('')
   const [error, setError] = useState('')
   const opener = useRef<HTMLButtonElement>(null)
+  const box = useRef<HTMLInputElement>(null)
 
   const close = () => {
     flushSync(() => setOpen(false))
@@ -33,9 +34,10 @@ export function RenameChat({
     setBusy(true)
     setError('')
     const code = await store.rename(id, words.trim())
-    setBusy(false)
-    if (code) return setError(`Not renamed. ${REASONS[code]}`)
-    close()
+    flushSync(() => setBusy(false))
+    if (!code) return close()
+    setError(`Not renamed. ${REASONS[code]}`)
+    box.current?.focus()
   }
 
   if (!open) {
@@ -60,6 +62,12 @@ export function RenameChat({
   return (
     <form
       className="memory-row"
+      // Cancels this form only, not the whole section of the menu (#39).
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return
+        event.stopPropagation()
+        if (!busy) close()
+      }}
       onSubmit={(event) => {
         event.preventDefault()
         void rename()
@@ -67,7 +75,7 @@ export function RenameChat({
     >
       <label>
         Title{' '}
-        <input autoFocus maxLength={TITLE_CHARS} value={words} onChange={(e) => setWords(e.target.value)} />
+        <input ref={box} autoFocus maxLength={TITLE_CHARS} value={words} onChange={(e) => setWords(e.target.value)} />
       </label>
       <button type="submit" className="button button-primary button-small" disabled={disabled || busy || !words.trim()}>
         {busy ? 'Saving…' : 'Save title'}

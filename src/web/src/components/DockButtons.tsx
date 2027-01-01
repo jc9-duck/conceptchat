@@ -71,6 +71,7 @@ export function PrivacyButton({
   const words = on ? 'Zero Data Retention is on' : 'Zero Data Retention is off'
   const startsSaving =
     !seen && on && state.messages.length === 0 && state.busy === null && !cannotSave(state) && state.notice === null
+  const shown = off && !attention ? 'Saved' : ''
   const className = ['icon-button', on && 'icon-button-private', off && 'icon-button-amber', (off || attention) && 'pulse']
     .filter(Boolean)
     .join(' ')
@@ -79,7 +80,8 @@ export function PrivacyButton({
       type="button"
       className={className}
       aria-expanded={open}
-      aria-label={`Privacy: ${words}. Details`}
+      // The word on the button is part of its name, so that saying it works (#39).
+      aria-label={`Privacy: ${shown && `${shown}. `}${words}. Details`}
       title={words}
       onClick={() => {
         if (startsSaving) store.toggleRetention()
@@ -89,7 +91,7 @@ export function PrivacyButton({
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M12 3l8 3v6c0 4.6-3.3 8-8 9-4.7-1-8-4.4-8-9V6z" />
       </svg>
-      {off && !attention && <span>Saved</span>}
+      {shown && <span>{shown}</span>}
       {(attention || !seen) && <span className="icon-dot" aria-hidden="true" />}
     </button>
   )

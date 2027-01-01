@@ -76,7 +76,7 @@ The menu button opens and closes the menu at every width.
 | Wider than 45rem | Open at first, beside the chat. Closing it gives the chat the room, and that is remembered in `localStorage` (`openchat.menu`) |
 | Up to 45rem (phones) | Closed at first. It slides over the chat, which cannot be reached until it closes: on a tap outside it, **Escape**, the menu button, **New chat**, **About ConceptChat**, or starting or opening a chat from a section. Not remembered |
 
-**Saved conversations**, **Projects**, **Memory** and **Instructions** each open in place, under their own button, in a box styled like the model list ([`MenuSection.tsx`](src/components/MenuSection.tsx), #315). One is open at a time, and the menu is a little wider while it is. The box scrolls on its own. It closes on its button or on **Escape**, which leaves focus on the button; on a phone a second **Escape** closes the menu. Unlike the model list, it stays open when focus or a tap goes elsewhere: it covers nothing, and closing it would lose what is being typed. Closing the menu keeps the section, and what is typed in it, until the menu is opened again. Opening a section from outside the menu (a project's name over the message box, **Add to memory**, or a "remember" message) opens the menu too, without changing what is remembered. With Reduce Motion the menu does not slide.
+**Saved conversations**, **Projects**, **Memory** and **Instructions** each open in place, under their own button, in a box styled like the model list ([`MenuSection.tsx`](src/components/MenuSection.tsx), #315). One is open at a time, and the menu is a little wider while it is. The box scrolls on its own. It closes on its button or on **Escape**, which leaves focus on the button (in an open **Rename** or **Move**, **Escape** cancels only that); on a phone a second **Escape** closes the menu. Unlike the model list, it stays open when focus or a tap goes elsewhere: it covers nothing, and closing it would lose what is being typed. Closing the menu keeps the section, and what is typed in it, until the menu is opened again. Opening a section from outside the menu (a project's name over the message box, **Add to memory**, or a "remember" message) opens the menu too, without changing what is remembered. With Reduce Motion the menu does not slide.
 
 ### Light and dark (#257)
 
@@ -260,18 +260,18 @@ The tests run in jsdom, which has no layout engine. Check narrow-screen layout (
 
 ## Accessibility and browsers
 
-Last checked on 2026-12-31 (#39), on a development build with a fake API and made-up data, not on a deployed site:
+Last checked on 2027-01-01 (#39), on a development build with a fake API and made-up data, not on a deployed site:
 
 | Engine | How | Covers |
 | --- | --- | --- |
-| Google Chrome | Headless, installed copy on macOS | Desktop Chrome. Edge uses the same engine but was not run |
+| Google Chrome 159 | Headless, installed copy on macOS | Desktop Chrome. Edge uses the same engine but was not run |
 | Firefox | Headless, Playwright's build | Desktop Firefox |
 | WebKit | Headless, Playwright's build | An approximation of Safari, not Safari itself |
 
-Each ran [axe-core](https://github.com/dequelabs/axe-core) and checks for sideways scrolling at 360, 768, and 1280px in light and dark, and a keyboard-only pass of focus. The main page's signed-in notices, sign-in itself, real phones, and screen readers were not checked.
+Each ran [axe-core](https://github.com/dequelabs/axe-core) and checks for sideways scrolling and target size at 360, 768, and 1280px in light and dark, including each section of the side menu, Rename and Move, an opened chat, and the Tools menu, with a landscape phone size (740×360) for the last three. A keyboard-only pass of focus covered Rename, Move, export, delete, and opening a chat. The main page (last checked on 2026-12-31), its signed-in notices, sign-in itself, real phones, and screen readers were not checked.
 
 Known and left as they are:
 
 - On a 360px screen the tab order of the controls under the message box differs from the order on screen.
 - A reply's `##` heading becomes a level 4 heading, so levels can skip.
-- WebKit draws the Effort menu 21 to 23px tall.
+- **Escape** in the Projects, Memory, and Instructions boxes closes the section, not just the edit, and what was typed there is dropped. Only Rename and Move cancel on their own.
