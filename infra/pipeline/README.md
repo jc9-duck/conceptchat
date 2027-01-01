@@ -80,15 +80,16 @@ aws s3 cp infra/dev/terraform.tfvars "s3://$BUCKET/deploy-config/terraform.tfvar
 aws s3 cp config/tools.local.json "s3://$BUCKET/deploy-config/tools.local.json"
 ```
 
-**5. GitHub.** Two environments, both for `main` only; `deploy` needs your approval.
+**5. GitHub.** Two environments, both for `main` only, and both need your approval: the first so that nothing from `main` runs with AWS access until you say so (the plan role can read the state, which holds secrets), the second after you have read the plan. That is two approvals per deploy.
 
 ```bash
 ME=$(gh api user --jq .id)
 BRANCHES='"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}'
 
-echo "{$BRANCHES}" | gh api -X PUT repos/$REPO/environments/deploy-plan --input -
-echo "{\"reviewers\":[{\"type\":\"User\",\"id\":$ME}],\"prevent_self_review\":false,$BRANCHES}" |
-  gh api -X PUT repos/$REPO/environments/deploy --input -
+for env in deploy-plan deploy; do
+  echo "{\"reviewers\":[{\"type\":\"User\",\"id\":$ME}],\"prevent_self_review\":false,$BRANCHES}" |
+    gh api -X PUT repos/$REPO/environments/$env --input -
+done
 for env in deploy-plan deploy; do
   gh api -X POST repos/$REPO/environments/$env/deployment-branch-policies -f name=main -f type=branch
   gh secret set TF_STATE_BUCKET --repo $REPO --env $env --body "$BUCKET"
@@ -98,7 +99,7 @@ gh secret set AWS_ROLE_ARN --repo $REPO --env deploy --body "$(tofu -chdir=infra
 gh variable set AWS_REGION --repo $REPO --body us-east-1
 ```
 
-In **Settings, Environments, deploy**, clear **Allow administrators to bypass configured protection rules**. The API cannot set it.
+In **Settings, Environments**, for both `deploy-plan` and `deploy`, clear **Allow administrators to bypass configured protection rules**. The API cannot set it.
 
 **Protect `main`.** It is what the roles trust. This keeps a required pull request, and adds the other two checks:
 
@@ -153,7 +154,7 @@ The roles are narrow, but **whoever controls what is merged to `main` and approv
 | Changed chat or conversations code receives a signed-in user's ID token, which unlocks **that user's** saved data when they next use the app. It also sees their prompts. The same for changed web files, or a route repointed elsewhere | Deploy those functions only by hand, or Lambda code signing by a signer the pipeline cannot use. Neither is built |
 | A changed role policy, kept within the boundary, can write the usage caps, budgets and model list, and call any model in the Region | Keep role policies manual |
 | A route can be changed to need no sign-in | Keep API methods manual |
-| The plan role reads the state, which holds both signing keys, the Google secret and the allowed addresses, **with no approval**. Code on `main` runs in `plan` before you approve: a new provider or data source could run commands there | Review every change under `infra/`. Requiring approval for `deploy-plan` too would close it, at two clicks per merge |
+| The plan role reads the state, which holds both signing keys, the Google secret and the allowed addresses. Code on `main` runs in `plan` before the plan can be read: a new provider or data source could run commands there | The setup below makes `deploy-plan` wait for your approval too, so nothing runs with AWS access unasked. At that first approval there is no plan yet: review every change under `infra/` before merging it |
 | Anyone holding your GitHub token or session can approve a run and change these settings | Multi-factor authentication, narrow tokens, and no agent session holding an admin token |
 | Saved-conversation object **names** (user IDs and conversation IDs) can be listed, not read | Nothing here: a refresh of the bucket needs `s3:ListBucket` |
 | A bad build dependency changes what ships. It cannot reach AWS from the build job | Dependency review and scanning (#6) |
