@@ -52,13 +52,14 @@ Only accounts that whoever runs this copy has approved. There is no public sign-
 
 ConceptChat (formerly OpenChat) is a working name.
 
-**Status: proof of concept.** Working today: Google sign-in limited to approved accounts, streamed chat with a choice of [open-weight models](config/README.md) that the app finds and tests on Amazon Bedrock (the newest working NVIDIA Nemotron by default), a daily and monthly chat cap, memories you add yourself, opt-in saving of conversations behind a Zero Data Retention toggle, custom instructions and projects (deployed, but not tried signed in), and, if the deployer turns them on, [tools from approved MCP servers](docs/mcp-tools-design.md) and [web search](docs/web-search-design.md) (AWS's Web Search, outside Zero Data Retention), where each call and each query waits for the user's approval. The owner's copy is deployed; see [current status](#current-status). What is left before a first release is on the [v1.0.0 checklist](https://github.com/jc9-duck/conceptchat/issues/273). GitHub Actions checks pull requests but deploys nothing.
+**Status: proof of concept.** Working today: Google sign-in limited to approved accounts, streamed chat with a choice of [open-weight models](config/README.md) that the app finds and tests on Amazon Bedrock (the newest working NVIDIA Nemotron by default), a daily and monthly chat cap, memories you add yourself, opt-in saving of conversations behind a Zero Data Retention toggle, custom instructions and projects (deployed, but not tried signed in), and a side menu holding the settings, and, if the deployer turns them on, [tools from approved MCP servers](docs/mcp-tools-design.md) and [web search](docs/web-search-design.md) (AWS's Web Search, outside Zero Data Retention), where each call and each query waits for the user's approval. The owner's copy is deployed; see [current status](#current-status). What is left before a first release is on the [v1.0.0 checklist](https://github.com/jc9-duck/conceptchat/issues/273). GitHub Actions checks pull requests but deploys nothing.
 
 ## Not yet proven
 
 These are built, but not shown to work live:
 
-- **Custom instructions and projects (#285, #284):** deployed on 2026-12-31 (version 0.54.0), not tried signed in. The About you box and reply styles (#298) are in the code and not yet deployed.
+- **Custom instructions and projects (#285, #284),** with the About you box and reply styles (#298) and moving a chat between projects (#297): deployed by 2027-01-01 (version 0.54.10), not tried signed in.
+- **The side menu (#302):** deployed on 2027-01-01, not tried signed in or on a real phone.
 - **A user's own KMS key** (`kms_key_arn`, [named by the deployer](infra/README.md#saved-conversations-139)): no live test is recorded.
 
 - **Most of web search's controls:** the owner searched from the app and it worked, but a refusal, Zero Data Retention on and off, both caps, and hostile text in a result are not recorded ([#244](https://github.com/jc9-duck/conceptchat/issues/244)).
@@ -130,14 +131,16 @@ The first release is intentionally bounded: responsive text chat for a few appro
 | [API](src/api/README.md) and [streamed chat](infra/README.md#chat-f-29-f-30) with a [model picker](config/README.md) and a spending cap | Deployed |
 | [Saved conversations](infra/README.md#saved-conversations-139), one KMS key per user ([ADR 0001](docs/adr/0001-zero-data-retention.md)) | Deployed on 2026-12-27. The backend was [tested live](infra/README.md#live-smoke-test); the owner confirmed saving works in the [web UI](src/web/README.md#saving-and-zero-data-retention). A second device and a second user have not been tested. A delete now also cleans up after a save that raced it (#180): automated tests only. Setting up new users automatically is [proposed](docs/automatic-user-setup-design.md) (#234), not built |
 | [Memory](src/web/README.md#memory): things you ask it to remember, signed and encrypted with your key (#165) | Deployed on 2026-12-29 (owner). Its [live checks](infra/README.md#memory-165) are not recorded |
-| [Custom instructions](src/web/README.md#custom-instructions): about you, a ready-made reply style and how you want replies written, encrypted with your key (#285, #298) | Deployed on 2026-12-31 (version 0.54.0), without About you and reply styles (#298), which are not yet deployed. Not tried signed in |
-| [Projects](docs/projects-design.md): chats grouped under a name, with their own instructions (#284), for accounts that can save | Deployed on 2026-12-31 (version 0.54.0). Automated tests; not tried signed in |
+| [Custom instructions](src/web/README.md#custom-instructions): about you, a ready-made reply style and how you want replies written, encrypted with your key (#285, #298) | Deployed on 2026-12-31 (version 0.54.0); About you and reply styles on 2027-01-01 (version 0.54.10). Not tried signed in |
+| [Projects](docs/projects-design.md): chats grouped under a name, with their own instructions (#284), for accounts that can save | Deployed on 2026-12-31 (version 0.54.0); [moving a chat](docs/projects-design.md#moving-a-chat-297) into or out of one (#297) on 2027-01-01 (version 0.54.10). Automated tests; not tried signed in |
 | [Deployed version](infra/README.md#deployed-version-151) shown in the app and at `/version.json` (#151) | Deployed |
 | [Daily model check](config/README.md#daily-check) that leaves failing models out of the picker (#154) | Deployed |
 | [Discovery of open-weight models](config/README.md#which-models-are-offered), with no hand-picked list (#162, #171), grouped by publisher | Deployed |
 | Markdown rendering, copy, last-reply regeneration, and [light and dark mode](src/web/README.md#light-and-dark-257) | Deployed |
 | [Main page](src/web/README.md#main-page-283) for signed-out visitors, with the architecture diagram (#283, #289), built from [docs/about.md](docs/about.md) (#291) | Deployed on 2026-12-31 |
 | Keyboard focus, phone layout and target size fixes (#39) | Deployed on 2026-12-31. Real phone, screen reader, Safari and Edge checks are [not done](https://github.com/jc9-duck/conceptchat/issues/39) |
+| [Side menu](src/web/README.md#layout) holding the settings, slid out from the left (#302) | Deployed on 2027-01-01 (version 0.54.10). Not tried signed in, on a real phone, or in Safari |
+| [Preflight caching and limits](infra/README.md#base-api-f-16-f-17) on the APIs (#294) | Deployed on 2027-01-01. The cached preflight has not been checked in a browser |
 | TLS 1.2 minimum on the APIs (#218) | Deployed on 2026-12-31 and [checked live](https://github.com/jc9-duck/conceptchat/issues/218): TLS 1.2 works and TLS 1.1 is refused |
 | Notices behind icons, and a shield button for Zero Data Retention that works like the web search button (#263, #272) | Deployed on 2026-12-31. The owner says the new screen looks better; each control has not been checked live |
 | [Deployment email](infra/README.md#deployment-email-269) to the alarm subscribers (#269) | The owner received one on 2026-12-31 |
