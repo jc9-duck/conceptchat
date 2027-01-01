@@ -18,6 +18,16 @@ Know the limits. This is not end-to-end encryption: the server reads your messag
 
 It is a proof of concept: an individual’s project for learning and demonstration, not a commercial service.
 
+## What you can do
+
+- Chat with replies that stream in. Pick a model, and an effort level where it has one. Stop, copy, or ask for the last reply again.
+- Edit an earlier message and send it again. The earlier version stays one click away.
+- Save the chats you choose, then rename, search, archive, or export them.
+- Keep memories you write yourself, set how replies should be written, and group saved chats into projects.
+- Use tools and web search, where whoever runs the copy has turned them on.
+
+Saving, memories, instructions and projects need a key set up for your account.
+
 ## Who can sign in
 
 Only accounts that whoever runs this copy has approved. There is no public sign-up, and you sign in with Google, so the app has no password for you.
@@ -48,7 +58,7 @@ Only accounts that whoever runs this copy has approved. There is no public sign-
 
 - Replies can be wrong or made up, even when they sound sure. Check anything that matters.
 - Web search results are written by strangers and can be wrong or hostile. A link you can click is one no check found against, which is not the same as safe.
-- Keeping two real users’ data apart, saving across two devices and the spending limits have not been tried live.
+- Keeping two real users’ data apart, saving across two devices, the spending limits and many newer features have not been tried live.
 - These claims have been tested internally, not independently reviewed, and [some are not yet proven](https://github.com/jc9-duck/conceptchat#not-yet-proven). It’s open source, so test it yourself and tell us what you find by [filing a GitHub issue](https://github.com/jc9-duck/conceptchat/issues/new). Found a security flaw? [Report it privately](https://github.com/jc9-duck/conceptchat/security/advisories/new), not in a public issue.
 <!-- about:end -->
 
@@ -56,16 +66,24 @@ Only accounts that whoever runs this copy has approved. There is no public sign-
 
 ConceptChat (formerly OpenChat) is a working name.
 
-**Status: proof of concept.** Working today: Google sign-in limited to approved accounts, streamed chat with a choice of [open-weight models](config/README.md) that the app finds and tests on Amazon Bedrock (the newest working NVIDIA Nemotron by default), a daily and monthly chat cap, memories you add yourself, opt-in saving of conversations behind a Zero Data Retention toggle, custom instructions and projects (deployed, but not tried signed in), and a side menu holding the settings, and, if the deployer turns them on, [tools from approved MCP servers](docs/mcp-tools-design.md) and [web search](docs/web-search-design.md) (AWS's Web Search, outside Zero Data Retention), where each call and each query waits for the user's approval. The owner's copy is deployed; see [current status](#current-status). What is left before a first release is on the [v1.0.0 checklist](https://github.com/jc9-duck/conceptchat/issues/273). GitHub Actions checks pull requests but deploys nothing.
+**Status: proof of concept, before its first release.** The code has:
+
+- Google sign-in limited to approved accounts, with streamed chat on [open-weight models](config/README.md) that the app finds and tests on Amazon Bedrock (the newest working NVIDIA Nemotron by default), and editing of earlier messages.
+- Saving conversations by choice, behind a Zero Data Retention switch, with titles, rename, search, archive and export.
+- Memories, custom instructions and projects.
+- A daily and monthly chat cap, a spending budget for each account, and usage records without content.
+- [Tools from approved MCP servers](docs/mcp-tools-design.md) and [web search](docs/web-search-design.md) (AWS's Web Search, outside Zero Data Retention), off unless the deployer turns them on; each call and each query waits for the user's approval.
+
+The owner's copy is deployed, but not every feature above is in it yet, and several have not been tried there; see [current status](#current-status). What is left before a first release is on the [v1.0.0 checklist](https://github.com/jc9-duck/conceptchat/issues/273). GitHub Actions checks pull requests but deploys nothing.
 
 ## Not yet proven
 
 These are built, but not shown to work live:
 
+- **Newest features:** editing a message (#60), generated titles and rename (#56), export (#62), search and archive (#61), and saving at first sign-in for invited users (#234) are not recorded as deployed or tried live.
 - **Custom instructions and projects (#285, #284),** with the About you box and reply styles (#298) and moving a chat between projects (#297): deployed by 2027-01-01 (version 0.54.10), not tried signed in.
 - **The side menu (#302):** deployed on 2027-01-01, not tried signed in or on a real phone. Its sections opening in place (#315) are not deployed.
 - **A user's own KMS key** (`kms_key_arn`, [named by the deployer](infra/README.md#saved-conversations-139)): no live test is recorded.
-
 - **Most of web search's controls:** the owner searched from the app and it worked, but a refusal, Zero Data Retention on and off, both caps, and hostile text in a result are not recorded ([#244](https://github.com/jc9-duck/conceptchat/issues/244)).
 - **Parts of the site check (#245, #262):** the owner saw a named piracy site refused and passed sources shown, but not a result dropped, the deployer's block list, or a saved conversation reopened ([#244](https://github.com/jc9-duck/conceptchat/issues/244)).
 - **Two real users kept apart:** never tried, for saved conversations, memories, or tools ([#145](https://github.com/jc9-duck/conceptchat/issues/145), [#196](https://github.com/jc9-duck/conceptchat/issues/196), [#209](https://github.com/jc9-duck/conceptchat/issues/209)).
@@ -91,7 +109,7 @@ The [threat model](docs/threat-model.md#highest-risks) lists the other gaps.
 - **These figures leave out** the [daily model check](docs/cost.md#model-check-154-162) (up to about USD 9 a month with today's prices), or two KMS keys (USD 2 a month at first, up to USD 6 after two yearly rotations).
 - **No budget or alert on spending is created for you.** Set one in AWS Budgets. It only warns.
 
-A first deploy of everything into an empty AWS account, in one pass, has not been tried.
+A first deploy into an empty AWS account was run once, on 2027-01-01, and needed extra runs. The [fixes](https://github.com/jc9-duck/conceptchat/issues/312) have not been tried on an empty account.
 
 Before sign-in, the site shows a [main page](src/web/README.md#main-page-283) with the text at the top of this page. The app says more in a welcome screen after sign-in (**About ConceptChat** in the side menu reopens it).
 
@@ -129,7 +147,7 @@ The first release is intentionally bounded: responsive text chat for a few appro
 | [Site](infra/README.md#static-frontend-f-12) on CloudFront (Free plan) with WAF, custom domain or CloudFront address | Deployed with a custom domain. The owner confirmed on 2026-12-31 that the site works at its new address. The CloudFront address mode has not been deployed |
 | [Sign-in](infra/README.md#sign-in-f-13-f-14-cognito-with-google-approved-users) with Google through Cognito, with an allowlist | Deployed. Sign in with Apple is defined but off |
 | [API](src/api/README.md) and [streamed chat](infra/README.md#chat-f-29-f-30) with a [model picker](config/README.md) and a spending cap | Deployed |
-| [Saved conversations](infra/README.md#saved-conversations-139), one KMS key per user ([ADR 0001](docs/adr/0001-zero-data-retention.md)) | Deployed on 2026-12-27. The backend was [tested live](infra/README.md#live-smoke-test); the owner confirmed saving works in the [web UI](src/web/README.md#saving-and-zero-data-retention). A second device and a second user have not been tested. A delete now also cleans up after a save that raced it (#180): automated tests only. Setting up new users automatically is [proposed](docs/automatic-user-setup-design.md) (#234), not built |
+| [Saved conversations](infra/README.md#saved-conversations-139), one KMS key per user ([ADR 0001](docs/adr/0001-zero-data-retention.md)) | Deployed on 2026-12-27. The backend was [tested live](infra/README.md#live-smoke-test); the owner confirmed saving works in the [web UI](src/web/README.md#saving-and-zero-data-retention). A second device and a second user have not been tested. A delete now also cleans up after a save that raced it (#180): automated tests only. [Setup for invited users](docs/automatic-user-setup-design.md) (#234) is built (see below); self-service setup is not |
 | [Memory](src/web/README.md#memory): things you ask it to remember, signed and encrypted with your key (#165) | Deployed on 2026-12-29 (owner). Its [live checks](infra/README.md#memory-165) are not recorded |
 | [Custom instructions](src/web/README.md#custom-instructions): about you, a ready-made reply style and how you want replies written, encrypted with your key (#285, #298) | Deployed on 2026-12-31 (version 0.54.0); About you and reply styles on 2027-01-01 (version 0.54.10). Not tried signed in |
 | [Projects](docs/projects-design.md): chats grouped under a name, with their own instructions (#284), for accounts that can save | Deployed on 2026-12-31 (version 0.54.0); [moving a chat](docs/projects-design.md#moving-a-chat-297) into or out of one (#297) on 2027-01-01 (version 0.54.10). Automated tests; not tried signed in |
@@ -153,6 +171,7 @@ The first release is intentionally bounded: responsive text chat for a few appro
 | [Generated conversation titles](https://github.com/jc9-duck/conceptchat/issues/56) and renaming | Built, not deployed or tried live |
 | [Search and archive](src/web/README.md#search-and-archive) of saved conversations (#61) | Built, not deployed or tried live |
 | [Saving at first sign-in for invited users](infra/README.md#invite-a-user-so-they-can-save-at-once-234) (#234) | Built, not deployed or tried live |
+| [Export](src/web/README.md#export) of saved conversations as Markdown or JSON (#62) | Built, not deployed or tried live |
 | Deployment from GitHub Actions | Planned |
 
 To run, revoke access, respond to an incident, or remove a deployment, see the [operations guide](docs/operations.md) (not yet rehearsed, [#40](https://github.com/jc9-duck/conceptchat/issues/40)).

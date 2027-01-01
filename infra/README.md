@@ -39,7 +39,7 @@ Nothing here is tied to the original owner's domain or AWS account. Work from yo
 
 Tools and web search are off by default: see [Tools Gateway](#tools-gateway-150) and [Web search](#web-search-241) to turn them on.
 
-To take it all down, see [Remove everything](#remove-everything). A first deployment of everything into an empty account, in one pass, has not been tried, and neither have the account setup steps below.
+To take it all down, see [Remove everything](#remove-everything). A first deployment into an empty account was run once, on 2027-01-01, and needed extra runs; the [fixes](https://github.com/jc9-duck/conceptchat/issues/312) have not been tried on an empty account. The account setup steps below are not recorded as tried.
 
 ## Choose your address
 

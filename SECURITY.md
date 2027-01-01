@@ -49,6 +49,7 @@ In the code, and deployed in the owner's copy unless noted (version 0.54.10 on
 - Web search off unless the deployer turns it on, each query approved by the user. A source can be clicked only if automated checks found nothing against its site, which does not mean it is safe. A request that names a blocked site is refused; a site named without its domain is not caught. Outside Zero Data Retention, with most live checks still open ([#244](https://github.com/jc9-duck/conceptchat/issues/244), [review](docs/web-search-design.md#threat-review)).
 - Logs without prompts, replies, or tokens.
 - A usage record of metadata only, never content ([what is kept](docs/data-kept.md)).
+- Added in code since that version, and not recorded as deployed or tried live: export, conversation titles, search and archive, editing a message, keys for invited users, and `Strict-Transport-Security` and `nosniff` on the functions' answers ([review](docs/security-review.md#second-pass-features-added-since-2027-01-01)).
 - No secrets, account identifiers, or OpenTofu state in source control.
 - The dependency installs and builds in a deploy run without the deployer's AWS session, and on macOS in a sandbox ([limits](infra/README.md#deploy-or-update), #177). Off macOS the AWS files can still be read.
 
