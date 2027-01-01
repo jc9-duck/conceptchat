@@ -40,6 +40,11 @@ locals {
 
   api_stage = "dev"
 
+  # Seconds a browser may reuse a preflight answer. Chromium caps it at 7200.
+  # A change to the allowed methods or headers can take this long to reach a
+  # browser that already holds an answer.
+  preflight_max_age = 7200
+
   # Each route is one function and one resource under the API root.
   api_routes = var.enable_cognito ? {
     health = { method = "GET", authenticated = false, stream = false, memory = 128, timeout = 5, environment = {} }
@@ -352,6 +357,7 @@ resource "aws_api_gateway_method_response" "options" {
     "method.response.header.Access-Control-Allow-Headers" = true
     "method.response.header.Access-Control-Allow-Methods" = true
     "method.response.header.Access-Control-Allow-Origin"  = true
+    "method.response.header.Access-Control-Max-Age"       = true
   }
 }
 
@@ -367,6 +373,7 @@ resource "aws_api_gateway_integration_response" "options" {
     "method.response.header.Access-Control-Allow-Headers" = local.api_routes[each.value.route].method == "POST" ? "'Authorization,Content-Type,X-Id-Token'" : "'Authorization'"
     "method.response.header.Access-Control-Allow-Methods" = "'${local.api_routes[each.value.route].method},OPTIONS'"
     "method.response.header.Access-Control-Allow-Origin"  = "'${local.api_origins[each.value.api]}'"
+    "method.response.header.Access-Control-Max-Age"       = "'${local.preflight_max_age}'"
   }
 
   depends_on = [aws_api_gateway_integration.options]
@@ -502,6 +509,32 @@ resource "aws_api_gateway_method_settings" "chat" {
   settings {
     throttling_rate_limit  = each.value.chat_rate_limit
     throttling_burst_limit = each.value.chat_burst
+    logging_level          = "OFF"
+    data_trace_enabled     = false
+    metrics_enabled        = false
+    caching_enabled        = false
+  }
+
+  depends_on = [aws_api_gateway_deployment.main]
+}
+
+# A preflight only returns fixed headers, so the live API gives it more room than
+# the routes. API Gateway takes a limit for one path at a time: there is no
+# wildcard for every OPTIONS method. A new path needs no entry here to work, but
+# keeps the lower limit above until it is in one of these two lists.
+resource "aws_api_gateway_method_settings" "preflight" {
+  for_each = var.enable_cognito ? toset(concat(
+    keys(local.api_routes),
+    [for url in values(local.conversation_urls) : replace(url, "*", "{id}")],
+  )) : toset([])
+
+  rest_api_id = aws_api_gateway_rest_api.main["web"].id
+  stage_name  = aws_api_gateway_stage.main["web"].stage_name
+  method_path = "${each.value}/OPTIONS"
+
+  settings {
+    throttling_rate_limit  = 10
+    throttling_burst_limit = 20
     logging_level          = "OFF"
     data_trace_enabled     = false
     metrics_enabled        = false

@@ -161,7 +161,8 @@ export async function streamReply(options: {
           ...(project && { project: project.id }),
           ...(instructionsToken && { instructions: true }),
         }),
-        cache: 'no-store',
+        // No cache mode: 'no-store' also stops the browser reusing the preflight.
+        // The API's answers say no-store themselves.
         credentials: 'omit',
         signal: either,
       })
