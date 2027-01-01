@@ -2,7 +2,7 @@
 
 A short look at ConceptChat, and a script for showing it with two users.
 
-**The screenshots use made-up data and made-up replies.** They show the real web app from `main` at `217b55d`, run on one computer with sign-in and every API call faked. No model, AWS service or Google account was involved, and `alice@example.com` is not a real account. The model names, token counts, costs, dates and search query are examples. The images show how the screens look, not that anything works live. A deployed copy may be older or set up differently: see [current status](../README.md#current-status).
+**The screenshots use made-up data and made-up replies.** They show the real web app from `main` at `217b55d`, run on one computer with sign-in and every API call faked. No model, AWS service or Google account was involved, and `alice@example.com` is not a real account. The model names, token counts, costs, dates and search query are examples. The images show how the screens look, not that anything works live. The two saved-conversations screenshots are newer, from the branch that added export (#62). A deployed copy may be older or set up differently: see [current status](../README.md#current-status).
 
 ConceptChat is a proof of concept. [What it is and its limits](about.md) and the [threat model](threat-model.md) say what has and has not been shown.
 

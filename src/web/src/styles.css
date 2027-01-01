@@ -585,6 +585,17 @@ summary {
   justify-content: space-between;
 }
 
+.export {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.export p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .saved-list {
   margin: 0;
   padding: 0;
