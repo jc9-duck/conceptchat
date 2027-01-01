@@ -1,6 +1,6 @@
 # OpenTofu configuration
 
-**Status of the owner's deployment:** version 0.54.10 was deployed on 2027-01-01. The checks after that deploy covered the site, the version, API health, and what the plan changed; the features new in it have not been tried signed in. The owner confirmed on 2026-12-31 that the site works at its new address. Applied does not mean tested. Dated records below say what was checked. A new copy starts at [Deploy your own copy](#deploy-your-own-copy). Running, revoking, incidents, and teardown: [operations guide](../docs/operations.md).
+**Status of the owner's deployment:** version 0.54.10 was deployed on 2027-01-01. The checks after that deploy covered the site, the version, API health, and what the plan changed; the features new in it have not been tried signed in. The owner confirmed on 2026-12-31 that the site works at its new address. Applied does not mean tested. Dated records below say what was checked. A new copy starts at [Deploy your own copy](#deploy-your-own-copy). Moving a copy to another account in your organization: [account move](../docs/account-move.md). Running, revoking, incidents, and teardown: [operations guide](../docs/operations.md).
 
 | Directory | Purpose | State key |
 | --- | --- | --- |
