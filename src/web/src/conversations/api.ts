@@ -81,8 +81,28 @@ const isMemory = (value: unknown): value is Memory => {
   )
 }
 
-/** The user's custom instructions (#285). */
+/** The ready-made reply styles (#298); the server has the words (chat/instructions.ts). */
+export const REPLY_STYLES = [
+  { id: '', label: 'None' },
+  { id: 'concise', label: 'Concise' },
+  { id: 'detailed', label: 'Detailed' },
+  { id: 'plain', label: 'Plain language' },
+] as const
+
+export type ReplyStyle = (typeof REPLY_STYLES)[number]['id']
+
+/** What the user saves about replies (#285, #298). '' means not set. */
+export interface InstructionFields {
+  text: string
+  about: string
+  style: ReplyStyle
+}
+
+/** The user's custom instructions. */
 export interface Instructions {
+  about: string
+  style: ReplyStyle
+
   /** Null if the server could not decrypt them. */
   text: string | null
   enabled: boolean
@@ -92,8 +112,10 @@ export interface Instructions {
 }
 
 const isInstructions = (value: unknown): value is Instructions => {
-  const { text, enabled, updatedAt, verified } = (value ?? {}) as Partial<Instructions>
+  const { text, about, style, enabled, updatedAt, verified } = (value ?? {}) as Partial<Instructions>
   return (
+    typeof about === 'string' &&
+    REPLY_STYLES.some(({ id }) => id === style) &&
     (text === null || typeof text === 'string') &&
     typeof enabled === 'boolean' &&
     typeof updatedAt === 'string' &&
@@ -269,9 +291,9 @@ export function createConversationsApi(
           : null
       }),
     /** `updatedAt` is what was last seen, and absent for the first save. */
-    saveInstructions: (text: string, enabled: boolean, updatedAt?: string) =>
+    saveInstructions: (fields: InstructionFields, enabled: boolean, updatedAt?: string) =>
       call('PUT', '/instructions', (body) => (isInstructions(body) ? body : null), {
-        body: { text, enabled, ...(updatedAt !== undefined && { updatedAt }) },
+        body: { ...fields, enabled, ...(updatedAt !== undefined && { updatedAt }) },
       }),
     removeInstructions: () => call('DELETE', '/instructions', deleted),
     projects: () =>

@@ -1010,7 +1010,7 @@ The signing key is created by OpenTofu. Replacing it (`-replace='random_password
 
 ## Custom instructions (#285)
 
-Like [memory](#memory-165), they work only for a user [mapped to a key](#map-the-users-to-keys), after a deploy that updates the API and the site together. The deploy adds the `/instructions` route to both APIs; no table, role, key or function is added. `instruction_max_chars` (default 2,000, 1 to 2,500) limits one set. They are signed with the memory signing key, so replacing it leaves them not verified too: open the panel, check the text, and save.
+Like [memory](#memory-165), they work only for a user [mapped to a key](#map-the-users-to-keys), after a deploy that updates the API and the site together. The deploy adds the `/instructions` route to both APIs; no table, role, key or function is added. `instruction_max_chars` (default 2,000, 1 to 2,500) limits one set: How to reply and About you together (#298). They are signed with the memory signing key, so replacing it leaves them not verified too: open the panel, check the text, and save.
 
 **Check after deploying.** Not yet done:
 

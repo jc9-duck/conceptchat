@@ -590,7 +590,8 @@ summary {
 }
 
 .memory-form input,
-.memory-form textarea {
+.memory-form textarea,
+.memory-form select {
   width: 100%;
   padding: 0.5rem;
   border: 1px solid var(--muted);
@@ -646,7 +647,8 @@ summary {
 
   /* 16px, or iOS zooms the page when a box is tapped. */
   .memory-form input,
-  .memory-form textarea {
+  .memory-form textarea,
+  .memory-form select {
     font-size: 1rem;
   }
 

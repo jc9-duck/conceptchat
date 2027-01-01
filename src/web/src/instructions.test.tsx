@@ -40,8 +40,8 @@ const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
     stored = null
     return json(200, { deleted: true })
   }
-  const { text, enabled } = JSON.parse(init.body as string) as { text: string; enabled: boolean }
-  stored = { text, enabled, updatedAt: at, verified: true }
+  const { text, about, style, enabled } = JSON.parse(init.body as string) as Instructions
+  stored = { text, about, style, enabled, updatedAt: at, verified: true }
   return json(200, stored)
 })
 
@@ -87,7 +87,7 @@ test('saved instructions are asked for, switched off, and deleted', async () => 
   expect(chatCalls()[0]!.body).not.toHaveProperty('instructions')
 
   await open(user)
-  await user.type(await within(panel()).findByRole('textbox', { name: 'Instructions' }), 'Be brief')
+  await user.type(await within(panel()).findByRole('textbox', { name: 'How to reply' }), 'Be brief')
   await user.click(within(panel()).getByRole('button', { name: 'Save instructions' }))
   await within(panel()).findByText('Saved.')
   expect((await axe.run(panel(), { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
@@ -111,8 +111,29 @@ test('saved instructions are asked for, switched off, and deleted', async () => 
   expect(stored).toBeNull()
 })
 
+test('About you and a style are saved without a reply instruction', async () => {
+  const user = start()
+  await open(user)
+  const button = () => within(panel()).getByRole('button', { name: 'Save instructions' })
+  const about = await within(panel()).findByRole('textbox', { name: 'About you' })
+  expect(button()).toBeDisabled()
+  await user.type(about, 'x'.repeat(30))
+  await user.type(within(panel()).getByRole('textbox', { name: 'How to reply' }), 'y'.repeat(11))
+  // The two boxes share the limit.
+  expect(within(panel()).getByText(/41 of 40 characters in both boxes: too long/)).toBeVisible()
+  expect(button()).toBeDisabled()
+  await user.clear(within(panel()).getByRole('textbox', { name: 'How to reply' }))
+  await user.selectOptions(within(panel()).getByRole('combobox', { name: 'Reply style' }), 'Plain language')
+  await user.click(button())
+  await within(panel()).findByText('Saved.')
+  expect(stored).toMatchObject({ text: '', about: 'x'.repeat(30), style: 'plain' })
+  await ask(user, 'one')
+  expect(chatCalls()[0]!.body.instructions).toBe(true)
+  expect(JSON.stringify(chatCalls()[0]!.body)).not.toContain('xxx')
+})
+
 test('a reply that could not use them says so', async () => {
-  stored = { text: 'Be brief', enabled: true, updatedAt: at, verified: true }
+  stored = { text: 'Be brief', about: '', style: '', enabled: true, updatedAt: at, verified: true }
   unreadable = true
   const user = start()
   await ask(user, 'one')

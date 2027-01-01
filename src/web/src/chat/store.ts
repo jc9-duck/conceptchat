@@ -5,6 +5,7 @@ import {
   textOf,
   type Code,
   type ConversationsApi,
+  type InstructionFields,
   type Instructions,
   type Memory,
   type MemoryList,
@@ -77,7 +78,9 @@ export interface CustomInstructions {
 
 /** True if the next reply should be asked to follow them. */
 export const instructionsOn = ({ value, maxChars }: CustomInstructions) =>
-  Boolean(value?.verified && value.enabled && value.text !== null && value.text.length <= (maxChars ?? Infinity))
+  Boolean(
+    value?.verified && value.enabled && value.text !== null && value.text.length + value.about.length <= (maxChars ?? Infinity),
+  )
 
 export interface Snapshot {
   offer: Offer
@@ -747,8 +750,8 @@ export function createChatStore(options: {
     loadInstructions,
 
     /** Only the user's actions call this. */
-    async saveInstructions(text: string, enabled: boolean): Promise<Code | null> {
-      const result = await api.saveInstructions(text, enabled, state.instructions.value?.updatedAt)
+    async saveInstructions(fields: InstructionFields, enabled: boolean): Promise<Code | null> {
+      const result = await api.saveInstructions(fields, enabled, state.instructions.value?.updatedAt)
       if (!result.ok) {
         void loadInstructions()
         return result.code

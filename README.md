@@ -25,7 +25,7 @@ Only accounts that whoever runs this copy has approved. There is no public sign-
 ## Your data
 
 - If you turn Zero Data Retention off, the conversation is saved, encrypted with the key for your account.
-- A memory, custom instructions, or a project’s name and instructions that you save are kept either way, until you delete them.
+- A memory, custom instructions (including what you write about yourself), or a project’s name and instructions that you save are kept either way, until you delete them.
 - Records that are still kept include your sign-in record (name, email address, and Google picture address), usage details without your messages, request logs, and a short sample of web requests with IP addresses.
 - Zero Data Retention does not cover tools or web search. What you approve is sent to the tool’s server or to AWS’s web search service, which have their own retention rules.
 - With web search on, website names in your message and in the results may be checked with Cloudflare and domain registries. Your memories and custom instructions are not used while it is on.
@@ -58,7 +58,7 @@ ConceptChat (formerly OpenChat) is a working name.
 
 These are built, but not shown to work live:
 
-- **Custom instructions and projects (#285, #284):** deployed on 2026-12-31 (version 0.54.0), not tried signed in.
+- **Custom instructions and projects (#285, #284):** deployed on 2026-12-31 (version 0.54.0), not tried signed in. The About you box and reply styles (#298) are in the code and not yet deployed.
 - **A user's own KMS key** (`kms_key_arn`, [named by the deployer](infra/README.md#saved-conversations-139)): no live test is recorded.
 
 - **Most of web search's controls:** the owner searched from the app and it worked, but a refusal, Zero Data Retention on and off, both caps, and hostile text in a result are not recorded ([#244](https://github.com/jc9-duck/conceptchat/issues/244)).
@@ -130,7 +130,7 @@ The first release is intentionally bounded: responsive text chat for a few appro
 | [API](src/api/README.md) and [streamed chat](infra/README.md#chat-f-29-f-30) with a [model picker](config/README.md) and a spending cap | Deployed |
 | [Saved conversations](infra/README.md#saved-conversations-139), one KMS key per user ([ADR 0001](docs/adr/0001-zero-data-retention.md)) | Deployed on 2026-12-27. The backend was [tested live](infra/README.md#live-smoke-test); the owner confirmed saving works in the [web UI](src/web/README.md#saving-and-zero-data-retention). A second device and a second user have not been tested. A delete now also cleans up after a save that raced it (#180): automated tests only. Setting up new users automatically is [proposed](docs/automatic-user-setup-design.md) (#234), not built |
 | [Memory](src/web/README.md#memory): things you ask it to remember, signed and encrypted with your key (#165) | Deployed on 2026-12-29 (owner). Its [live checks](infra/README.md#memory-165) are not recorded |
-| [Custom instructions](src/web/README.md#custom-instructions): how you want replies written, encrypted with your key (#285) | Deployed on 2026-12-31 (version 0.54.0). Not tried signed in |
+| [Custom instructions](src/web/README.md#custom-instructions): about you, a ready-made reply style and how you want replies written, encrypted with your key (#285, #298) | Deployed on 2026-12-31 (version 0.54.0), without About you and reply styles (#298), which are not yet deployed. Not tried signed in |
 | [Projects](docs/projects-design.md): chats grouped under a name, with their own instructions (#284), for accounts that can save | Deployed on 2026-12-31 (version 0.54.0). Automated tests; not tried signed in |
 | [Deployed version](infra/README.md#deployed-version-151) shown in the app and at `/version.json` (#151) | Deployed |
 | [Daily model check](config/README.md#daily-check) that leaves failing models out of the picker (#154) | Deployed |

@@ -154,6 +154,12 @@ describe('the instructions route', () => {
       { text: 'ok' },
       { text: 'ok', enabled: 'yes' },
       { text: 'ok', enabled: true, sub: 'bob' },
+      { text: '', about: '', style: '', enabled: true },
+      { text: '', style: 'concise', enabled: true },
+      { text: 'x'.repeat(60), about: 'y'.repeat(41), style: '', enabled: true },
+      { text: 'ok', about: 'a\u202eb', enabled: true },
+      { text: 'ok', style: 'constructor', enabled: true },
+      { text: 'ok', style: 'shouting', enabled: true },
     ]) {
       expect((await api('PUT', { body })).status).toBe(400)
     }
@@ -181,6 +187,59 @@ describe('the instructions route', () => {
     expect(list.body.conversations).toEqual([])
     // An earlier version skips any item in this state.
     expect(stored()!.state.S).toBe('deleted')
+  })
+})
+
+describe('About you and reply styles', () => {
+  const put = (body: object) => api('PUT', { body: { enabled: true, ...body } })
+
+  test('are saved encrypted, and told with the user’s own words last', async () => {
+    const saved = await put({ about: `${SECRET} name`, style: 'concise', text: 'Use British spelling' })
+    expect(saved.body).toMatchObject({ about: `${SECRET} name`, style: 'concise' })
+    expect(Buffer.from(stored()!.sealed.B!).toString()).not.toContain(SECRET)
+    expect((await api('GET')).body.instructions).toEqual(saved.body)
+    const { events, system } = await chat()
+    expect(events[0]).toEqual({ type: 'instructions', applied: true })
+    const order = [`"${SECRET} name"`, 'Keep replies short', '"Use British spelling"'].map((part) => system!.indexOf(part))
+    expect(order[0]).toBeGreaterThan(-1)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+  })
+
+  test('any one of them is enough', async () => {
+    await put({ about: '', style: 'plain', text: '' })
+    const { events, system } = await chat()
+    expect(events[0]).toEqual({ type: 'instructions', applied: true })
+    expect(system).toContain('plain, everyday words')
+    expect(system).not.toContain('For every conversation: ""')
+  })
+
+  test('a tab loaded before them does not remove them', async () => {
+    const first = await put({ about: 'Sam', style: 'detailed', text: 'one' })
+    const old = await save('two', { updatedAt: first.body.updatedAt, enabled: false })
+    expect(old.body).toMatchObject({ text: 'two', about: 'Sam', style: 'detailed', enabled: false })
+    // Both boxes still fit the one limit.
+    expect((await save('x'.repeat(98), { updatedAt: old.body.updatedAt })).status).toBe(400)
+    expect((await api('GET')).body.instructions).toEqual(old.body)
+    // Nothing altered is read to be kept, and so none of it is signed again.
+    stored()!.mac = { S: 'altered' }
+    const repaired = await save('three', { updatedAt: old.body.updatedAt })
+    expect(repaired.body).toMatchObject({ about: '', style: '', verified: true })
+  })
+
+  test('what cannot be read is not saved over', async () => {
+    const first = await put({ about: 'Sam', style: '', text: 'one' })
+    aws.state.fail = 'Decrypt'
+    expect((await save('two', { updatedAt: first.body.updatedAt })).status).toBe(503)
+  })
+
+  test('a lowered limit covers both boxes', async () => {
+    await put({ about: 'a'.repeat(60), style: '', text: 'b'.repeat(40) })
+    chatEnv.INSTRUCTION_MAX_CHARS = '99'
+    try {
+      expect((await chat()).events[0]).toEqual({ type: 'instructions', applied: false })
+    } finally {
+      chatEnv.INSTRUCTION_MAX_CHARS = '100'
+    }
   })
 })
 
