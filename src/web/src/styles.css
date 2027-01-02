@@ -1322,10 +1322,24 @@ summary {
   background: var(--surface);
 }
 
-.code-block .copy {
+.code-header {
   display: flex;
-  justify-content: flex-end;
-  padding: 0.25rem 0.25rem 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0.25rem 0 0.75rem;
+}
+
+.code-language {
+  font-family: ui-monospace, monospace;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.code-header .copy {
+  /* The result stays beside the button, at the right, when there is no name. */
+  margin-left: auto;
+  flex-direction: row-reverse;
 }
 
 .code-block .button {
@@ -1337,6 +1351,37 @@ summary {
   overflow-x: auto;
   padding: 0.5rem 0.75rem;
   overflow-wrap: normal;
+}
+
+/* #31: syntax colors, readable on --surface in both themes. Anything not named
+   here keeps the text color. */
+.code-block :is(.hljs-comment, .hljs-quote) {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.code-block :is(.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-name) {
+  color: light-dark(#7e22ce, #d8b4fe);
+}
+
+.code-block :is(.hljs-string, .hljs-regexp, .hljs-addition) {
+  color: light-dark(#166534, #86efac);
+}
+
+.code-block :is(.hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet, .hljs-variable, .hljs-template-variable) {
+  color: light-dark(#9a3412, #fdba74);
+}
+
+.code-block :is(.hljs-title, .hljs-section, .hljs-selector-id, .hljs-selector-class) {
+  color: light-dark(#1d4ed8, #93c5fd);
+}
+
+.code-block :is(.hljs-type, .hljs-built_in, .hljs-attr, .hljs-attribute, .hljs-meta) {
+  color: light-dark(#115e59, #5eead4);
+}
+
+.code-block .hljs-deletion {
+  color: light-dark(#b91c1c, #fca5a5);
 }
 
 .table-scroll {

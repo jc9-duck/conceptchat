@@ -155,6 +155,7 @@ The first release is intentionally bounded: responsive text chat for a few appro
 | [Daily model check](config/README.md#daily-check) that leaves failing models out of the picker (#154) | Deployed |
 | [Discovery of open-weight models](config/README.md#which-models-are-offered), with no hand-picked list (#162, #171), grouped by publisher | Deployed. The check offers 6 models (2027-01-01); Bedrock marks the other 10 of the 16 found on 2026-12-28 Legacy |
 | Markdown rendering, copy, last-reply regeneration, and [light and dark mode](src/web/README.md#light-and-dark-257) | Deployed |
+| [Syntax highlighting and the language name](src/web/README.md#code-blocks-31) on code blocks in replies (#31) | Built, not deployed. Automated tests and local screenshots |
 | [Editing a message](src/web/README.md#editing-a-message-60), keeping earlier versions (#60) | Deployed on 2027-01-01 (version 0.59.1). No feature-by-feature test is recorded |
 | [Main page](src/web/README.md#main-page-283) for signed-out visitors, with the architecture diagram (#283, #289), built from [docs/about.md](docs/about.md) (#291) | Deployed on 2026-12-31 |
 | Keyboard focus, phone layout and target size fixes (#39) | Deployed on 2026-12-31, and those for Rename, Move, export and the privacy button's name on 2027-01-01 (version 0.59.1). Real phone, screen reader, Safari and Edge checks are [not done](https://github.com/jc9-duck/conceptchat/issues/39) |
