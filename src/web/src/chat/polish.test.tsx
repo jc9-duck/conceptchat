@@ -231,7 +231,7 @@ test('renders markdown, including tables and code blocks', async () => {
   expect(within(log()).getByRole('heading', { level: 3, name: 'Title' })).toBeVisible()
   expect(within(log()).getByText('bold').tagName).toBe('STRONG')
   expect(within(log()).getByRole('table')).toBeVisible()
-  expect(within(log()).getByText('const a = 1').closest('pre')).not.toBeNull()
+  expect(log().querySelector('pre')).toHaveTextContent('const a = 1')
   expect(await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).toMatchObject({
     violations: [],
   })
