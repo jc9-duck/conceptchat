@@ -116,6 +116,14 @@ locals {
     }
   } : {}
 
+  # What the functions add to their own answers (src/api/src/http.ts), for the
+  # answers API Gateway writes itself: preflight here and in conversations.tf,
+  # and gateway error responses.
+  api_security_headers = {
+    "Strict-Transport-Security" = "max-age=31536000"
+    "X-Content-Type-Options"    = "nosniff"
+  }
+
   # Every route on every API.
   api_methods = {
     for pair in setproduct(keys(local.apis), keys(local.api_routes)) :
@@ -386,12 +394,12 @@ resource "aws_api_gateway_method_response" "options" {
   http_method = aws_api_gateway_method.options[each.key].http_method
   status_code = "200"
 
-  response_parameters = {
+  response_parameters = merge({
     "method.response.header.Access-Control-Allow-Headers" = true
     "method.response.header.Access-Control-Allow-Methods" = true
     "method.response.header.Access-Control-Allow-Origin"  = true
     "method.response.header.Access-Control-Max-Age"       = true
-  }
+  }, { for name, value in local.api_security_headers : "method.response.header.${name}" => true })
 }
 
 resource "aws_api_gateway_integration_response" "options" {
@@ -402,12 +410,12 @@ resource "aws_api_gateway_integration_response" "options" {
   http_method = aws_api_gateway_method.options[each.key].http_method
   status_code = aws_api_gateway_method_response.options[each.key].status_code
 
-  response_parameters = {
+  response_parameters = merge({
     "method.response.header.Access-Control-Allow-Headers" = local.api_routes[each.value.route].method == "POST" ? "'Authorization,Content-Type,X-Id-Token'" : "'Authorization'"
     "method.response.header.Access-Control-Allow-Methods" = "'${local.api_routes[each.value.route].method},OPTIONS'"
     "method.response.header.Access-Control-Allow-Origin"  = "'${local.api_origins[each.value.api]}'"
     "method.response.header.Access-Control-Max-Age"       = "'${local.preflight_max_age}'"
-  }
+  }, { for name, value in local.api_security_headers : "method.response.header.${name}" => "'${value}'" })
 
   depends_on = [aws_api_gateway_integration.options]
 }
@@ -425,9 +433,9 @@ resource "aws_api_gateway_gateway_response" "cors" {
   response_type = each.value.type
   status_code   = each.value.type == "ACCESS_DENIED" ? "401" : null
 
-  response_parameters = {
+  response_parameters = merge({
     "gatewayresponse.header.Access-Control-Allow-Origin" = "'${local.api_origins[each.value.api]}'"
-  }
+  }, { for name, value in local.api_security_headers : "gatewayresponse.header.${name}" => "'${value}'" })
 
   # Keeps API Gateway's default body, which setting a response would replace.
   response_templates = {

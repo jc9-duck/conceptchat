@@ -11,6 +11,12 @@ function handler(event) {
   headers['x-content-type-options'] = { value: 'nosniff' };
   headers['x-frame-options'] = { value: 'DENY' };
   headers['referrer-policy'] = { value: 'strict-origin-when-cross-origin' };
+  // The app uses none of these browser features, and needs no window from
+  // another origin to hold a handle to it: sign-in is a full-page redirect.
+  headers['permissions-policy'] = {
+    value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  };
+  headers['cross-origin-opener-policy'] = { value: 'same-origin' };
   // F-15: tokens live in the browser, so only this site's own scripts and
   // styles may run, and the page may connect only to itself and the Cognito
   // login domain, plus the

@@ -19,6 +19,8 @@ Read on `main` at commit `887a1a6`, again without running anything against AWS o
 
 No IAM or KMS grant changed since the first pass.
 
+Hardening added with #6, not yet deployed: a title request is refused for a blocked site like a chat message; the site adds `Permissions-Policy` and `Cross-Origin-Opener-Policy`; and preflight and error answers from API Gateway add the same HSTS and `nosniff` headers as the functions.
+
 ## Changed by the first pass
 
 The two APIs set no security policy, so AWS's default accepted TLS 1.0 and later (#218). `infra/dev/api.tf` now requires TLS 1.2 or later with forward secrecy. It costs nothing extra. **Deployed on 2026-12-31.** Checked live that day, after this review was written: TLS 1.2 works and a TLS 1.1 connection is refused ([#218](https://github.com/jc9-duck/conceptchat/issues/218)).
@@ -27,7 +29,7 @@ The plan should show each REST API **updated in place**, with the same ID and so
 
 ## Changed by the second pass
 
-Answers from the functions now carry `Strict-Transport-Security` and `X-Content-Type-Options: nosniff`. Preflight and error answers that API Gateway writes itself do not. A test was added that one user cannot rename another's conversation. **Deployed on 2027-01-01 (version 0.59.1); not checked live.**
+Answers from the functions now carry `Strict-Transport-Security` and `X-Content-Type-Options: nosniff`. Preflight and error answers that API Gateway writes itself did not (added later, see above). A test was added that one user cannot rename another's conversation. **Deployed on 2027-01-01 (version 0.59.1); not checked live.**
 
 ## IAM and KMS
 
@@ -63,7 +65,7 @@ Functions are invoked only by their own API routes, user pool or schedule. No IA
 | Area | Found in code |
 | --- | --- |
 | CORS | One exact origin for each API, set by OpenTofu; the request's `Origin` is never read; no credentials mode. The `localhost` API and sign-in callbacks are public and live, for development |
-| CSP and headers | Scripts, styles and connections limited to the site, the sign-in domain and the API; images also from `data:` and Google's avatar host; no framing, plugins or inline script. CloudFront error responses (400 and above) carry the managed headers, which have no CSP. Function responses add `nosniff` and HSTS; preflight and API Gateway's own errors do not |
+| CSP and headers | Scripts, styles and connections limited to the site, the sign-in domain and the API; images also from `data:` and Google's avatar host; no framing, plugins or inline script. CloudFront error responses (400 and above) carry the managed headers, which have no CSP. Function, preflight and API Gateway error responses add `nosniff` and HSTS; the site also sets `Permissions-Policy` and `Cross-Origin-Opener-Policy` |
 | Browser storage | Refresh token and one sign-in's `state`, `nonce` and verifier in `sessionStorage`; theme, "don't show the welcome" and a closed side menu in `localStorage`; access and ID tokens in memory; the app sets no cookie |
 | Logging | API access logs hold no address, header, query or body; execution logging and data tracing are off; functions log fixed codes; 14 days. The firewall keeps a short sample of site requests |
 | Public exposure | The site (private S3 bucket behind CloudFront), the sign-in domain, and the two APIs, where only `/health` and preflight need no token. All three S3 buckets block public access. No Lambda function URLs. The Gateway requires IAM |
@@ -84,7 +86,7 @@ These use simulated AWS: they show what the code asks for, not what AWS enforces
 
 ## Infrastructure and secret scans
 
-Trivy 0.69.1, Checkov 3.2.440 and gitleaks 8.30.0 (whole history: no leaks), run by hand, and again on the second pass with no new kind of finding; CI scanning is #6. `infra/dev` must be scanned with placeholder values that set `enable_cognito`, `tools_enabled` and `web_search_enabled` to `true` (`trivy config --tf-vars`, `checkov --var-file`): with the defaults, both tools silently skip sign-in, saved data and most of the backend. One Trivy CloudFront rule was skipped as too new for this version. Dependency audit warnings were cleared separately (#279).
+Trivy 0.69.1, Checkov 3.2.440 and gitleaks 8.30.0 (whole history: no leaks), run by hand, and again on the second pass with no new kind of finding; CI scanning came later ([below](#scans-in-ci-6)). `infra/dev` must be scanned with placeholder values that set `enable_cognito`, `tools_enabled` and `web_search_enabled` to `true` (`trivy config --tf-vars`, `checkov --var-file`): with the defaults, both tools silently skip sign-in, saved data and most of the backend. One Trivy CloudFront rule was skipped as too new for this version. Dependency audit warnings were cleared separately (#279).
 
 No finding was changed. All are accepted:
 
@@ -103,6 +105,33 @@ No finding was changed. All are accepted:
 | No Log4j firewall rule, origin failover or geographic limit (CKV_AWS_192, 310, 374) | Static files and no Java; one Region by design |
 | No create-before-destroy on the REST APIs (CKV_AWS_237) | A replacement would change the address either way |
 | Everything in `infra/tag-test` (AWS-0065, CKV_AWS_7 and the same rules as above) | A temporary test stack, not deployed by `deploy.sh` |
+
+## Scans in CI (#6)
+
+Added on 2027-01-01. Each runs on pull requests to `main`, on `main`, and weekly.
+
+| Check | Fails on |
+| --- | --- |
+| `secret-scan`: Gitleaks 8.30.1 | A recognised secret anywhere in the history |
+| `codeql (javascript-typescript)` and `codeql (actions)` | Any result of CodeQL's default queries |
+| `npm-audit` | A known advisory, of any severity, in `src/web` or `src/api` |
+| `dependency-review` (pull requests only) | A pull request that adds a vulnerable dependency. **Skipped with a warning while the repository's dependency graph is off**, as it was on 2027-01-01 |
+| `iac-scan`: Checkov 3.2.440 on `infra/` | A failed check that is not in [`infra/.checkov.baseline`](../infra/.checkov.baseline) |
+
+The baseline names each accepted check on each resource, so the same finding on a new resource fails. It is scanned with [made-up values](../.github/security/scan-placeholders.tfvars) that turn the optional parts on. The table above gives the reasons; these are the findings it did not cover, all in code that the owner applies by hand:
+
+| Finding | Why accepted |
+| --- | --- |
+| The pipeline's CloudTrail trail and its bucket: no customer-managed key, no SNS topic (CKV_AWS_35, 252) | The key is a fixed monthly cost. Refusals and uses of the deploy roles already send email |
+| No rule to abort unfinished uploads on the state and trail buckets (CKV_AWS_300) | Only the account's own services and owner write to them. Worth adding with the next change to those files |
+| False positives on the saved-conversations and trail buckets: no public access block, versioning or lifecycle rule (CKV2_AWS_6, CKV_AWS_21, CKV2_AWS_61) | Checkov does not follow resources made with `count`. The public access blocks and lifecycle rules exist, and the conversations bucket is versioned. The trail bucket is not versioned: its logs expire after 90 days |
+| No lifecycle rule on the site, state and test buckets; no event notifications, access logging, cross-region replication or default KMS key on any bucket (CKV2_AWS_61, 62, CKV_AWS_18, 144, 145) | Nothing on those three needs expiring that a rule would not also risk; the rest is more cost or data, as above. Each user's saved objects must use their own KMS key by bucket policy |
+| No request validation on API methods (CKV2_AWS_53) | The functions validate every request, with tests |
+| No firewall, client certificate or execution logging on the APIs (CKV2_AWS_29, 51, 4) | A firewall is a fixed cost; the back ends are Lambda functions, which take no client certificate; execution logs can hold request data |
+| No firewall logging, and no Log4j rule (CKV2_AWS_31, 47) | Cost and more stored data; static files and no Java |
+| The CloudTrail trail does not also send to CloudWatch Logs (CKV2_AWS_10) | More stored data and cost |
+
+Gitleaks and Checkov versions are raised by hand. Trivy is not run in CI: it skipped the API functions, which Checkov reads.
 
 ## For the owner to check live
 

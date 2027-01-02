@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { handleChat, type Deps } from '../src/chat/handle'
 import { titleFrom, titleModel } from '../src/chat/title'
 import { addedModels } from '../src/models/status'
+import { SEARCH_SERVER_ID } from '../src/tools/config'
 import { passed } from './offered'
 
 // A conversation title (#56): one more model call, under the same limits.
@@ -41,6 +42,7 @@ interface Setup {
   /** Never answers until aborted. */
   hangs?: boolean
   fail?: string
+  tools?: Deps['tools']
 }
 
 async function run(setup: Setup = {}) {
@@ -86,6 +88,7 @@ async function run(setup: Setup = {}) {
       env: { ...env, ...setup.env },
       now: () => new Date('2026-12-25T12:00:00Z'),
       budgetMs: 5000,
+      tools: setup.tools,
     },
   )
   return { status, body: JSON.parse(chunks.join('')), bedrock, writes }
@@ -146,6 +149,46 @@ describe('no model is called', () => {
     const { status, bedrock } = await run(setup as Setup)
     expect(status).toBe(code)
     expect(bedrock).not.toHaveBeenCalled()
+  })
+})
+
+// #262: a title request names the same sites a chat message may not.
+describe('a blocked site', () => {
+  const searchOn = (checked: string[][] = []): Deps['tools'] => ({
+    request: async () => {
+      throw new Error('no tool is called for a title')
+    },
+    servers: [{ id: SEARCH_SERVER_ID, name: 'Web search', endpoint: '', tools: [] }],
+    signingKey: 'k',
+    blockedDomains: ['listed.example'],
+    checkDomains: async (hosts) => {
+      checked.push([...hosts])
+      return new Map(hosts.map((host) => [host, host === 'bad.example' ? 'blocked' : 'passed'] as const))
+    },
+  })
+  const title = (user: string, reply = 'An answer') => ({ title: { user, reply } })
+
+  test.each([
+    ['the user’s text names a listed one', title('open www.listed.example')],
+    ['the reply names a listed one', title('Hello', 'See listed.example/a')],
+    ['the user’s text names one the check blocks', title('open bad.example')],
+  ])('is refused before anything is counted or called when %s', async (_, body) => {
+    const { status, body: answer, bedrock, writes } = await run({ body, tools: searchOn() })
+    expect([status, answer]).toEqual([400, { code: 'blocked_site' }])
+    expect(bedrock).not.toHaveBeenCalled()
+    expect(writes).toEqual([])
+  })
+
+  test('is never looked up from the reply, which is the model’s words', async () => {
+    const checked: string[][] = []
+    const { status } = await run({ body: title('about ok.example', 'See bad.example'), tools: searchOn(checked) })
+    expect(status).toBe(200)
+    expect(checked).toEqual([['ok.example']])
+  })
+
+  test('is not looked for while search is off', async () => {
+    const { status } = await run({ body: title('open listed.example'), tools: { ...searchOn()!, servers: [] } })
+    expect(status).toBe(200)
   })
 })
 

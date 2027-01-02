@@ -179,7 +179,7 @@ The first release is intentionally bounded: responsive text chat for a few appro
 
 To run, revoke access, respond to an incident, or remove a deployment, see the [operations guide](docs/operations.md) (not yet rehearsed, [#40](https://github.com/jc9-duck/conceptchat/issues/40)).
 
-[GitHub Issues](https://github.com/jc9-duck/conceptchat/issues) hold the current scope. The pull request checks are `bash .github/scripts/repository-checks.sh`, the [web](src/web/README.md#commands) and [API](src/api/README.md#commands) commands, and the [OpenTofu checks](infra/README.md#credential-free-checks).
+[GitHub Issues](https://github.com/jc9-duck/conceptchat/issues) hold the current scope. The pull request checks are `bash .github/scripts/repository-checks.sh`, the [web](src/web/README.md#commands) and [API](src/api/README.md#commands) commands, and the [OpenTofu checks](infra/README.md#credential-free-checks). [Security scans](docs/security-review.md#scans-in-ci-6) run in CI too.
 
 ## Some setup is by hand
 
