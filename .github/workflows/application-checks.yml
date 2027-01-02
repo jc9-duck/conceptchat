@@ -82,6 +82,11 @@ jobs:
         working-directory: .
         run: node --test tests/infra/conversations-lifecycle.test.mjs
 
+      - name: Test the security gates
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: node --test tests/infra/security-gates.test.mjs
+
       # Each API step runs even if a web check failed, so one run reports
       # every problem.
       - name: Install locked API dependencies

@@ -39,7 +39,8 @@ To run and test the code on your machine, see the [local development guide](docs
 - The `repository-checks` workflow runs `bash .github/scripts/repository-checks.sh` against the PR. Run its no-argument form locally for repository-wide conflict-marker and shell-syntax checks. It does not build, lint, typecheck, test, or validate infrastructure.
 - The `application-checks` workflow runs `npm ci`, lint, typecheck, tests, and the build in `src/web` and `src/api`. Run the same [web](src/web/README.md#commands) and [API](src/api/README.md#commands) commands locally with Node.js 22 LTS.
 - The `opentofu-checks` workflow runs the [credential-free OpenTofu checks](infra/README.md#credential-free-checks) against the PR. It does not use AWS credentials and does not plan or apply.
-- Do not claim tests, builds, or deployments that were not run. The repository, application, and OpenTofu checks are the only automated gates; other verification may still require careful file review and issue-specific evidence.
+- The `security-checks` and `codeql` workflows (#6) scan for secrets, vulnerable dependencies, code problems and infrastructure findings ([what runs and what is accepted](docs/security-review.md#scans-in-ci-6)). Dependabot proposes grouped updates monthly.
+- Do not claim tests, builds, or deployments that were not run. The repository, application, OpenTofu, and security checks are the only automated gates; other verification may still require careful file review and issue-specific evidence.
 - Only Jeff, the repository owner, decides when a PR merges. Agents merge only on Jeff's instruction or approval (see [AGENTS.md](AGENTS.md)). Contributors must not merge their own work, and nobody should treat automated review as a substitute for owner review.
 
 ## Version numbers

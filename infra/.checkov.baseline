@@ -1,0 +1,375 @@
+{
+    "failed_checks": [
+        {
+            "file": "/bootstrap/main.tf",
+            "findings": [
+                {
+                    "resource": "aws_s3_bucket.state",
+                    "check_ids": [
+                        "CKV2_AWS_61",
+                        "CKV2_AWS_62",
+                        "CKV_AWS_144",
+                        "CKV_AWS_145",
+                        "CKV_AWS_18"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/dev/api.tf",
+            "findings": [
+                {
+                    "resource": "aws_api_gateway_method.options",
+                    "check_ids": [
+                        "CKV2_AWS_53"
+                    ]
+                },
+                {
+                    "resource": "aws_api_gateway_method.route",
+                    "check_ids": [
+                        "CKV2_AWS_53"
+                    ]
+                },
+                {
+                    "resource": "aws_api_gateway_method_settings.all",
+                    "check_ids": [
+                        "CKV_AWS_225"
+                    ]
+                },
+                {
+                    "resource": "aws_api_gateway_method_settings.chat",
+                    "check_ids": [
+                        "CKV_AWS_225"
+                    ]
+                },
+                {
+                    "resource": "aws_api_gateway_method_settings.preflight",
+                    "check_ids": [
+                        "CKV_AWS_225"
+                    ]
+                },
+                {
+                    "resource": "aws_api_gateway_rest_api.main",
+                    "check_ids": [
+                        "CKV_AWS_237"
+                    ]
+                },
+                {
+                    "resource": "aws_api_gateway_stage.main",
+                    "check_ids": [
+                        "CKV2_AWS_29",
+                        "CKV2_AWS_4",
+                        "CKV2_AWS_51",
+                        "CKV_AWS_120",
+                        "CKV_AWS_73"
+                    ]
+                },
+                {
+                    "resource": "aws_cloudwatch_log_group.api_access",
+                    "check_ids": [
+                        "CKV_AWS_158",
+                        "CKV_AWS_338"
+                    ]
+                },
+                {
+                    "resource": "aws_cloudwatch_log_group.api_function",
+                    "check_ids": [
+                        "CKV_AWS_158",
+                        "CKV_AWS_338"
+                    ]
+                },
+                {
+                    "resource": "aws_lambda_function.api",
+                    "check_ids": [
+                        "CKV_AWS_116",
+                        "CKV_AWS_117",
+                        "CKV_AWS_173",
+                        "CKV_AWS_272",
+                        "CKV_AWS_50"
+                    ]
+                },
+                {
+                    "resource": "aws_sns_topic.alarms[0]",
+                    "check_ids": [
+                        "CKV_AWS_26"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/dev/chat.tf",
+            "findings": [
+                {
+                    "resource": "aws_dynamodb_table.chat_usage[0]",
+                    "check_ids": [
+                        "CKV_AWS_119",
+                        "CKV_AWS_28"
+                    ]
+                },
+                {
+                    "resource": "aws_dynamodb_table.tester_budget[0]",
+                    "check_ids": [
+                        "CKV_AWS_119",
+                        "CKV_AWS_28"
+                    ]
+                },
+                {
+                    "resource": "aws_dynamodb_table.usage_audit[0]",
+                    "check_ids": [
+                        "CKV_AWS_119",
+                        "CKV_AWS_28"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/dev/conversations.tf",
+            "findings": [
+                {
+                    "resource": "aws_api_gateway_method.conversations",
+                    "check_ids": [
+                        "CKV2_AWS_53"
+                    ]
+                },
+                {
+                    "resource": "aws_api_gateway_method.conversations_options",
+                    "check_ids": [
+                        "CKV2_AWS_53"
+                    ]
+                },
+                {
+                    "resource": "aws_cloudwatch_log_group.conversations[0]",
+                    "check_ids": [
+                        "CKV_AWS_158",
+                        "CKV_AWS_338"
+                    ]
+                },
+                {
+                    "resource": "aws_dynamodb_table.conversations[0]",
+                    "check_ids": [
+                        "CKV_AWS_119",
+                        "CKV_AWS_28"
+                    ]
+                },
+                {
+                    "resource": "aws_lambda_function.conversations[0]",
+                    "check_ids": [
+                        "CKV_AWS_115",
+                        "CKV_AWS_116",
+                        "CKV_AWS_117",
+                        "CKV_AWS_173",
+                        "CKV_AWS_272",
+                        "CKV_AWS_50"
+                    ]
+                },
+                {
+                    "resource": "aws_s3_bucket.conversations[0]",
+                    "check_ids": [
+                        "CKV2_AWS_6",
+                        "CKV2_AWS_61",
+                        "CKV2_AWS_62",
+                        "CKV_AWS_144",
+                        "CKV_AWS_145",
+                        "CKV_AWS_18",
+                        "CKV_AWS_21"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/dev/frontend.tf",
+            "findings": [
+                {
+                    "resource": "aws_cloudfront_distribution.site",
+                    "check_ids": [
+                        "CKV2_AWS_47",
+                        "CKV_AWS_310",
+                        "CKV_AWS_374",
+                        "CKV_AWS_86"
+                    ]
+                },
+                {
+                    "resource": "aws_s3_bucket.site",
+                    "check_ids": [
+                        "CKV2_AWS_61",
+                        "CKV2_AWS_62",
+                        "CKV_AWS_144",
+                        "CKV_AWS_145",
+                        "CKV_AWS_18",
+                        "CKV_AWS_21"
+                    ]
+                },
+                {
+                    "resource": "aws_wafv2_web_acl.site",
+                    "check_ids": [
+                        "CKV2_AWS_31",
+                        "CKV_AWS_192"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/dev/model-check.tf",
+            "findings": [
+                {
+                    "resource": "aws_cloudwatch_log_group.model_check[0]",
+                    "check_ids": [
+                        "CKV_AWS_158",
+                        "CKV_AWS_338"
+                    ]
+                },
+                {
+                    "resource": "aws_dynamodb_table.model_status[0]",
+                    "check_ids": [
+                        "CKV_AWS_119",
+                        "CKV_AWS_28"
+                    ]
+                },
+                {
+                    "resource": "aws_lambda_function.model_check[0]",
+                    "check_ids": [
+                        "CKV_AWS_115",
+                        "CKV_AWS_116",
+                        "CKV_AWS_117",
+                        "CKV_AWS_173",
+                        "CKV_AWS_272",
+                        "CKV_AWS_50"
+                    ]
+                },
+                {
+                    "resource": "aws_scheduler_schedule.model_check[0]",
+                    "check_ids": [
+                        "CKV_AWS_297"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/dev/pre-sign-up.tf",
+            "findings": [
+                {
+                    "resource": "aws_cloudwatch_log_group.pre_sign_up[0]",
+                    "check_ids": [
+                        "CKV_AWS_158",
+                        "CKV_AWS_338"
+                    ]
+                },
+                {
+                    "resource": "aws_lambda_function.pre_sign_up[0]",
+                    "check_ids": [
+                        "CKV_AWS_115",
+                        "CKV_AWS_116",
+                        "CKV_AWS_117",
+                        "CKV_AWS_173",
+                        "CKV_AWS_272",
+                        "CKV_AWS_50"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/dev/pre-token.tf",
+            "findings": [
+                {
+                    "resource": "aws_cloudwatch_log_group.pre_token[0]",
+                    "check_ids": [
+                        "CKV_AWS_158",
+                        "CKV_AWS_338"
+                    ]
+                },
+                {
+                    "resource": "aws_lambda_function.pre_token[0]",
+                    "check_ids": [
+                        "CKV_AWS_115",
+                        "CKV_AWS_116",
+                        "CKV_AWS_117",
+                        "CKV_AWS_173",
+                        "CKV_AWS_272",
+                        "CKV_AWS_50"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/pipeline/detection.tf",
+            "findings": [
+                {
+                    "resource": "aws_cloudtrail.account[0]",
+                    "check_ids": [
+                        "CKV2_AWS_10",
+                        "CKV_AWS_252",
+                        "CKV_AWS_35"
+                    ]
+                },
+                {
+                    "resource": "aws_s3_bucket.trail[0]",
+                    "check_ids": [
+                        "CKV2_AWS_6",
+                        "CKV2_AWS_61",
+                        "CKV2_AWS_62",
+                        "CKV_AWS_144",
+                        "CKV_AWS_145",
+                        "CKV_AWS_18",
+                        "CKV_AWS_21"
+                    ]
+                },
+                {
+                    "resource": "aws_s3_bucket_lifecycle_configuration.trail[0]",
+                    "check_ids": [
+                        "CKV_AWS_300"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/pipeline/main.tf",
+            "findings": [
+                {
+                    "resource": "aws_s3_bucket_lifecycle_configuration.state",
+                    "check_ids": [
+                        "CKV_AWS_300"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/tag-test/main.tf",
+            "findings": [
+                {
+                    "resource": "aws_cloudwatch_log_group.pre_token",
+                    "check_ids": [
+                        "CKV_AWS_158",
+                        "CKV_AWS_338"
+                    ]
+                },
+                {
+                    "resource": "aws_kms_key.test",
+                    "check_ids": [
+                        "CKV_AWS_7"
+                    ]
+                },
+                {
+                    "resource": "aws_lambda_function.pre_token",
+                    "check_ids": [
+                        "CKV_AWS_115",
+                        "CKV_AWS_116",
+                        "CKV_AWS_117",
+                        "CKV_AWS_272",
+                        "CKV_AWS_50"
+                    ]
+                },
+                {
+                    "resource": "aws_s3_bucket.test",
+                    "check_ids": [
+                        "CKV2_AWS_61",
+                        "CKV2_AWS_62",
+                        "CKV_AWS_144",
+                        "CKV_AWS_145",
+                        "CKV_AWS_18",
+                        "CKV_AWS_21"
+                    ]
+                }
+            ]
+        }
+    ]
+}
