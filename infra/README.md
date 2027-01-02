@@ -688,7 +688,7 @@ Set these in `dev/terraform.tfvars` (or `TF_VAR_*`) and apply. No code change is
 | `usage_audit_mode` | `metadata` | `strict` writes no usage record ([what is kept](../docs/data-kept.md)) |
 | `usage_audit_retention_days` | `90` | Days a per-reply usage record is kept; applies to new ones |
 
-Request rate is fixed in `api.tf`: one chat every 10 seconds (burst 3) on the live API and every 20 seconds (burst 2) on the local one. A reserved concurrency needs spare account concurrency: check `aws lambda get-account-settings` first.
+Request rate is fixed in `api.tf`: one chat every 10 seconds (burst 3) on the live API and every 20 seconds (burst 2) on the local one. [Comparing two models](../src/web/README.md#compare-two-models-199) sends two at once. A reserved concurrency needs spare account concurrency: check `aws lambda get-account-settings` first.
 
 ### Before the first apply
 
