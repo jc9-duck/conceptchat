@@ -46,6 +46,8 @@ credentials.json
 *.tfstate.*
 *.tfplan
 *.tfvars
+# #6: made-up values for the IaC scan.
+!.github/security/scan-placeholders.tfvars
 
 # #150: a deployer's own MCP servers.
 config/tools.local.json

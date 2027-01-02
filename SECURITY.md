@@ -57,7 +57,7 @@ With the CloudFront address instead of a custom domain, the site accepts TLS 1.0
 
 The APIs require TLS 1.2 or later. A live check on 2026-12-31 found that TLS 1.2 works and TLS 1.1 is refused ([#218](https://github.com/jc9-duck/conceptchat/issues/218)). The [security and IAM review](docs/security-review.md) lists what was checked from code and what still needs a live check.
 
-Not in place: dependency, secret, or infrastructure scanning in CI. [Deployment from GitHub Actions with OIDC](infra/pipeline/README.md) is built, off by default and not yet run.
+CI scans each pull request and `main`, and again weekly: Gitleaks over the history, CodeQL, `npm audit`, dependency review on pull requests, and Checkov on `infra/`, with [accepted findings](docs/security-review.md#scans-in-ci-6) listed one by one. A failing check blocks a merge only once it is made required in the branch protection. [Deployment from GitHub Actions with OIDC](infra/pipeline/README.md) is built, off by default and not yet run.
 
 ## Scope note
 

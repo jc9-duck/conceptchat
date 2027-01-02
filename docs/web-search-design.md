@@ -134,6 +134,7 @@ With web search on, a request that names a blocked site gets one short message, 
 | The user's **latest message** | The deployer's list, then the [check of the sites](#the-check-of-the-sites-245) | Refused before any model call, search, or approval prompt |
 | A **query the model wrote** | The deployer's list only. It is **never looked up** | Not offered for approval and not sent. The reply ends with the message |
 | A query approved before a deploy added the site | The deployer's list | Not sent; the model is told "Not run: this site is not allowed." |
+| A [title request](../src/api/src/chat/title.ts): the user's words, and the reply | As for the latest message; the reply is matched against the list only | Refused before any model call; the chat keeps the start of its first message as its title |
 
 - The message is `web_search_blocked_message`, by default "That site isn't allowed here, so I didn't search for it."
 - **A name is a dotted host name**, on its own or in an address: `example.com`, `https://www.example.com/a`. The part after `@` in an email address is left out. A listed domain covers the names under it.
@@ -145,7 +146,7 @@ With web search on, a request that names a blocked site gets one short message, 
 - **Saved conversations:** the message is a notice, not a reply, so it is not saved. A reopened conversation shows the request with no answer. The saved format is unchanged.
 - **Regenerate** asks again, and is refused again. A refusal never replaces an earlier reply.
 - Nothing is logged but `chat_refused: blocked_site`, without the name or the message.
-- The list is a file in the chat function's zip, written by `infra/dev`: 500 names do not fit in Lambda's 4 KB of settings. With search off, nothing is checked.
+- The list is a file in the chat function's zip, written by `infra/dev`: 500 names do not fit in Lambda's 4 KB of settings. With search off for the deployment, nothing is checked. A title request does not say whether its chat had search on, so while search is deployed on, titles are checked for every chat.
 
 ## The contract
 

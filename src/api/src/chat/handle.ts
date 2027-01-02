@@ -186,6 +186,20 @@ export async function handleChat(event: APIGatewayProxyEvent, deps: Deps): Promi
     if (isTitleRequest(event.body, event.isBase64Encoded)) {
       const wanted = readTitleRequest(event.body, event.isBase64Encoded)
       if (!wanted) return refuse(400, 'invalid_request')
+      // A blocked site is refused here too (#262). A title request does not say
+      // whether its chat was searching, so this applies while search is on at all.
+      // The reply is the model's words: matched against the list, never looked up.
+      const { tools } = deps
+      if (tools?.servers.some((server) => server.id === SEARCH_SERVER_ID)) {
+        const blocked = tools.blockedDomains ?? []
+        if (
+          listed(namedHosts(wanted.reply), blocked) ||
+          (await namesBlocked(wanted.user, blocked, tools.checkDomains))
+        ) {
+          console.warn('chat_refused: blocked_site')
+          return refuse(400, 'blocked_site')
+        }
+      }
       const { status, body } = await makeTitle(wanted, identity.sub, deps)
       const answer = open(status, 'application/json')
       answer.write(JSON.stringify(body))

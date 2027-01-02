@@ -772,12 +772,12 @@ resource "aws_api_gateway_method_response" "conversations_options" {
   http_method = aws_api_gateway_method.conversations_options[each.key].http_method
   status_code = "200"
 
-  response_parameters = {
+  response_parameters = merge({
     "method.response.header.Access-Control-Allow-Headers" = true
     "method.response.header.Access-Control-Allow-Methods" = true
     "method.response.header.Access-Control-Allow-Origin"  = true
     "method.response.header.Access-Control-Max-Age"       = true
-  }
+  }, { for name, value in local.api_security_headers : "method.response.header.${name}" => true })
 }
 
 resource "aws_api_gateway_integration_response" "conversations_options" {
@@ -788,12 +788,12 @@ resource "aws_api_gateway_integration_response" "conversations_options" {
   http_method = aws_api_gateway_method.conversations_options[each.key].http_method
   status_code = aws_api_gateway_method_response.conversations_options[each.key].status_code
 
-  response_parameters = {
+  response_parameters = merge({
     "method.response.header.Access-Control-Allow-Headers" = "'Authorization,Content-Type,X-Id-Token'"
     "method.response.header.Access-Control-Allow-Methods" = "'${join(",", local.conversation_paths[each.value.path])},OPTIONS'"
     "method.response.header.Access-Control-Allow-Origin"  = "'${local.api_origins[each.value.api]}'"
     "method.response.header.Access-Control-Max-Age"       = "'${local.preflight_max_age}'"
-  }
+  }, { for name, value in local.api_security_headers : "method.response.header.${name}" => "'${value}'" })
 
   depends_on = [aws_api_gateway_integration.conversations_options]
 }

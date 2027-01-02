@@ -1,0 +1,111 @@
+name: Security checks
+
+# #6: secret, dependency and IaC scanning. No secrets, AWS credentials, or
+# deployment. No path filter, so each job can be a required status check. CodeQL
+# is in codeql.yml. The weekly run reports advisories published since the last
+# change. Tool pins here are raised by hand: Dependabot updates only the actions.
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: '17 6 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    name: secret-scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history is scanned.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Gitleaks
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "${SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+
+      # --redact: this log is public.
+      - name: Scan the history
+        run: '"$RUNNER_TEMP/gitleaks" git --redact --no-banner .'
+
+  npm-audit:
+    name: npm-audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: src/web/.nvmrc
+          package-manager-cache: false
+
+      # Reads the lockfiles only: nothing is installed.
+      - name: Audit the web app
+        working-directory: src/web
+        run: npm audit
+
+      - name: Audit the API
+        if: ${{ !cancelled() }}
+        working-directory: src/api
+        run: npm audit
+
+  dependency-review:
+    name: dependency-review
+    # It compares a pull request with its base.
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Refuse newly added vulnerable dependencies
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: low
+          fail-on-scopes: runtime, development, unknown
+
+  iac-scan:
+    name: iac-scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # infra/.checkov.baseline holds the accepted findings, each for one check
+      # on one resource (docs/security-review.md says why). Anything else fails.
+      - name: Scan infra with Checkov 3.2.440
+        env:
+          IMAGE: bridgecrew/checkov:3.2.440@sha256:72ce33e5049ebaad6889047fb490a0ff7d10bfe2e8647e10ee31cc1a3dd97cda
+        run: |
+          docker run --rm --network none -v "$PWD:/repo:ro" -w /repo "$IMAGE" \
+            -d infra --framework terraform \
+            --var-file .github/security/scan-placeholders.tfvars \
+            --baseline infra/.checkov.baseline \
+            --download-external-modules false --skip-download --quiet --compact
