@@ -1,8 +1,35 @@
 {
     "failed_checks": [
         {
+            "file": "/bootstrap/main.tf",
+            "findings": [
+                {
+                    "resource": "aws_s3_bucket.state",
+                    "check_ids": [
+                        "CKV2_AWS_61",
+                        "CKV2_AWS_62",
+                        "CKV_AWS_144",
+                        "CKV_AWS_145",
+                        "CKV_AWS_18"
+                    ]
+                }
+            ]
+        },
+        {
             "file": "/dev/api.tf",
             "findings": [
+                {
+                    "resource": "aws_api_gateway_method.options",
+                    "check_ids": [
+                        "CKV2_AWS_53"
+                    ]
+                },
+                {
+                    "resource": "aws_api_gateway_method.route",
+                    "check_ids": [
+                        "CKV2_AWS_53"
+                    ]
+                },
                 {
                     "resource": "aws_api_gateway_method_settings.all",
                     "check_ids": [
@@ -30,6 +57,9 @@
                 {
                     "resource": "aws_api_gateway_stage.main",
                     "check_ids": [
+                        "CKV2_AWS_29",
+                        "CKV2_AWS_4",
+                        "CKV2_AWS_51",
                         "CKV_AWS_120",
                         "CKV_AWS_73"
                     ]
@@ -96,6 +126,18 @@
             "file": "/dev/conversations.tf",
             "findings": [
                 {
+                    "resource": "aws_api_gateway_method.conversations",
+                    "check_ids": [
+                        "CKV2_AWS_53"
+                    ]
+                },
+                {
+                    "resource": "aws_api_gateway_method.conversations_options",
+                    "check_ids": [
+                        "CKV2_AWS_53"
+                    ]
+                },
+                {
                     "resource": "aws_cloudwatch_log_group.conversations[0]",
                     "check_ids": [
                         "CKV_AWS_158",
@@ -119,6 +161,18 @@
                         "CKV_AWS_272",
                         "CKV_AWS_50"
                     ]
+                },
+                {
+                    "resource": "aws_s3_bucket.conversations[0]",
+                    "check_ids": [
+                        "CKV2_AWS_6",
+                        "CKV2_AWS_61",
+                        "CKV2_AWS_62",
+                        "CKV_AWS_144",
+                        "CKV_AWS_145",
+                        "CKV_AWS_18",
+                        "CKV_AWS_21"
+                    ]
                 }
             ]
         },
@@ -128,14 +182,27 @@
                 {
                     "resource": "aws_cloudfront_distribution.site",
                     "check_ids": [
+                        "CKV2_AWS_47",
                         "CKV_AWS_310",
                         "CKV_AWS_374",
                         "CKV_AWS_86"
                     ]
                 },
                 {
+                    "resource": "aws_s3_bucket.site",
+                    "check_ids": [
+                        "CKV2_AWS_61",
+                        "CKV2_AWS_62",
+                        "CKV_AWS_144",
+                        "CKV_AWS_145",
+                        "CKV_AWS_18",
+                        "CKV_AWS_21"
+                    ]
+                },
+                {
                     "resource": "aws_wafv2_web_acl.site",
                     "check_ids": [
+                        "CKV2_AWS_31",
                         "CKV_AWS_192"
                     ]
                 }
@@ -229,8 +296,21 @@
                 {
                     "resource": "aws_cloudtrail.account[0]",
                     "check_ids": [
+                        "CKV2_AWS_10",
                         "CKV_AWS_252",
                         "CKV_AWS_35"
+                    ]
+                },
+                {
+                    "resource": "aws_s3_bucket.trail[0]",
+                    "check_ids": [
+                        "CKV2_AWS_6",
+                        "CKV2_AWS_61",
+                        "CKV2_AWS_62",
+                        "CKV_AWS_144",
+                        "CKV_AWS_145",
+                        "CKV_AWS_18",
+                        "CKV_AWS_21"
                     ]
                 },
                 {
@@ -276,6 +356,17 @@
                         "CKV_AWS_117",
                         "CKV_AWS_272",
                         "CKV_AWS_50"
+                    ]
+                },
+                {
+                    "resource": "aws_s3_bucket.test",
+                    "check_ids": [
+                        "CKV2_AWS_61",
+                        "CKV2_AWS_62",
+                        "CKV_AWS_144",
+                        "CKV_AWS_145",
+                        "CKV_AWS_18",
+                        "CKV_AWS_21"
                     ]
                 }
             ]

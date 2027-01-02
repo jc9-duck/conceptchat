@@ -115,7 +115,7 @@ Added on 2027-01-01. Each runs on pull requests to `main`, on `main`, and weekly
 | `secret-scan`: Gitleaks 8.30.1 | A recognised secret anywhere in the history |
 | `codeql (javascript-typescript)` and `codeql (actions)` | Any result of CodeQL's default queries |
 | `npm-audit` | A known advisory, of any severity, in `src/web` or `src/api` |
-| `dependency-review` (pull requests only) | A pull request that adds a vulnerable dependency |
+| `dependency-review` (pull requests only) | A pull request that adds a vulnerable dependency. **Skipped with a warning while the repository's dependency graph is off**, as it was on 2027-01-01 |
 | `iac-scan`: Checkov 3.2.440 on `infra/` | A failed check that is not in [`infra/.checkov.baseline`](../infra/.checkov.baseline) |
 
 The baseline names each accepted check on each resource, so the same finding on a new resource fails. It is scanned with [made-up values](../.github/security/scan-placeholders.tfvars) that turn the optional parts on. The table above gives the reasons; these are the findings it did not cover, all in code that the owner applies by hand:
@@ -124,6 +124,12 @@ The baseline names each accepted check on each resource, so the same finding on 
 | --- | --- |
 | The pipeline's CloudTrail trail and its bucket: no customer-managed key, no SNS topic (CKV_AWS_35, 252) | The key is a fixed monthly cost. Refusals and uses of the deploy roles already send email |
 | No rule to abort unfinished uploads on the state and trail buckets (CKV_AWS_300) | Only the account's own services and owner write to them. Worth adding with the next change to those files |
+| False positives on the saved-conversations and trail buckets: no public access block, versioning or lifecycle rule (CKV2_AWS_6, CKV_AWS_21, CKV2_AWS_61) | Checkov does not follow resources made with `count`. The public access blocks and lifecycle rules exist, and the conversations bucket is versioned. The trail bucket is not versioned: its logs expire after 90 days |
+| No lifecycle rule on the site, state and test buckets; no event notifications, access logging, cross-region replication or default KMS key on any bucket (CKV2_AWS_61, 62, CKV_AWS_18, 144, 145) | Nothing on those three needs expiring that a rule would not also risk; the rest is more cost or data, as above. Each user's saved objects must use their own KMS key by bucket policy |
+| No request validation on API methods (CKV2_AWS_53) | The functions validate every request, with tests |
+| No firewall, client certificate or execution logging on the APIs (CKV2_AWS_29, 51, 4) | A firewall is a fixed cost; the back ends are Lambda functions, which take no client certificate; execution logs can hold request data |
+| No firewall logging, and no Log4j rule (CKV2_AWS_31, 47) | Cost and more stored data; static files and no Java |
+| The CloudTrail trail does not also send to CloudWatch Logs (CKV2_AWS_10) | More stored data and cost |
 
 Gitleaks and Checkov versions are raised by hand. Trivy is not run in CI: it skipped the API functions, which Checkov reads.
 

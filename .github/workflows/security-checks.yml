@@ -82,7 +82,25 @@ jobs:
         with:
           persist-credentials: false
 
+      # GitHub refuses the comparison while the repository's dependency graph is
+      # off. That alone is skipped, with a warning; npm-audit still runs.
+      - name: Check that the dependency graph is on
+        id: graph
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          status="$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/dependency-graph/compare/$BASE_SHA...$HEAD_SHA")"
+          case "$status" in
+            200) echo 'on=true' >>"$GITHUB_OUTPUT" ;;
+            403 | 404) echo '::warning::Dependency review was SKIPPED: turn on the dependency graph in the repository settings.' ;;
+            *) echo "GitHub answered $status"; exit 1 ;;
+          esac
+
       - name: Refuse newly added vulnerable dependencies
+        if: ${{ steps.graph.outputs.on == 'true' }}
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: low
