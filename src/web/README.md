@@ -165,6 +165,20 @@ With a tool on, the approval request warns that what you approve can include mem
 
 When `GET /models` includes a `budget` (#228), a line above **Usage and estimated cost** says what is left, rounded down to a cent, and it is read again after each reply. A message there is not enough left for is refused and says so. An exempt account shows no line.
 
+### Compare two models (#199)
+
+**Compare two models**, at the foot of the model list, asks for the second model; its effort level is set in the same list. The button then names both, such as *A vs B*, and **✕** beside it turns compare off. Nothing is sent by turning it on, and a line over the message box says what it costs before you send.
+
+Each message is then two ordinary chat requests sent at once, with the same earlier messages ([`store.ts`](src/chat/store.ts), [`Compare.tsx`](src/components/Compare.tsx)). There is no new route: the server checks, [caps](../api/README.md#chat), [budgets](#spending-budget), and records each one as any other. So each message **counts as two chats**. With room for only one, one reply arrives and the other says why not. The app is not told how many chats are left, so it cannot say beforehand which it will be.
+
+- **Tools and web search are off**, so that neither reply can wait for an approval. Your switches come back once compare is off. Memories, custom instructions, and the project are used as for any chat.
+- The replies are side by side with a line between them. Where there is no room, as on a phone, the first is **above** the second.
+- **Nothing more can be sent until you pick.** **Continue with this one** works once both have ended. The reply you pick becomes the turn, its model becomes the chosen one, and compare turns off. The other is dropped: it is not sent later, shown again, or saved. Its usage stays in this tab's total, because it was billed.
+- A reply that failed, was stopped, or is empty has **Try again**, which is one more chat. **Discard both** puts your message back in the box. **Stop** stops both.
+- **Nothing is saved until you pick.** With Zero Data Retention Off, your message and the picked reply are saved then. With it On, neither is. A reload, **New chat**, or opening a saved chat discards both replies, and turns compare off.
+
+The live API allows a burst of 3 chat requests, refilled at one every 10 seconds (8 with tools or web search on), and the local one 2. A comparison uses 2, so sending again at once can answer "Too many messages". Screenshots, with made-up data: [side by side](../../docs/images/compare/desktop-compare.png), [dark](../../docs/images/compare/desktop-compare-dark.png), [the picker](../../docs/images/compare/desktop-picker.png), [before sending](../../docs/images/compare/desktop-before.png), and on a phone [the picker](../../docs/images/compare/phone-picker.png), [the replies](../../docs/images/compare/phone-compare.png), [dark](../../docs/images/compare/phone-compare-dark.png), and [below them](../../docs/images/compare/phone-compare-end.png).
+
 ### Editing a message (#60)
 
 **Edit** on any of your messages opens its text. **Send edit** (or Enter) asks for a new reply to the new wording; **Cancel** or Escape changes nothing. Only what came before the message is sent with it. It is a new chat request, so it counts toward the [cap](../api/README.md#chat) and the spending budget.

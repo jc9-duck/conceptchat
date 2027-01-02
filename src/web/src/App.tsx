@@ -11,6 +11,7 @@ import { DetailsButton, PrivacyButton, SearchButton } from './components/DockBut
 import { InstructionsButton, InstructionsPanel } from './components/Instructions'
 import { useSideMenu } from './components/menu'
 import { useClosePanel, type Panel } from './components/panels'
+import { CompareNote } from './components/Compare'
 import { MemoryButton, MemoryPanel } from './components/Memory'
 import { MenuSection } from './components/MenuSection'
 import { ModelPicker } from './components/ModelPicker'
@@ -90,7 +91,7 @@ export function App({
   // One panel over the message box at a time (#263).
   const [panel, setPanel] = useState<Panel | null>(null)
   const [seen, setSeen] = useState<Partial<Record<Panel, boolean>>>({})
-  const { runtime, store, state, api, edit } = useChatRuntime(
+  const { runtime, store, state, api, edit, discard } = useChatRuntime(
     apiUrl,
     account.getAccessToken,
     account.getIdToken,
@@ -282,17 +283,28 @@ export function App({
           <main className="main">
             <Thread
               onRemember={apiUrl && state.memories.error !== 'saving_unavailable' ? openMemory : undefined}
+              compare={{
+                running: state.running,
+                onPick: store.pick,
+                onRetry: (replyId) => void store.retrySide(replyId),
+                onDiscard: discard,
+              }}
               controls={
                 <>
                   <ModelPicker store={store} state={state} />
-                  <ToolMenu store={store} state={state} />
-                  <SearchButton
-                    store={store}
-                    state={state}
-                    open={panel === 'search'}
-                    seen={!!seen.search}
-                    onPress={() => press('search')}
-                  />
+                  {/* Tools and web search are off while comparing (#199). */}
+                  {!state.compare && (
+                    <>
+                      <ToolMenu store={store} state={state} />
+                      <SearchButton
+                        store={store}
+                        state={state}
+                        open={panel === 'search'}
+                        seen={!!seen.search}
+                        onPress={() => press('search')}
+                      />
+                    </>
+                  )}
                   <PrivacyButton
                     store={store}
                     state={state}
@@ -311,7 +323,8 @@ export function App({
               above={
                 <>
                   <ProjectLine state={state} onShow={(id) => show('projects', { id })} />
-                  <SearchPanel store={store} state={state} open={panel === 'search'} />
+                  <CompareNote state={state} />
+                  <SearchPanel store={store} state={state} open={panel === 'search' && !state.compare} />
                   <Retention store={store} state={state} open={panel === 'privacy'} />
                   <div className={panel === 'details' ? 'panel' : undefined} hidden={panel !== 'details'}>
                     <BudgetLeft budget={state.offer.budget} />

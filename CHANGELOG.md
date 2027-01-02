@@ -12,6 +12,7 @@ The first release. Everything before it was `0.y.z`. What is proven to work live
 - Google sign-in through Cognito, limited to an allowlist. Sign in with Apple is defined and off.
 - Invited users can save conversations and use memory at their first sign-in.
 - Saving conversations by choice, behind a Zero Data Retention switch, under a KMS key for each user.
+- Comparing two models side by side on one message, then continuing with the reply you pick.
 - Titles for saved conversations, which you can rename.
 - Search of saved conversations in the browser, and archiving and restoring them.
 - Export of saved conversations as Markdown or JSON.

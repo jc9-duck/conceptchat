@@ -19,6 +19,7 @@ It is a proof of concept: an individual’s project for learning and demonstrati
 
 - Chat with replies that stream in. Pick a model, and an effort level where it has one. Stop, copy, or ask for the last reply again.
 - Edit an earlier message and send it again. The earlier version stays one click away.
+- Compare two models: send one message to both, read the replies side by side, and continue with the one you pick.
 - Save the chats you choose, then rename, search, archive, or export them.
 - Keep memories you write yourself, set how replies should be written, and group saved chats into projects.
 - Use tools and web search, where whoever runs the copy has turned them on.
@@ -47,7 +48,7 @@ Only accounts that whoever runs this copy has approved. There is no public sign-
 
 - Only open-weight models, meaning the model itself can be downloaded. That is not always open source: some licenses restrict use.
 - Models are found and tested automatically on Amazon Bedrock. Expensive ones are left out, and their licenses and data terms have not been reviewed one by one.
-- Everyone shares a limit of 100 chats a day and 2,000 a month (UTC), and each account has a one-time spending budget. Whoever runs this copy can change both. Approving a tool call or search uses one more chat, and so does naming a newly saved conversation. Searches have their own limits.
+- Everyone shares a limit of 100 chats a day and 2,000 a month (UTC), and each account has a one-time spending budget. Whoever runs this copy can change both. Approving a tool call or search uses one more chat, and so does naming a newly saved conversation. Each message sent while comparing uses two. Searches have their own limits.
 - Running your own copy can cost you money, and these limits are not a cap on your AWS bill.
 - Models and other third-party parts have their own license terms.
 

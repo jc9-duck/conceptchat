@@ -49,7 +49,8 @@ function describe(state: Snapshot): string {
     }
     return `${what} ${REASONS[problem.code]}`
   }
-  if (matches) return running ? 'Saved so far. This reply is saved when it ends.' : 'Saved.'
+  // A reply being compared (#199) is saved only if it is picked, not when it ends.
+  if (matches) return running && !state.comparison ? 'Saved so far. This reply is saved when it ends.' : 'Saved.'
   if (saved !== null) return 'The latest messages are not saved yet.'
   return 'Not saved yet. It is saved as you chat.'
 }

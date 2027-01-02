@@ -1,5 +1,6 @@
 import { ActionBarPrimitive, AuiIf, MessagePrimitive, ThreadPrimitive } from '@assistant-ui/react'
 import type { ReactNode } from 'react'
+import { CompareReplies, Missed, type CompareActions } from './Compare'
 import { Composer } from './Composer'
 import { CopyButton } from './CopyButton'
 import { Markdown } from './Markdown'
@@ -13,6 +14,7 @@ import type { Approval } from '../chat/history'
 import { searchesOf, sourcesText } from '../chat/sources'
 import type { Decision, ToolStep } from '../chat/tools'
 import type { Spend } from '../chat/usage'
+import type { Comparison } from '../chat/store'
 
 export interface ToolActions {
   serverName: (id: string) => string
@@ -31,12 +33,14 @@ export function Thread({
   tools,
   edits,
   onRemember,
+  compare,
 }: {
   controls: ReactNode
   above: ReactNode
   below: ReactNode
   tools: ToolActions
   edits: EditActions
+  compare: CompareActions
   /** Present where memory is available (#165). Offered on the user's own messages only. */
   onRemember?: (text: string) => void
 }) {
@@ -60,7 +64,8 @@ export function Thread({
       >
         <ThreadPrimitive.Messages>
           {({ message }) => {
-            const { notice, waiting, usage, steps, tail = '', approval, memories, memoryMissed, instructionsMissed, projectMissed, unlinked, free, version } = message.metadata.custom as {
+            const { comparison, notice, waiting, usage, steps, tail = '', approval, memories, memoryMissed, instructionsMissed, projectMissed, unlinked, free, version } = message.metadata.custom as {
+              comparison?: Comparison
               version?: Version
               notice?: string
               waiting?: boolean
@@ -76,6 +81,7 @@ export function Thread({
               free?: boolean
             }
             const text = message.content.map((part) => (part.type === 'text' ? part.text : '')).join('')
+            if (comparison) return <CompareReplies comparison={comparison} actions={compare} />
             const reply = message.role === 'assistant'
             const arriving = reply && message.status?.type === 'running'
             const searches = searchesOf(steps ?? [])
@@ -111,21 +117,7 @@ export function Thread({
                     {notice}
                   </p>
                 )}
-                {memoryMissed && (
-                  <p className="message-status" role="alert">
-                    Some or all of your memories couldn't be read, so this reply didn't use them.
-                  </p>
-                )}
-                {instructionsMissed && (
-                  <p className="message-status" role="alert">
-                    Your custom instructions couldn't be read, so this reply didn't use them.
-                    </p>
-                  )}
-                {projectMissed && (
-                  <p className="message-status" role="alert">
-                    This project’s instructions couldn't be read, so this reply didn't use them.
-                  </p>
-                )}
+                <Missed memory={memoryMissed} instructions={instructionsMissed} project={projectMissed} />
                 {reply && !arriving && !approval && !free && <ReplyUsage usage={usage} memories={memories} />}
                 {reply && !arriving && !approval && (
                   <div className="message-actions">

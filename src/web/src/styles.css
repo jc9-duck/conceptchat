@@ -1649,3 +1649,96 @@ a.source-address {
   opacity: 0.4;
   cursor: default;
 }
+
+/* #199: one message, two models. */
+.compare-off {
+  flex: none;
+}
+
+.model-menu-title {
+  margin: 0;
+  padding: 0.375rem 0.5rem;
+  font-weight: 600;
+}
+
+.model-compare {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.model-compare p {
+  margin: 0;
+  padding: 0;
+}
+
+.compare-note {
+  margin: 0 0 0.375rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.message.compare {
+  container-type: inline-size;
+}
+
+/* Both names are shown, on two lines where one is too short. */
+.model-button.comparing {
+  height: auto; /* over .model-select's fixed height */
+  white-space: normal;
+}
+
+.compare-sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.compare-side {
+  min-width: 0;
+}
+
+.compare-side + .compare-side {
+  margin-left: 1rem;
+  padding-left: 1rem;
+  border-left: 1px solid var(--muted);
+}
+
+.compare-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.compare-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+/* On a phone, or beside an open menu: one above the other. */
+@container (max-width: 36rem) {
+  .compare-sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .compare-side + .compare-side {
+    margin: 0.75rem 0 0;
+    padding: 0.75rem 0 0;
+    border-top: 1px solid var(--muted);
+    border-left: 0;
+  }
+}
+
+/* The list sits inside the first field, whose own label a phone hides. */
+.model-field .model-compare .model-label {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+}

@@ -4,9 +4,12 @@ import { createConversationsApi } from '../conversations/api'
 import { fetchAvailability, type Availability } from './availability'
 import { unlinkAfterTools, versionOf, type ChatMessage } from './history'
 import { tailOf } from './saved-parts'
-import { createChatStore, hasUnsaved } from './store'
+import { createChatStore, hasUnsaved, type Comparison } from './store'
 
-const convertMessage = (message: ChatMessage): ThreadMessageLike => ({
+/** Stands in the thread for the two replies being compared (#199). */
+type Shown = ChatMessage & { comparison?: Comparison; comparing?: boolean }
+
+const convertMessage = (message: Shown): ThreadMessageLike => ({
   id: message.id,
   role: message.role,
   content: [{ type: 'text', text: message.text }],
@@ -20,10 +23,13 @@ const convertMessage = (message: ChatMessage): ThreadMessageLike => ({
       },
     },
   }),
+  // The message being compared is not yet in the conversation, so it cannot be edited.
+  ...(message.role === 'user' && message.comparing && { metadata: { custom: { comparing: true } } }),
   ...(message.role === 'assistant' && {
     status: message.pending ? { type: 'running' } : { type: 'complete', reason: 'stop' },
     metadata: {
       custom: {
+        comparison: message.comparison,
         notice: message.notice,
         free: message.free,
         usage: message.approval ? undefined : message.usage,
@@ -90,12 +96,26 @@ export function useChatRuntime(
     return () => window.removeEventListener('beforeunload', warn)
   }, [unsaved])
 
-  const messages = useMemo(() => unlinkAfterTools(state.messages), [state.messages])
+  const { comparison } = state
+  const messages = useMemo(() => {
+    const held: Shown[] = unlinkAfterTools(state.messages)
+    if (!comparison) return held
+    const replies: Shown = {
+      id: 'comparison',
+      role: 'assistant',
+      text: '',
+      pending: comparison.sides.some(({ reply }) => reply.pending),
+      comparison,
+    }
+    return [...held, { ...comparison.message, comparing: true }, replies]
+  }, [state.messages, comparison])
   const runtime = useExternalStoreRuntime({
     messages,
     convertMessage,
     isRunning: state.running,
     isDisabled: state.busy === 'opening' || !state.choice.model,
+    // Typing is still possible; sending waits for a pick (#199).
+    isSendDisabled: comparison !== null,
     onNew: (message) => {
       const text = message.content.map((part) => (part.type === 'text' ? part.text : '')).join('')
       if (apiUrl && state.memories.error !== 'saving_unavailable') onSend?.(text)
@@ -111,5 +131,14 @@ export function useChatRuntime(
     void store.edit(messageId, text)
   }
 
-  return { runtime, store, state, api, edit }
+  /** Drops both replies and puts the message back in the box, if the box is empty. */
+  const discard = () => {
+    const text = store.discardComparison()
+    if (text === null) return
+    const { composer } = runtime.thread
+    if (!composer.getState().text) composer.setText(text)
+    document.getElementById('composer-input')?.focus()
+  }
+
+  return { runtime, store, state, api, edit, discard }
 }

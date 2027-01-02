@@ -22,6 +22,7 @@ It is a proof of concept: an individual’s project for learning and demonstrati
 
 - Chat with replies that stream in. Pick a model, and an effort level where it has one. Stop, copy, or ask for the last reply again.
 - Edit an earlier message and send it again. The earlier version stays one click away.
+- Compare two models: send one message to both, read the replies side by side, and continue with the one you pick.
 - Save the chats you choose, then rename, search, archive, or export them.
 - Keep memories you write yourself, set how replies should be written, and group saved chats into projects.
 - Use tools and web search, where whoever runs the copy has turned them on.
@@ -50,7 +51,7 @@ Only accounts that whoever runs this copy has approved. There is no public sign-
 
 - Only open-weight models, meaning the model itself can be downloaded. That is not always open source: some licenses restrict use.
 - Models are found and tested automatically on Amazon Bedrock. Expensive ones are left out, and their licenses and data terms have not been reviewed one by one.
-- Everyone shares a limit of 100 chats a day and 2,000 a month (UTC), and each account has a one-time spending budget. Whoever runs this copy can change both. Approving a tool call or search uses one more chat, and so does naming a newly saved conversation. Searches have their own limits.
+- Everyone shares a limit of 100 chats a day and 2,000 a month (UTC), and each account has a one-time spending budget. Whoever runs this copy can change both. Approving a tool call or search uses one more chat, and so does naming a newly saved conversation. Each message sent while comparing uses two. Searches have their own limits.
 - Running your own copy can cost you money, and these limits are not a cap on your AWS bill.
 - Models and other third-party parts have their own license terms.
 
@@ -156,6 +157,7 @@ The first release is intentionally bounded: responsive text chat for a few appro
 | [Discovery of open-weight models](config/README.md#which-models-are-offered), with no hand-picked list (#162, #171), grouped by publisher | Deployed. The check offers 6 models (2027-01-01); Bedrock marks the other 10 of the 16 found on 2026-12-28 Legacy |
 | Markdown rendering, copy, last-reply regeneration, and [light and dark mode](src/web/README.md#light-and-dark-257) | Deployed |
 | [Syntax highlighting and the language name](src/web/README.md#code-blocks-31) on code blocks in replies (#31) | Built, not deployed. Automated tests and local screenshots |
+| [Comparing two models](src/web/README.md#compare-two-models-199) side by side (#199) | Built; not deployed. Automated tests only |
 | [Editing a message](src/web/README.md#editing-a-message-60), keeping earlier versions (#60) | Deployed on 2027-01-01 (version 0.59.1). No feature-by-feature test is recorded |
 | [Main page](src/web/README.md#main-page-283) for signed-out visitors, with the architecture diagram (#283, #289), built from [docs/about.md](docs/about.md) (#291) | Deployed on 2026-12-31 |
 | Keyboard focus, phone layout and target size fixes (#39) | Deployed on 2026-12-31, and those for Rename, Move, export and the privacy button's name on 2027-01-01 (version 0.59.1). Real phone, screen reader, Safari and Edge checks are [not done](https://github.com/jc9-duck/conceptchat/issues/39) |
