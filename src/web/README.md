@@ -42,7 +42,7 @@ One conversation at a time, held in memory: a reload, **New chat**, or signing o
 
 **Regenerate** asks again for the latest reply, without repeating your message. It is a new chat request, so it counts toward the [cap](../api/README.md#chat). The new reply replaces the old one only if it completes; if it is stopped or fails, the old one stays. A saved conversation then saves the new reply. The old one is not shown again, but like every earlier save it stays in the stored [versions](../../docs/adr/0001-zero-data-retention.md) until the conversation is deleted.
 
-Replies are rendered as markdown ([`Markdown.tsx`](src/components/Markdown.tsx)), with tables and code blocks but no syntax highlighting (#31). Your own messages are plain text. A reply is untrusted:
+Replies are rendered as markdown ([`Markdown.tsx`](src/components/Markdown.tsx)), with tables and code blocks ([highlighted](#code-blocks-31)). Your own messages are plain text. A reply is untrusted:
 
 - No HTML is created from it. Raw HTML shows as text.
 - Images are never loaded, so a reply cannot make the browser call another site by itself.
@@ -50,6 +50,25 @@ Replies are rendered as markdown ([`Markdown.tsx`](src/components/Markdown.tsx))
 - The Content Security Policy allows the [profile picture's](#profile-picture-202) host, so these rules in the app, not the policy, are what keep a reply or tool result from loading an image from it.
 
 It uses [`react-markdown`](https://github.com/remarkjs/react-markdown), which builds React elements rather than HTML strings, and [`remark-gfm`](https://github.com/remarkjs/remark-gfm) for tables, both MIT. Errors are shown as fixed messages ([`client.ts`](src/chat/client.ts)), never as server or model text. Without `VITE_API_URL`, sending a message says chat isn't set up.
+
+### Code blocks (#31)
+
+A code block shows the language its fence names, above the code and beside **Copy code**, which copies the code alone. The code is colored for Bash and shell sessions, C, C++, C#, CSS, diff, Dockerfile, Go, HTML and XML, INI and TOML, Java, JavaScript, JSON, Kotlin, Markdown, PHP, Python, Ruby, Rust, SQL, Swift, TypeScript and YAML, under their usual short names too.
+
+- **Plain:** a block with no language, or another one (nothing is guessed); one longer than 10,000 characters; and a block that once took over 100 ms, because odd input can slow a grammar badly. A first, single pause of up to about a second is still possible with such input.
+- **Download:** the highlighter is a separate file of this site, 109 KB (37 KB gzipped), fetched the first time a reply holds a named block. The main script and styles grew by about 1.4 KB gzipped. Until it arrives, and if it cannot be fetched, the code is plain.
+- **Safety:** [`highlighter.ts`](src/highlight/highlighter.ts) returns a tree that becomes `span` elements with a class and text, so no HTML is set and the Content Security Policy is unchanged. It uses [`lowlight`](https://github.com/wooorm/lowlight) (MIT) and [`highlight.js`](https://github.com/highlightjs/highlight.js) (BSD-3-Clause).
+
+Made-up data, from a local production build of the reply component alone, served with the site's Content Security Policy (not the deployed site):
+
+| | Light | Dark |
+| --- | --- | --- |
+| Computer | ![Highlighted code, light](../../docs/images/code/desktop-light.png) | ![Highlighted code, dark](../../docs/images/code/desktop-dark.png) |
+| Phone width | ![Highlighted code on a phone, light](../../docs/images/code/phone-light.png) | ![Highlighted code on a phone, dark](../../docs/images/code/phone-dark.png) |
+
+A reply still streaming, its block not yet closed:
+
+![A partly written SQL block](../../docs/images/code/phone-streaming.png)
 
 ### Tools
 

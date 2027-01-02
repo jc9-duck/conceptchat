@@ -169,7 +169,7 @@ One record per reply and a running total per user, without content, written by t
 
 | Threat | What stops it today | What does not | Tested |
 | --- | --- | --- | --- |
-| Model output runs script or loads content | No raw HTML, no images, only `http`, `https` and `mailto` links (`Markdown.tsx`, `polish.test.tsx`, `avatar.test.tsx`) | | **Code** (#178) |
+| Model output runs script or loads content | No raw HTML, no images, only `http`, `https` and `mailto` links; highlighted code is `span` elements and text, never HTML (`Markdown.tsx`, `polish.test.tsx`, `avatar.test.tsx`, `highlight.test.tsx`) | | **Code** (#178) |
 | Model output misleads the reader | Links open in a new tab and show their address on hover; in some replies they are written out instead ([tools](#tools), [memory](#memory)) | A reply can still contain a convincing false link, fake instructions or harmful code. A link's address can carry text from the chat if clicked | **No** |
 | Injected script steals a session | Strict Content Security Policy; access and ID tokens in memory only (`security-headers.js`, `session.ts`) | The refresh token is in `sessionStorage`. Script running in the page could read it and act as the user: saved data, memories and tool approvals included. Error responses from CloudFront lack the policy | Policy **Live** on 2026-12-24, before #202 changed it; no test (#178) |
 | The site is framed, downgraded or its files read directly | Frame and transport headers; private bucket behind CloudFront (`frontend.tf`) | On the CloudFront address, TLS 1.0 is accepted | Custom domain **Live**. The other mode never deployed |

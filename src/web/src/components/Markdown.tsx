@@ -5,6 +5,7 @@
 import { Component, memo, useId, useRef, type ComponentProps, type ReactNode } from 'react'
 import ReactMarkdown, { type Components, type ExtraProps } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { useHighlighted } from '../highlight/useHighlighted'
 import { CopyButton } from './CopyButton'
 
 /** An element's own props, without the syntax node react-markdown adds. */
@@ -17,13 +18,30 @@ function plain<P extends ExtraProps>(props: P) {
 const SAFE_URL = /^(https?:\/\/|mailto:)/i
 const safeUrl = (url: string) => (SAFE_URL.test(url) ? url : '')
 
-function CodeBlock(props: ComponentProps<'pre'> & ExtraProps) {
-  const code = useRef<HTMLPreElement>(null)
+/**
+ * The language a fence names, or '' for none. A name the model made up is shown
+ * only if it is short and plain.
+ */
+const LANGUAGE = /^language-([a-z0-9+#.-]{1,20})$/i
+
+function CodeBlock({ node, children, ...props }: ComponentProps<'pre'> & ExtraProps) {
+  const block = useRef<HTMLPreElement>(null)
+  // Markdown puts one code element in a pre: its class names the language.
+  const code = node?.children[0]?.type === 'element' ? node.children[0] : undefined
+  const classes = code?.properties.className
+  const language = (Array.isArray(classes) && LANGUAGE.exec(String(classes[0]))?.[1]) || ''
+  const text = code?.children[0]?.type === 'text' ? code.children[0].value : ''
+  const highlighted = useHighlighted(language.toLowerCase(), text)
   return (
     <div className="code-block">
-      <CopyButton label="Copy code" getText={() => (code.current?.textContent ?? '').replace(/\n$/, '')} />
+      <div className="code-header">
+        <span className="code-language">{language}</span>
+        <CopyButton label="Copy code" getText={() => (block.current?.textContent ?? '').replace(/\n$/, '')} />
+      </div>
       {/* Focusable so keyboard users can scroll long lines. */}
-      <pre {...plain(props)} ref={code} tabIndex={0} />
+      <pre {...props} ref={block} tabIndex={0}>
+        {highlighted ? <code>{highlighted}</code> : children}
+      </pre>
     </div>
   )
 }
