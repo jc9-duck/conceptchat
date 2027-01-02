@@ -33,6 +33,8 @@ export function UserMessage({
 }) {
   const running = useAuiState((state) => state.thread.isRunning)
   const disabled = useAuiState((state) => state.thread.isDisabled)
+  // Asked of two models and not yet picked (#199): not yet in the conversation.
+  const comparing = useAuiState((state) => state.message.metadata.custom.comparing === true)
   /** The new wording while the message is being edited, else null. */
   const [draft, setDraft] = useState<string | null>(null)
   const editButton = useRef<HTMLButtonElement>(null)
@@ -117,7 +119,7 @@ export function UserMessage({
             Add to memory
           </button>
         )}
-        {!running && (
+        {!running && !comparing && (
           <button
             ref={editButton}
             type="button"

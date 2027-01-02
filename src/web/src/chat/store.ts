@@ -85,6 +85,24 @@ export const instructionsOn = ({ value, maxChars }: CustomInstructions) =>
     value?.verified && value.enabled && value.text !== null && value.text.length + value.about.length <= (maxChars ?? Infinity),
   )
 
+/**
+ * One message asked of two models (#199). Held only in this tab: nothing in it
+ * is saved, and it joins the conversation only when the user picks a reply.
+ */
+export interface Comparison {
+  message: ChatMessage
+  turns: Approval['turns']
+  /** As for a normal chat, when it was sent. */
+  memory: boolean
+  project?: string
+  sides: [Side, Side]
+}
+
+export interface Side {
+  choice: Choice
+  reply: ChatMessage
+}
+
 export interface Snapshot {
   offer: Offer
   memories: Memories
@@ -99,6 +117,10 @@ export interface Snapshot {
   session: string
   /** The model for the next reply. Kept across conversations; never saved. */
   choice: Choice
+  /** While compare is on (#199): the second model. Off for each new conversation. */
+  compare: Choice | null
+  /** Two replies waiting for the user to pick one. */
+  comparison: Comparison | null
   /** MCP servers on for this conversation, and web search. All off for each new one. */
   tools: string[]
   /** The ID of the project this chat is in (#284). It may since be deleted. */
@@ -129,9 +151,9 @@ export interface Snapshot {
 export const canSearch = ({ offer, choice }: Pick<Snapshot, 'offer' | 'choice'>) =>
   Boolean(offer.webSearch && offer.models.find((model) => model.id === choice.model)?.tools)
 
-/** True if the next message is sent with web search on. */
-export const searchOn = (state: Pick<Snapshot, 'offer' | 'choice' | 'tools'>) =>
-  canSearch(state) && state.tools.includes(SEARCH_ID)
+/** True if the next message is sent with web search on. Never while comparing (#199). */
+export const searchOn = (state: Pick<Snapshot, 'offer' | 'choice' | 'tools' | 'compare'>) =>
+  !state.compare && canSearch(state) && state.tools.includes(SEARCH_ID)
 
 /** A request refused with one of these wrote nothing. After any other failure it may have. */
 const NOTHING_WRITTEN: readonly Code[] = [
@@ -206,9 +228,9 @@ export const toSave = (messages: ChatMessage[]): SavedMessage[] =>
     .map(toSaved)
 
 /** True while leaving the conversation would lose something the user chose to save. */
-export const hasUnsaved = ({ retention, running, saved, messages }: Snapshot) => {
+export const hasUnsaved = ({ retention, running, saved, messages, comparison }: Snapshot) => {
   if (retention === 'on') return false
-  if (retention === 'removing') return true
+  if (retention === 'removing' || comparison) return true
   const current = toSave(messages)
   return running || (current.length > 0 && JSON.stringify(current) !== saved)
 }
@@ -267,6 +289,8 @@ const fresh = (choice: Choice, id: string = crypto.randomUUID(), project: string
   id,
   session: id,
   choice,
+  compare: null,
+  comparison: null,
   tools: [],
   messages: [],
   spent: [],
@@ -332,8 +356,18 @@ export function createChatStore(options: {
     state = { ...state, ...change }
     listeners.forEach((listener) => listener())
   }
-  const update = (id: string, change: (message: ChatMessage) => ChatMessage) =>
-    set({ messages: state.messages.map((message) => (message.id === id ? change(message) : message)) })
+  /** A message of the conversation, or one of the two replies being compared. */
+  const find = (id: string) =>
+    state.comparison?.sides.find((side) => side.reply.id === id)?.reply ??
+    state.messages.find((message) => message.id === id)
+  const update = (id: string, change: (message: ChatMessage) => ChatMessage) => {
+    const { comparison, messages } = state
+    if (!comparison?.sides.some((side) => side.reply.id === id)) {
+      return set({ messages: messages.map((message) => (message.id === id ? change(message) : message)) })
+    }
+    const sides = comparison.sides.map((side) => (side.reply.id === id ? { ...side, reply: change(side.reply) } : side))
+    set({ comparison: { ...comparison, sides: sides as Comparison['sides'] } })
+  }
 
   /** The server has no copy. Any later save starts a new one under a new ID. */
   const forgetCopy = (notice: Snapshot['notice']) => {
@@ -554,14 +588,17 @@ export function createChatStore(options: {
    * Asks the model for the reply with this ID, then saves. A regenerated reply
    * replaces the previous one only if it completes; otherwise that one stays.
    * With tools, one reply can take several requests, and waits between them.
+   * One side of a comparison (#199) is given the controller both share; it is
+   * not saved, and its caller says when the two have ended.
    */
   const receive = async (
     replyId: string,
     { turns, choice, servers, memory, project: inProject }: Pick<Approval, 'turns' | 'choice' | 'servers' | 'memory' | 'project'>,
     run?: { toolRun: ToolRun; approval: Approval },
+    pair?: AbortController,
   ) => {
     const of = epoch
-    const controller = new AbortController()
+    const controller = pair ?? new AbortController()
     request = controller
     let tokens: Tokens | null = null
     let costUsd: number | undefined
@@ -694,14 +731,17 @@ export function createChatStore(options: {
       return { ...reply, ...(steps && { steps }), pending: false, notice: words, status, ...(free ? { free } : { usage }) }
     })
     // A newer request may have started while this one was ending.
-    if (request !== controller) return
-    set({ running: false })
+    if (!pair) {
+      if (request !== controller) return
+      set({ running: false })
+    }
     // Changed elsewhere since it was read here: show what the model is really given.
     if (given !== undefined && given !== memoriesInUse(state.memories).length) void loadMemories()
     // Switched off or removed elsewhere since it was read here.
     if (followed === false) void loadInstructions()
     // Deleted or changed elsewhere since it was read here.
-    if (project && state.messages.find((message) => message.id === replyId)?.projectMissed) void loadProjects()
+    if (project && find(replyId)?.projectMissed) void loadProjects()
+    if (pair) return
     // Nothing to ask the user about: the model is told why, and goes on.
     if (asks && !notice && asked(asks.calls).length === 0) return proceed(replyId)
     save()
@@ -726,6 +766,48 @@ export function createChatStore(options: {
 
   const busy = () => state.busy !== null
 
+  /** A reply to one side of a comparison, before anything has arrived. */
+  const blank = (before: ChatMessage[]): ChatMessage => ({
+    id: crypto.randomUUID(),
+    role: 'assistant',
+    text: '',
+    pending: true,
+    // As unlinkAfterTools() has it for the conversation (#197).
+    ...(before.some((message) => message.steps) && { unlinked: true }),
+  })
+
+  /** Asks for these sides at once. Tools and web search are off, so neither can wait for approval. */
+  const askSides = async (sides: Side[]) => {
+    const { turns, memory, project } = state.comparison!
+    const controller = new AbortController()
+    await Promise.all(
+      sides.map(({ choice, reply }) =>
+        receive(
+          reply.id,
+          { turns, choice, servers: [], memory: memory && state.memoryOn, project },
+          undefined,
+          controller,
+        ),
+      ),
+    )
+    if (request === controller) set({ running: false })
+  }
+
+  /** Sends one message to the chosen model and to `second` (#199). Two chat requests, each checked and counted. */
+  const askBoth = async (message: ChatMessage, second: Choice) => {
+    const messages = state.messages.map(abandon)
+    const sides = [state.choice, second].map((choice) => ({ choice, reply: blank(messages) })) as Comparison['sides']
+    const comparison: Comparison = {
+      message,
+      turns: recentTurns(messages, message.text),
+      memory: state.memoryOn,
+      project: state.project ?? undefined,
+      sides,
+    }
+    set({ running: true, messages, comparison })
+    await askSides(sides)
+  }
+
   /** Adds the user's message to `before`, and asks for the reply to it. */
   const ask = async (before: ChatMessage[], message: ChatMessage) => {
     const replyId = crypto.randomUUID()
@@ -746,8 +828,48 @@ export function createChatStore(options: {
     },
 
     async send(text: string) {
-      if (!state.choice.model) return
-      await ask(state.messages.map(abandon), { id: crypto.randomUUID(), role: 'user', text })
+      // Nothing more is sent until a reply is picked, or both are discarded.
+      if (!state.choice.model || state.comparison) return
+      const message: ChatMessage = { id: crypto.randomUUID(), role: 'user', text }
+      if (state.compare) return askBoth(message, state.compare)
+      await ask(state.messages.map(abandon), message)
+    },
+
+    /** Turns compare on, with the second model, or off (#199). Nothing is sent. */
+    setCompare(compare: Choice | null) {
+      if (state.comparison) return
+      set({ compare })
+    },
+
+    /** Keeps one reply as the turn, drops the other, and goes on with its model. */
+    pick(replyId: string) {
+      const { comparison, running, busy, messages } = state
+      if (!comparison || running || busy === 'opening') return
+      const side = comparison.sides.find(({ reply }) => reply.id === replyId)
+      if (!side || !side.reply.text.trim()) return
+      const { message } = comparison
+      set({ comparison: null, compare: null, choice: side.choice, messages: [...messages, message, side.reply] })
+      save()
+    },
+
+    /** Asks one side again. It is a new chat request, so it counts toward the cap. */
+    async retrySide(replyId: string) {
+      const { comparison, running, busy, messages } = state
+      if (!comparison || running || busy === 'opening') return
+      const at = comparison.sides.findIndex(({ reply }) => reply.id === replyId)
+      if (at < 0) return
+      const side = { choice: comparison.sides[at].choice, reply: blank(messages) }
+      const sides = comparison.sides.map((other, i) => (i === at ? side : other)) as Comparison['sides']
+      set({ running: true, comparison: { ...comparison, sides } })
+      await askSides([side])
+    },
+
+    /** Drops both replies, and returns the message, so that it is not lost. */
+    discardComparison() {
+      const { comparison, running } = state
+      if (!comparison || running) return null
+      set({ comparison: null })
+      return comparison.message.text
     },
 
     /**
@@ -756,7 +878,7 @@ export function createChatStore(options: {
      * with the new wording. It is a new chat request, so it counts toward the cap.
      */
     async edit(messageId: string, text: string) {
-      if (state.running || state.busy === 'opening' || !state.choice.model || !text.trim()) return
+      if (state.running || state.comparison || state.busy === 'opening' || !state.choice.model || !text.trim()) return
       const messages = state.messages.map(abandon)
       const at = messages.findIndex((message) => message.id === messageId && message.role === 'user')
       if (at < 0) return
@@ -778,7 +900,7 @@ export function createChatStore(options: {
      * saved that way. Nothing is sent to a model.
      */
     showVersion(messageId: string, step: -1 | 1) {
-      if (state.running || state.busy === 'opening') return
+      if (state.running || state.comparison || state.busy === 'opening') return
       const at = state.messages.findIndex((message) => message.id === messageId)
       if (at < 0) return
       const [{ earlier, ...shown }, ...after] = state.messages.slice(at)
@@ -794,7 +916,7 @@ export function createChatStore(options: {
 
     /** Approve or refuse one call. The last decision continues the reply. */
     async decide(replyId: string, callId: string, decision: Decision) {
-      if (state.running || state.busy === 'opening') return
+      if (state.running || state.comparison || state.busy === 'opening') return
       update(replyId, (reply) =>
         reply.approval
           ? { ...reply, approval: { ...reply.approval, decisions: { ...reply.approval.decisions, [callId]: decision } } }
@@ -813,7 +935,7 @@ export function createChatStore(options: {
      */
     async regenerate() {
       const [asked, reply] = state.messages.slice(-2)
-      if (state.running || state.busy === 'opening' || !state.choice.model) return
+      if (state.running || state.comparison || state.busy === 'opening' || !state.choice.model) return
       if (asked?.role !== 'user' || reply?.role !== 'assistant') return
       const turns = recentTurns(state.messages.slice(0, -2), asked.text)
       set({ running: true })
@@ -843,7 +965,9 @@ export function createChatStore(options: {
       }
       const offer = listed(found)
       const kept = offer.models.some((model) => model.id === state.choice.model)
-      set({ offer, choice: kept ? state.choice : choiceFor(state.choice.model, offer.models, offer.default) })
+      // A second model that is no longer offered turns compare off.
+      const compare = offer.models.some((model) => model.id === state.compare?.model) ? state.compare : null
+      set({ offer, compare, choice: kept ? state.choice : choiceFor(state.choice.model, offer.models, offer.default) })
     },
 
     loadMemories,
