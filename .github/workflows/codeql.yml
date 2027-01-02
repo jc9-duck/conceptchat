@@ -23,6 +23,11 @@ jobs:
       contents: read
       # To upload the results to the repository's code scanning.
       security-events: write
+    env:
+      # On a pull request CodeQL would otherwise report only the changed lines.
+      # The gate is on the whole tree.
+      CODEQL_ACTION_DIFF_INFORMED_QUERIES: false
+      CODEQL_OVERLAY_DATABASE_MODE: none
     strategy:
       fail-fast: false
       matrix:
